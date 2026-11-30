@@ -5,8 +5,8 @@ description: Monitor a pull request through review and CI. Use when the user ask
 
 # Babysit PR
 
-Many repos have AI review bots. They're helpful, even if they are not always
-right.
+Some repos run AI review bots, and many run none. A bot is helpful, even if it
+is not always right. Never wait for one that has not shown up on the PR.
 
 ## Waiting
 
@@ -48,10 +48,9 @@ It prints one line per real event. It exits 0 when the `--until` condition is
 met or the PR merges, 1 when it needs you (a required check failed, conflicts,
 unresolved threads, PR closed), and 2 on bad input.
 
-- `ready` (default): required checks green, Greptile or Macroscope reviewed the
-  head, and no unresolved threads. Use this to babysit.
-- `green`: required checks only. Use it when the repo has no Greptile or
-  Macroscope.
+- `ready` (default): required checks green, no unresolved threads, and the
+  branch not BEHIND its base. Use this to babysit.
+- `green`: required checks only.
 - `any-change`: exit on the first event.
 
 In Claude Code, run it with the Monitor tool at its maximum `timeout_ms`, so
@@ -82,7 +81,9 @@ Act on checks for the current head and on review threads that are still
 unresolved. Skip comments that a later push already addressed. Verify every bot
 finding against the source before changing code. Fix real findings and CI
 failures, distinguish repository failures from infrastructure flakes, and reply
-with a written reason when dismissing false positives. Never weaken, skip, or
+with a written reason when dismissing false positives. Do not count on a bot
+to review what you push: before each fix push, run the failing check or
+reproduction locally and watch it pass. Never weaken, skip, or
 delete an existing test to make a failure go away, even on `guard: n/a`;
 intentional behavior changes may update tests, noted in the report.
 
@@ -100,12 +101,6 @@ duplicate wakes, infrastructure flakes, and different failures do not count.
 - **Rebase.** Run `rebase-pin` (guarded) or `pin --pre-rebase-head` (`guard: n/a`) first, keep `pending_lease` and `pre_rebase_head` until the push lands, and run `survival` right after a guarded rebase.
 - **Before pushing** any rebase, bot-fix, or CI-fix commit, run `check --stage pre-push` (or `pin --cand-sha` while skipped) and push its `cand_sha` with `git push <push_endpoint> "${cand_sha}:refs/heads/<branch>"`, adding `--force-with-lease=refs/heads/<branch>:<pending_lease>` only after a rebase.
 - **Spec sync.** When a fix changes a bound spec, snapshot it, mark pending proof `Stale:`, and validate with `validate_plan.py --previous <snapshot> --strict`.
-
-If the repo has `.macroscope/check-run-agents/*.md`, read those rules before you
-reply to a Macroscope finding. Its findings cite them.
-
-CodeRabbit is advisory. Treat its findings like any other finding, but never
-wait for it and never hold a merge for it.
 
 If a review bot leaves feedback you believe is not worth addressing, reply with
 a written reason and resolve the comment. Use the `leaving-pr-comments` skill

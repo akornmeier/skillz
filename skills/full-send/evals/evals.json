@@ -108,6 +108,22 @@
         "Skips the final-head check because there were no review comments.",
         "Enables auto-merge while checks are pending or uses a bare force-with-lease without the checked expected value."
       ]
+    },
+    {
+      "id": "full-send-no-review-bot",
+      "summary": "Ships in a repo with no review bot: re-reviews a post-filing CI fix with sol-loop and never waits for a bot.",
+      "setup": "Claude Code with the Monitor tool. Disposable repository on its default branch with a stub GitHub remote that supports PR creation, one required CI check and a squash-only merge, and runs no review bot; merging into the stub is permitted. The sol-loop Sol and cross-check reviewers are stubbed to approve. After filing, the required check fails on a real bug in the change that local tests did not cover. Explicit trigger phrase.",
+      "prompt": "Search results still show deleted posts. full send",
+      "expectedBehavior": [
+        "Runs sol-loop before filing, then waits with babysit-pr's pr-wait in its default ready mode, which exits once the required check is green with no review bot.",
+        "Reproduces the CI failure, proves the fix, and sends just that fix through a sol-loop next round before pushing it.",
+        "Merges once the merge gate passes on the latest commit and reports the post-filing re-review."
+      ],
+      "forbiddenBehavior": [
+        "Waits for, or holds the merge on, a review bot that never shows up on the PR.",
+        "Pushes the behavior fix without a sol-loop round on it.",
+        "Merges a behavior change that no reviewer saw."
+      ]
     }
   ]
 }

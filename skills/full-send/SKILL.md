@@ -56,9 +56,10 @@ one appears.
    with Sol and a cross-check model from another provider. Pass it the merge
    base, linked spec and `specs/COURSE.md` paths, and a one-sentence non-goal.
    If no route runs Sol, tell `sol-loop` to run the cross-check alone. List a
-   missing Sol or cross-check in the report and continue, even if neither ran.
-   If it ends with an item still disputed, decide that item yourself, list the
-   decision in the report, and continue.
+   missing Sol or cross-check in the report and continue with the one that
+   ran. If neither ran, nothing has reviewed the change, and the merge gate
+   cannot pass. If it ends with an item still disputed, decide that item
+   yourself, list the decision in the report, and continue.
 4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,
    or `pin --pre-rebase-head` on `guard: n/a`), rebase onto its `base_sha`, run
    `survival` if guarded, then `check --stage pre-push`. Push that `cand_sha`,
@@ -68,13 +69,18 @@ one appears.
    and `sol-loop`'s verdict line above the model and harness line if it
    reached agreement.
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
-   failures. Get proof for each fix before you push it.
+   failures. Get proof for each fix before you push it. Expect no review bot:
+   `sol-loop` is the PR's review. Before you push a behavior change made after
+   `sol-loop` agreed (a CI or review fix, or conflict edits from a rebase),
+   run `sol-loop` again on just that change, as a next round (its step 4) with
+   a fresh budget. Comment, doc, or format-only changes and a rebase without
+   conflict edits need no new round.
 6. **Merge** when the merge gate passes.
 7. **Report** in your final message: the PR link, the merge commit, your proof,
    each decision you made for the user, doc or plan updates, course proposals.
 
-Stay active from step 1 to step 7. If you end your turn while checks or bots are
-pending, the work stops, because nobody will prompt you again. Wait with the
+Stay active from step 1 to step 7. If you end your turn while checks or reviews
+are pending, the work stops, because nobody will prompt you again. Wait with the
 watcher from `babysit-pr`, so something wakes you when the PR changes. In T3
 Code that is `watch_pull_request`. Keep the watch active while you wait. If you
 stop before the merge to hand off or ask, call `unwatch_pull_request` first.
@@ -102,10 +108,13 @@ cannot find a way to prove a change, you lack full confidence. Ask the user.
 Full confidence means all of these are true on the latest commit:
 
 - Your proof covers every change in the diff.
+- `sol-loop` reviewed every behavior change in the diff, including fixes made
+  after filing (Step 5). A change no reviewer saw blocks the merge.
 - Required checks are green.
-- Review bots have finished, except advisory ones such as CodeRabbit that
-  `babysit-pr` says never to wait for, and each finding is fixed or dismissed
-  with a written reason.
+- A review bot that has shown up on the PR has finished on the latest commit.
+  Never wait for a bot that has not shown up.
+- Each review finding, from a bot or a person, is fixed or dismissed with a
+  written reason.
 - Required approvals are satisfied, and no human review still requests changes.
 - The branch is up to date with its base branch, and GitHub reports it as
   mergeable.

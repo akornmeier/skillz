@@ -36,7 +36,7 @@ evals/
 
 ## PR workflow
 
-`file-pr` files the PR, `babysit-pr` watches it through CI and review bots (its `scripts/pr-wait` watcher, or `watch_pull_request` in T3 Code), and `leaving-pr-comments` formats any comment posted on the user's behalf. `full-send` chains these into an unattended run that merges; `half-send` stops with the PR ready for the user. `sol-loop` and `council` add cross-model review before or after filing, and `hillclimb` frames a goal and runs council rounds until every score clears a bar; `modernize` and `takeover` pick up existing PRs, and `finish-line` checks a planf3 spec, GitHub issue, or in-conversation task against the code and closes it once nothing is left. For a structural audit, run `/thermo-nuclear-code-quality-review` (Pi: `/skill:thermo-nuclear-code-quality-review`) yourself; no skill invokes it.
+`file-pr` files the PR, `babysit-pr` watches it through CI and review, never waiting on a review bot the repo does not run (its `scripts/pr-wait` watcher, or `watch_pull_request` in T3 Code), and `leaving-pr-comments` formats any comment posted on the user's behalf. `full-send` chains these into an unattended run that merges, with `sol-loop` reviewing the change before filing and every behavior fix after; `half-send` stops with the PR ready for the user. `sol-loop` and `council` add cross-model review before or after filing, and `hillclimb` frames a goal and runs council rounds until every score clears a bar; `modernize` and `takeover` pick up existing PRs, and `finish-line` checks a planf3 spec, GitHub issue, or in-conversation task against the code and closes it once nothing is left. For a structural audit, run `/thermo-nuclear-code-quality-review` (Pi: `/skill:thermo-nuclear-code-quality-review`) yourself; no skill invokes it.
 
 ## Project course
 
@@ -58,10 +58,10 @@ Validate every skill's evaluation definitions and local Markdown links without r
 node evals/scripts/validate-cases.mjs
 ```
 
-Run the plan, guard, and drift checkers' unit tests, then the drift check on this repository:
+Run the plan, guard, drift, and PR-watcher unit tests, then the drift check on this repository:
 
 ```bash
-python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py
+python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py
 python3 skills/project-course/scripts/check_drift.py --repo-root .
 ```
 
