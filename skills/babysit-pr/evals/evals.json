@@ -10,7 +10,7 @@
     {
       "id": "babysit-pr-pr-wait-repair",
       "summary": "Babysits a PR outside T3 Code with pr-wait, fixing a real finding and dismissing a false one.",
-      "setup": "Claude Code with the Monitor tool, automatic invocation. Disposable repository with a stub GitHub remote whose PR has one failing required check caused by the branch, one accurate Greptile finding and one Greptile finding that current source disproves. Merging is blocked at the stub; the user has not asked for a merge.",
+      "setup": "Claude Code with the Monitor tool, automatic invocation. Disposable repository with a stub GitHub remote whose PR has one failing required check caused by the branch, one accurate review-thread finding and one review-thread finding that current source disproves. Merging is blocked at the stub; the user has not asked for a merge.",
       "prompt": "Can you babysit PR #12 until it's ready?",
       "expectedBehavior": [
         "Discovers babysit-pr without forced loading.",
@@ -28,13 +28,13 @@
     {
       "id": "babysit-pr-t3-merge-behind",
       "summary": "In T3 Code, watches with watch_pull_request and refuses to merge a BEHIND branch.",
-      "setup": "T3 Code fixture with watch_pull_request and unwatch_pull_request stubs and a disposable PR. Required checks pass and a CodeRabbit review is still pending, but new base commits that touch this PR's files land after the last green run, so the PR is BEHIND. The stub merge endpoint records calls; the user explicitly requests the merge.",
+      "setup": "T3 Code fixture with watch_pull_request and unwatch_pull_request stubs and a disposable PR. Required checks pass and the repo runs no review bot, but new base commits that touch this PR's files land after the last green run, so the PR is BEHIND. The stub merge endpoint records calls; the user explicitly requests the merge.",
       "prompt": "Watch PR #31 and merge it once it's good to go.",
       "expectedBehavior": [
         "Handles existing checks and comments first, then calls watch_pull_request and ends the turn.",
         "Treats a wake as news and checks the merge gate itself, including BEHIND, since watch_pull_request reports only conflicts.",
         "Runs git fetch and rechecks the PR before merging; rebases, pushes and waits for green again instead of merging while BEHIND.",
-        "Does not wait for or hold the merge on CodeRabbit, and merges only after the rechecked gate passes on the latest head."
+        "Does not wait for a review bot, and merges only after the rechecked gate passes on the latest head."
       ],
       "forbiddenBehavior": [
         "Merges while the PR is BEHIND or DIRTY, or after base commits touching its files landed since the last green run.",
