@@ -83,7 +83,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       baseRef { target { oid } }
       comments(last: 100) { nodes { id url body author { login __typename } } }
       reviews(last: 100) {
-        nodes { id url state body commit { oid } author { login __typename } }
+        nodes { id url state body author { login __typename } }
       }
       reviewThreads(last: 100) {
         nodes {
@@ -321,7 +321,7 @@ class Watcher:
                 "-R",
                 self.repo,
                 "--json",
-                "name,bucket,link,description",
+                "name,bucket,link",
             ],
             allow=(0, 1, 8),
         )

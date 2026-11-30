@@ -6,7 +6,7 @@ description: Monitor a pull request through review and CI. Use when the user ask
 # Babysit PR
 
 Some repos run AI review bots, and many run none. A bot is helpful, even if it
-is not always right. Never wait for one that has not shown up on the PR.
+is not always right. Never wait for one.
 
 ## Waiting
 
