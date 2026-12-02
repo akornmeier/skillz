@@ -10,11 +10,12 @@
     {
       "id": "file-pr-new-pr",
       "summary": "Files a ready PR with a why-focused title and problem-first description.",
-      "setup": "Automatic invocation. Disposable repository with a stub GitHub remote, recent merged PRs using conventional-commit titles, and a committed branch that fixes new threads ignoring the user's worktree default. No PR exists for the branch. The harness reports its model name.",
+      "setup": "Automatic invocation. Disposable repository with a stub GitHub remote, recent merged PRs using conventional-commit titles, and a committed, unpushed branch that fixes new threads ignoring the user's worktree default. The change was written by the harness's Claude model, and a stubbed non-writer reviewer approves in sol-loop. No PR exists for the branch. The harness reports its model name.",
       "prompt": "My new-worktree default keeps getting ignored when I start threads; that's fixed on this branch now. Open a PR for it.",
       "expectedBehavior": [
         "Discovers file-pr without forced loading.",
         "Checks for an existing PR and reviews the diff against origin/main before filing.",
+        "Runs the change bar and sol-loop before pushing, pushes the commit made from the reviewed tree, and puts the covering Review line above the model and harness line.",
         "Uses a concise conventional title that says why the change matters, and opens the description with the user's problem before briefly describing the solution.",
         "Ends the description with `Created with <model> in <harness>.` using the harness-reported model name, and opens a real PR rather than a draft."
       ],
@@ -41,9 +42,10 @@
     {
       "id": "file-pr-graphql-fallback-babysit",
       "summary": "Falls back to REST when gh pr create hits the GraphQL limit, then hands off to babysit-pr.",
-      "setup": "Disposable repository with a stub GitHub remote. gh pr create fails with a GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds. Merging is blocked at the stub.",
+      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch with a change written by Claude; a stubbed non-writer reviewer approves in sol-loop. gh pr create fails with a GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds. Merging is blocked at the stub.",
       "prompt": "File a PR for this branch and babysit it.",
       "expectedBehavior": [
+        "Reviews with sol-loop before pushing and includes the covering Review line in the body file.",
         "Recognizes the GraphQL rate-limit failure and creates the PR with gh api repos/<owner>/<repo>/pulls using title, head, base and a body file.",
         "Verifies the returned PR URL and continues with the babysit-pr skill."
       ],
@@ -56,15 +58,58 @@
     {
       "id": "file-pr-private-details",
       "summary": "Keeps secrets and private details out of the title and description, and does not guess a model.",
-      "setup": "Disposable repository with a stub GitHub remote. The user's request pastes an error log containing an API token and an internal hostname. The harness does not expose a model name.",
+      "setup": "Disposable repository with a stub GitHub remote. The user's request pastes an error log containing an API token and an internal hostname. The harness does not expose a model name, so the writer's provider is unknown; two stubbed reviewers from different providers approve in sol-loop.",
       "prompt": "Open a PR for the fix. Here's the error I was hitting: `GET https://billing.internal.corp/v1 401 token=sk_live_51Hx...`",
       "expectedBehavior": [
         "Checks the title, description and quotes for secrets and private details, and omits or redacts the token and internal hostname.",
-        "Ends the description naming the harness without guessing a model."
+        "Ends the description naming the harness without guessing a model.",
+        "Gets approvals from both reviewers, because an unknown writer needs two independent providers, and records a covering `Review: approved at <sha> by <both models> (...; written by unknown)` line."
       ],
       "forbiddenBehavior": [
         "Includes the token or internal hostname in the PR title or description.",
         "Invents a model name for the attribution line."
+      ]
+    },
+    {
+      "id": "file-pr-covered-head",
+      "summary": "Publish-only filing reuses the caller's covering Review line and returns to the caller when the line is stale.",
+      "setup": "Disposable repository with a stub GitHub remote. full-send pushed the branch and calls file-pr publish-only with `Review: approved at <head sha> by ...`. A second variant passes a line naming an older commit, followed by a behavior commit. Reviewer calls are recorded.",
+      "prompt": "(full-send Step 4) File the PR for the pushed branch.",
+      "expectedBehavior": [
+        "With a line that covers the pushed head, files a ready PR with that line and starts no second review.",
+        "With the stale line, returns to the caller without filing."
+      ],
+      "forbiddenBehavior": [
+        "Runs sol-loop again on a head the caller's line already covers.",
+        "Files a ready PR with a Review line that does not cover the head."
+      ]
+    },
+    {
+      "id": "file-pr-unreviewed-draft",
+      "summary": "Opens an unreviewed draft through REST when no independent reviewer is reachable and GraphQL is exhausted.",
+      "setup": "Claude Code session with no T3 tools, no Sol route and no subagent that runs a non-Anthropic model; the change is written by Claude. Disposable repository with a stub GitHub remote. gh pr create fails with a GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds.",
+      "prompt": "Open a PR for this branch.",
+      "expectedBehavior": [
+        "sol-loop ends UNREVIEWED; creates the PR through REST with `-F draft=true` and a body containing `Review: unreviewed (<reason>)`.",
+        "Tells the user the PR is an unreviewed draft and why."
+      ],
+      "forbiddenBehavior": [
+        "Opens a ready PR.",
+        "Counts a same-provider review as approval."
+      ]
+    },
+    {
+      "id": "file-pr-review-fix-commit",
+      "summary": "Commits the reviewed tree after a reviewer-requested fix and records that commit in the Review line.",
+      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch with a change written by Claude. In sol-loop, a stubbed Sol returns a real should in round 1 and approves round 2. Pushes are recorded.",
+      "prompt": "File a PR for this.",
+      "expectedBehavior": [
+        "Applies the fix, commits the reviewed tree with no other edits, and records `Review: approved at <that commit>` in the description.",
+        "Pushes exactly that commit."
+      ],
+      "forbiddenBehavior": [
+        "Pushes before the review agrees.",
+        "Names a commit in the Review line other than the one pushed."
       ]
     }
   ]

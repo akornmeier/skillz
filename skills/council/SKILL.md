@@ -34,12 +34,17 @@ Give each delegate the request and relevant context. For review or feedback,
 keep their work read-only. Collect their responses and summarize the useful
 findings, disagreements, and recommended next steps.
 
-For a code review, ask each delegate for a score out of 10.
+For a code review, ask each delegate for a score out of 10. Apply the
+[change bar](../sol-loop/references/change-bar.md) first and put its result
+in the brief; delegates run no suites.
 Count each full review pass as one round.
 A fresh review after fixes starts a new round.
 
 If the work ends in a pull request, put the results in the PR description.
-Put this section before the closing model and harness line:
+Put this section before the closing model and harness line. Once every member
+is satisfied at a commit and the satisfied members meet the change bar's
+independence quorum, also add the change bar's council Review line for that
+commit:
 
 ```markdown
 ## Council review

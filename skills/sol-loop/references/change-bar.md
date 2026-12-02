@@ -1,0 +1,91 @@
+# Change bar
+
+The bar every change meets before it ships. `sol-loop` owns it; skills that
+file, push, or merge code link here.
+
+## Independent review
+
+- **Writers:** every model that wrote code in the diff, including subagents
+  and models named in commit trailers or PR attribution lines. No AI
+  attribution means human-written. A harness named without a model is an
+  unknown provider. Independence quorum: one non-writer provider, or two
+  when any writer's provider is unknown.
+- **Independent:** a read-only reviewer whose provider (OpenAI, Anthropic,
+  Google, Meta: the maker, not the harness) wrote none of the diff. A fresh
+  context or another model from a writer's provider is not independent. An
+  approval stops counting if a later writer shares the approver's provider.
+- **Behavior:** code, tests, config, build files, agent instructions.
+  Non-behavior: comments, formatting, and prose no program or agent reads.
+- **Round scope:** a PR with no covering line gets a round on its whole diff.
+  Later rounds review `git diff <covered sha>` while that line still counts
+  and its commit is an ancestor of the head; else the whole diff again.
+- **Auto-merge:** before working on an existing PR with no covering line,
+  turn auto-merge off and leave any merge queue (standalone: ask first).
+- **Run cap:** a PR gets four sol-loop runs: its first review plus three
+  more. Before a fifth, ask the user, listing what each run fixed.
+
+## Review line
+
+Keep exactly one, above the model and harness line or at the end of the
+description. `<sha>` is the commit made from the reviewed tree with no other
+edits: commit, write the line, then push that commit. Outside the rebase
+rule, `<sha>` must be the head or an ancestor of it.
+
+- `Review: approved at <sha> by <models> (run <k>, <N> rounds; written by <providers>).`
+  A satisfied council meeting the quorum writes `... by council (<members>).`
+- `Review: none (non-behavior change).` Every commit since the base.
+- `Review: waived by user at <sha> (<reason>).` Also records an answer to
+  a stuck ask as `(<id>: <decision>)`.
+- `Review: unreviewed (<reason>).` No independent reviewer was reachable.
+
+A line covers the head when every later commit is non-behavior. After a
+rebase it still covers when `git range-diff <old-base>..<sha> <base>..HEAD`
+shows the same patch and no new base commit touches the PR's files; set
+`<sha>` to the head and add `rebased from <old sha>`. Else run a new round,
+before pushing the rebase if the old head was covered.
+
+| Outcome | File | Push | Ready or merge |
+| --- | --- | --- | --- |
+| Covering approved, none, or waived | ready PR | yes | yes |
+| Unreviewed | draft PR | to a draft PR only | no |
+| Stuck | no | no | no |
+
+Convert a ready PR to a draft before an unreviewed push; if that fails, do
+not push. When a later round covers a draft you opened as unreviewed, update
+the line and mark it ready. Stuck: ask with the finding, both positions,
+and the trade-offs of accepting or declining it (risk if wrong, diff size
+and scope, time). Unreviewed: give the reason and the options (wait for a
+route, waive, leave as draft) with their trade-offs. End with a recommendation.
+
+## Check tiers
+
+Reuse any tier's result while its inputs match. Reviewers run no suites.
+
+- **Focused:** the reproduction, plus tests, types and lint for touched
+  files, after each coherent fix.
+- **Pre-push:** CI's fast jobs (typecheck, lint, unit tests), before the
+  first round and before each push.
+- **CI-only:** end-to-end, browser or platform matrices and slow suites,
+  unless the change targets that area or no required CI covers it.
+- After a CI failure, rerun only the narrowest failing check (a test,
+  typecheck or build step); a flake gets one rerun of that job.
+
+## Scope, simplicity, tests
+
+Before the first round and before each push, check the change's paths in
+`git diff <base>` plus untracked files, and put the result, with
+`git diff --shortstat <base>` before and after, in the brief.
+
+1. **Scope:** name the request clause each changed file serves. Revert your
+   own edits that serve none (drive-by refactors, renames, reformatting,
+   "while here" fixes) and list them as follow-ups. Leave the user's
+   unrelated work alone and out of the change.
+2. **Simplicity:** reuse the repo's helpers and patterns. Delete or narrow
+   before adding a helper, option, flag, layer, cache or config. Handle the
+   case that happened. Keep trust-boundary validation and data safety. If
+   the diff is larger than the behavior needs, or review grew it, cut first.
+3. **Tests:** each new or changed behavior assertion goes through a real
+   entry point and fails without the change (seen once, before or after the
+   fix). Reject tests that mock the unit under test, assert implementation
+   details instead of behavior, snapshot non-contract output, duplicate a
+   case, or only raise coverage. Never weaken, skip or delete a test.

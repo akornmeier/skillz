@@ -20,7 +20,7 @@ Scope limits (the lead enforces these, so do not spend findings on them):
 - <out-of-scope item>
 - Recommend the smallest edit that gets an item to <bar>/10. Prefer deleting or tightening over adding. Do not propose features.
 
-Useful commands: <checks>.
+Check results: <the frame's check results>. Run at most one focused command to confirm a claim; do not run suites.
 
 Reply in exactly this format:
 

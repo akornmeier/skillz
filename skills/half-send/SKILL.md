@@ -38,14 +38,17 @@ final report steps with a handoff. Proof and review must cover the final diff;
 recheck behavior changes and meaningful conflict fixes before handoff.
 
 Fetch the target branch and check the live PR's head, base, checks, reviews,
-and mergeability. Confirm it is open, not a draft, and not set to merge
-without the user. If someone else merged it, report that instead.
+and mergeability. Confirm it is open, not a draft (unless it is an
+unreviewed handoff), and not set to merge without the user. If someone else merged it, report that instead.
 
 - **Ready to merge:** the merge gate passes. Leave the PR open and unmerged.
 - **Waiting for required approval:** only human approval remains. Confirm
   that this is the actual blocker.
 - **Blocked:** explain what prevents readiness, what you tried, and what is
-  needed. Follow full-send's rules for asking the user.
+  needed. Follow full-send's rules for asking the user. A stuck or
+  `UNREVIEWED` sol-loop is Blocked, with or without a PR. Hand off with the
+  change bar's stuck summary or unreviewed options; an unreviewed PR stays a
+  draft.
 - **Open proposals:** list unresolved `> PROPOSED` blocks and review requests
   that conflict with the spec or course as decisions left to the user.
 

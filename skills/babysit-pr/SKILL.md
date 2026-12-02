@@ -5,8 +5,9 @@ description: Monitor a pull request through review and CI. Use when the user ask
 
 # Babysit PR
 
-Some repos run AI review bots, and many run none. A bot is helpful, even if it
-is not always right. Never wait for one.
+`sol-loop` reviews every behavior change you push
+([change bar](../sol-loop/references/change-bar.md)). Comments from people or
+apps are findings to verify, never a gate to wait for.
 
 ## Waiting
 
@@ -78,14 +79,21 @@ used up, the REST limit is separate and usually still has room. Use
 ## Reviews
 
 Act on checks for the current head and on review threads that are still
-unresolved. Skip comments that a later push already addressed. Verify every bot
+unresolved. Skip comments that a later push already addressed. Verify every
 finding against the source before changing code. Fix real findings and CI
 failures, distinguish repository failures from infrastructure flakes, and reply
-with a written reason when dismissing false positives. Do not count on a bot
-to review what you push: before each fix push, run the failing check or
-reproduction locally and watch it pass. Never weaken, skip, or
+with a written reason when dismissing false positives. Never weaken, skip, or
 delete an existing test to make a failure go away, even on `guard: n/a`;
 intentional behavior changes may update tests, noted in the report.
+
+Review behavior changes before pushing them (change bar). If no Review line
+covers the head (none yet, or coverage lost in a rebase), run `sol-loop` by
+the round scope before calling the PR ready. For a behavior fix (CI, review,
+conflict edit) or a rebase that loses coverage, watch the focused check pass,
+then run `sol-loop` with the covered sha and update the Review line. Put
+every fix from one wake into one loop and one push, within the run cap.
+Stuck: don't push; ask with the stuck summary. Unreviewed: follow the
+change bar's draft rule, then tell the user.
 
 Stop pushing, unwatch (`unwatch_pull_request` or stop `pr-wait`), and escalate
 with logs after 2 consecutive fix pushes fail with the same diagnosed repository
@@ -97,23 +105,19 @@ duplicate wakes, infrastructure flakes, and different failures do not count.
 - **Start.** Follow [linked-spec-guard.md](../planf3/references/linked-spec-guard.md); `spec_guard.py` does the git work. From `full-send` Step 5, reuse its `guard_prefix` and `invocation_id` and pass both on every call. Otherwise run `spec_guard.py pin --repo <owner/repo> --pr <n> --head-sha <headRefOid> --branch <headRefName>`, confirming the checkout is the PR before using local changes; non-empty `prior_runs` means resume or ask. On `guard: n/a`, keep `initial_head_sha` and `initial_merge_base` and re-run `pin --run-start-head` at later gates.
 - **Takeover.** While guarded, with non-empty `prior_runs`, or before a push that activates the guard: the PR must be open, auto-merge off, and outside any unguarded merge queue. Standalone, ask instead of changing the user's setting; under `full-send` or `half-send`, disable or dequeue it.
 - **Before applying** any review or CI fix, read the fetched base's protected boundaries and accepted decisions from `pin`.
-- **Bot drift.** Check suggestions against the PR goal, any bound spec, and accepted `specs/COURSE.md` or ADR entries. Decline requirement drift with a reason citing the spec or decision; ask when a bot finds a real spec flaw. Record an approval with `spec_guard.py approve` only after the user gives it.
+- **Review drift.** Check suggestions against the PR goal, any bound spec, and accepted `specs/COURSE.md` or ADR entries. Decline requirement drift with a reason citing the spec or decision; ask when a reviewer finds a real spec flaw. Record an approval with `spec_guard.py approve` only after the user gives it.
 - **Rebase.** Run `rebase-pin` (guarded) or `pin --pre-rebase-head` (`guard: n/a`) first, keep `pending_lease` and `pre_rebase_head` until the push lands, and run `survival` right after a guarded rebase.
-- **Before pushing** any rebase, bot-fix, or CI-fix commit, run `check --stage pre-push` (or `pin --cand-sha` while skipped) and push its `cand_sha` with `git push <push_endpoint> "${cand_sha}:refs/heads/<branch>"`, adding `--force-with-lease=refs/heads/<branch>:<pending_lease>` only after a rebase.
+- **Before pushing** any rebase, review-fix, or CI-fix commit, run `check --stage pre-push` (or `pin --cand-sha` while skipped) and push its `cand_sha` with `git push <push_endpoint> "${cand_sha}:refs/heads/<branch>"`, adding `--force-with-lease=refs/heads/<branch>:<pending_lease>` only after a rebase.
 - **Spec sync.** When a fix changes a bound spec, snapshot it, mark pending proof `Stale:`, and validate with `validate_plan.py --previous <snapshot> --strict`.
 
-If a review bot leaves feedback you believe is not worth addressing, reply with
-a written reason and resolve the comment. Use the `leaving-pr-comments` skill
-for every comment posted on the user's behalf.
+If a finding is not worth addressing, reply with a written reason and
+resolve the thread. Use the `leaving-pr-comments` skill for every comment
+posted on the user's behalf.
 
 Screenshots and videos help as well, when you have a way to upload them.
 
-Keep the PR at the size the user's goal needs. Review loops tend to grow a
-PR one cheap-looking fix at a time. Fix real bugs in the intended case.
-Decline the rest with a written reason, and list them as follow-ups:
-unneeded tests, guards for edge cases that do not matter, extra integration
-or compatibility, and small performance costs. Prefer the fix that deletes or
-narrows code.
+Apply the change bar's scope and simplicity rules to every fix, and list
+declined findings as follow-ups.
 
 ## Base branch and merging
 
@@ -128,13 +132,14 @@ If nothing has changed, stay quiet rather than posting filler comments. Stop
 when `pr-wait` exits 0, or in T3 Code when the merge gate passes on the latest
 head. Merge only when the user explicitly requested it;
 otherwise report that the PR is ready. Never enable auto-merge while checks
-are pending. Before calling it ready or merging, even if no bot commented, run
+are pending. Before calling it ready or merging, run
 the final-head base check (`spec_guard.py check --stage final`, or `pin` while
 skipped), head-pin a direct merge to the checked `cand_sha` (`expectedHeadSha`
 or `--match-head-commit`), and ask if a guarded PR's required merge queue lacks
 a qualifying `merge_group` CI guard. A watcher's exit 0 is not the merge
 gate. Right before a merge, run `git fetch` and check the PR again: required
-checks and approvals, no changes-requested review, no unresolved threads.
+checks and approvals, no changes-requested review, no unresolved threads,
+and a Review line that covers the head.
 Never merge when it is BEHIND or DIRTY, or when base commits that landed after
 the last green run touch this PR's files. Rebase, push, and
 wait for green again.

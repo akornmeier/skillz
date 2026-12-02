@@ -9,7 +9,17 @@ Before filing, check whether a PR for this branch already exists. If one does,
 report its URL and update its title or description only if the request calls
 for it; never open a second PR. Review the diff locally against the base branch
 (usually `origin/main`) to make sure its contents match the goal. Commit only
-the intended changes and push the branch before creating the PR.
+the intended changes, review them, then push the branch before creating the PR.
+
+Before pushing, make sure a Review line covers the head
+([change bar](../sol-loop/references/change-bar.md)). If none does, run the
+change bar and `sol-loop`, which returns `Review: none` for a non-behavior
+diff; otherwise commit the reviewed tree and push that commit. A publish-only
+call accepts a covering line (ready PR) or `Review: unreviewed (...)` (draft
+PR), else returns to the caller; `hillclimb` gets a draft labelled
+`Review: unreviewed (council pending)`. Unreviewed: open a draft and tell the
+user. Stuck: ask before pushing. The line goes above the model and harness
+line.
 
 PR titles usually become commit messages, so follow the repository's title
 conventions. Look at recently merged PRs and Git history for examples. Prefer a
@@ -43,9 +53,10 @@ If model identity is unavailable, name the harness without guessing a model.
 Before submission, check the title, description, quotes, and attachments for
 secrets and private details.
 
-Open a real PR rather than a draft. If `gh pr create` fails
-because the GraphQL rate limit is used up, open it through REST with
-`gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>`. If the user also asked
+Open a real PR rather than a draft, unless the Review line is unreviewed. If
+`gh pr create` fails because the GraphQL rate limit is used up, open it
+through REST with `gh api repos/<owner>/<repo>/pulls -f title=... -f head=...
+-f base=... -F body=@<file>`, adding `-F draft=true` for a draft. If the user also asked
 to babysit it, continue with the `babysit-pr` skill.
 
 Do not post a follow-up PR comment unless it serves the user's request. When a
