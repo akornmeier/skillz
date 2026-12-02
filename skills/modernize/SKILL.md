@@ -21,8 +21,9 @@ PR still belongs in the product.
 - Apply the [change bar](../sol-loop/references/change-bar.md)'s
   auto-merge rule first. Every behavior change you push (conflict edits or
   authorized rework) needs a covering Review line: run `sol-loop`, on the
-  whole diff if no line covers the PR. A rebase with no conflict edits pushes without a
-  round under the rebase rule, unless it loses coverage. Stuck: ask with the
+  whole diff if no line covers the PR. A rebase with no conflict edits pushes
+  without a round under the rebase rule, unless it loses coverage. Run the
+  change bar's pre-push tier before the leased push. Stuck: ask with the
   stuck summary. Unreviewed: do not push; report.
 - Do not post a PR comment unless the user asked for one. Use the
   `leaving-pr-comments` skill for every comment posted on the user's behalf.

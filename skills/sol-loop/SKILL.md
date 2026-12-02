@@ -6,9 +6,8 @@ description: Reviews a change with independent models (GPT Sol unless OpenAI wro
 # sol-loop
 
 This is a workflow for making your code changes more correct before (or
-sometimes after) filing a pull request. tl;dr - have models from providers
-that did not write the code review it in a loop, by the
-[change bar](references/change-bar.md).
+sometimes after) filing a pull request: models from providers that did not
+write the code review it in a loop, by the [change bar](references/change-bar.md).
 
 Make the most minimal possible changes to appease the reviewers. Be careful
 of scope creep and don't be scared to push back.
@@ -20,8 +19,8 @@ of scope creep and don't be scared to push back.
 - Extend to 5 only for security, permissions, auth, data loss, or
   state/concurrency, while a blocker or should stays open with evidence. Or when
   the user asks.
-- Stop early if a round returns only nits. Declined nits and comment,
-  doc, or format-only fixes need no new round.
+- Stop early if a round returns only nits. Declined nits and non-behavior
+  fixes need no new round.
 - Budget counts finding rounds. When the last finding round's fixes change
   behavior, run one confirmation round on open ids and changed code only.
   Any blocker or should still open or new there means stuck.
@@ -55,7 +54,8 @@ Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences, folding in any caller-supplied spec/course paths and non-goals.
 Run the [change bar](references/change-bar.md) and its pre-push checks; put
 both results in the brief. Do not send code this change breaks. If the whole
-diff is non-behavior, stop before picking reviewers; return `Review: none`.
+diff is non-behavior, stop before picking reviewers; return
+`Review: none (non-behavior change)`.
 
 ## 2. Start the reviewers
 
@@ -136,9 +136,10 @@ reviewer's ledger entries (`fixed:` / `disagree:` / `declined:` + evidence),
 the same base diff, and the change since its last round. Tell it: open ids
 and changed code only. Mark each old id `resolved` or `still open: <reason>`.
 
-If a new writer joined, re-check each reviewer's independence. Replace one
-that no longer qualifies with a round 1 brief on the whole diff. Replacing
-a reviewer never resets the run's round budget.
+If a new writer joined, re-check each reviewer's independence and the
+covered line's approvers. Replace a reviewer that no longer qualifies with a
+round 1 brief on the whole diff, and review the whole diff if the covered line
+stops counting. Replacing a reviewer never resets the run's round budget.
 
 ## 5. Stop and ship
 
@@ -153,9 +154,9 @@ Do not push during the loop. Push after agreement only if the user asked
 to push, ship, or update the PR. Report agreement for the reviewed tree.
 Whoever publishes it (the caller, or sol-loop when the user asked it to
 push) commits that tree with no other edits, after any pre-commit guard,
-and records the change bar's Review line on that commit, with `run <k>` one
-past the PR's current line (1 if none). Add `on <effort>` after a model only
-if verified.
+and records the change bar's Review line on that commit, with `run <k>`
+counted from the PR's run lines. Add `on <effort>` after a model only if
+verified.
 
 Report: rounds, models, what each reviewer changed, diff size before/after,
 fixed and declined findings with reasons, usage if exposed (else say not),

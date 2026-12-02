@@ -1,7 +1,6 @@
 # Change bar
 
-The bar every change meets before it ships. `sol-loop` owns it; skills that
-file, push, or merge code link here.
+Every change meets this bar before it ships. `sol-loop` owns it.
 
 ## Independent review
 
@@ -18,11 +17,15 @@ file, push, or merge code link here.
   Non-behavior: comments, formatting, and prose no program or agent reads.
 - **Round scope:** a PR with no covering line gets a round on its whole diff.
   Later rounds review `git diff <covered sha>` while that line still counts
-  and its commit is an ancestor of the head; else the whole diff again.
+  and its commit is an ancestor of the head; else the whole diff again. A
+  fix-only round's line lists only still-counting models that approved both
+  the earlier line and this round; if fewer than the quorum overlap, review
+  the whole diff.
 - **Auto-merge:** before working on an existing PR with no covering line,
   turn auto-merge off and leave any merge queue (standalone: ask first).
 - **Run cap:** a PR gets four sol-loop runs: its first review plus three
-  more. Before a fifth, ask the user, listing what each run fixed.
+  more. Add one line per run to the PR description (`run <k>: <outcome>;
+  fixed <what>`). Before a fifth, ask the user with those lines.
 
 ## Review line
 
@@ -34,8 +37,8 @@ rule, `<sha>` must be the head or an ancestor of it.
 - `Review: approved at <sha> by <models> (run <k>, <N> rounds; written by <providers>).`
   A satisfied council meeting the quorum writes `... by council (<members>).`
 - `Review: none (non-behavior change).` Every commit since the base.
-- `Review: waived by user at <sha> (<reason>).` Also records an answer to
-  a stuck ask as `(<id>: <decision>)`.
+- `Review: waived by user at <sha> (run <k>; <reason>).` Also records an
+  answer to a stuck ask as `(run <k>; <id>: <decision>)`.
 - `Review: unreviewed (<reason>).` No independent reviewer was reachable.
 
 A line covers the head when every later commit is non-behavior. After a
@@ -50,12 +53,12 @@ before pushing the rebase if the old head was covered.
 | Unreviewed | draft PR | to a draft PR only | no |
 | Stuck | no | no | no |
 
-Convert a ready PR to a draft before an unreviewed push; if that fails, do
-not push. When a later round covers a draft you opened as unreviewed, update
-the line and mark it ready. Stuck: ask with the finding, both positions,
-and the trade-offs of accepting or declining it (risk if wrong, diff size
-and scope, time). Unreviewed: give the reason and the options (wait for a
-route, waive, leave as draft) with their trade-offs. End with a recommendation.
+Convert a ready PR to a draft before an unreviewed push, or don't push. Once a
+later round covers a draft you opened unreviewed, update the line and mark it
+ready. Stuck: ask with the finding, both positions, trade-offs of each choice
+(risk if wrong, diff size and scope, time), and a recommendation. Unreviewed:
+give the reason, options (wait for a route, waive, leave as draft), trade-offs,
+and a recommendation.
 
 ## Check tiers
 
@@ -88,4 +91,5 @@ Before the first round and before each push, check the change's paths in
    entry point and fails without the change (seen once, before or after the
    fix). Reject tests that mock the unit under test, assert implementation
    details instead of behavior, snapshot non-contract output, duplicate a
-   case, or only raise coverage. Never weaken, skip or delete a test.
+   case, or only raise coverage. Never weaken, skip or delete a test to get
+   green.

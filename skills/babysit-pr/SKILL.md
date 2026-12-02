@@ -88,9 +88,10 @@ intentional behavior changes may update tests, noted in the report.
 
 Review behavior changes before pushing them (change bar). If no Review line
 covers the head (none yet, or coverage lost in a rebase), run `sol-loop` by
-the round scope before calling the PR ready. For a behavior fix (CI, review,
-conflict edit) or a rebase that loses coverage, watch the focused check pass,
-then run `sol-loop` with the covered sha and update the Review line. Put
+the round scope before calling the PR ready. Before pushing a behavior fix
+(CI, review, conflict edit) or a rebase that loses coverage, watch the
+focused check pass, then run `sol-loop` with the covered sha and update the
+Review line. Put
 every fix from one wake into one loop and one push, within the run cap.
 Stuck: don't push; ask with the stuck summary. Unreviewed: follow the
 change bar's draft rule, then tell the user.
@@ -130,16 +131,16 @@ user, and ask before closing the PR unless closure was explicitly authorized.
 
 If nothing has changed, stay quiet rather than posting filler comments. Stop
 when `pr-wait` exits 0, or in T3 Code when the merge gate passes on the latest
-head. Merge only when the user explicitly requested it;
-otherwise report that the PR is ready. Never enable auto-merge while checks
-are pending. Before calling it ready or merging, run
-the final-head base check (`spec_guard.py check --stage final`, or `pin` while
-skipped), head-pin a direct merge to the checked `cand_sha` (`expectedHeadSha`
-or `--match-head-commit`), and ask if a guarded PR's required merge queue lacks
-a qualifying `merge_group` CI guard. A watcher's exit 0 is not the merge
-gate. Right before a merge, run `git fetch` and check the PR again: required
-checks and approvals, no changes-requested review, no unresolved threads,
-and a Review line that covers the head.
-Never merge when it is BEHIND or DIRTY, or when base commits that landed after
-the last green run touch this PR's files. Rebase, push, and
-wait for green again.
+head. Merge only when the user explicitly requested it; otherwise report that
+the PR is ready. Never enable auto-merge while checks are pending. Before
+calling it ready or merging, even after `pr-wait` exits 0, confirm a covering
+Review line (approved, none, or waived), run the final-head base check
+(`spec_guard.py check --stage final`, or `pin` while skipped), head-pin a direct
+merge to the checked `cand_sha` (`expectedHeadSha` or `--match-head-commit`),
+and ask if a guarded PR's required merge queue lacks a qualifying `merge_group`
+CI guard. A watcher's exit 0 is not the merge gate. Right before a merge, run
+`git fetch` and check the PR again: required checks and approvals, no
+changes-requested review, no unresolved threads, and a Review line that covers
+the head. Never merge when it is BEHIND or DIRTY, or when base commits that
+landed after the last green run touch this PR's files. Rebase, push, and wait
+for green again.

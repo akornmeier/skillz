@@ -58,7 +58,8 @@ one appears.
    with independent models (change bar). Pass it the merge base, linked spec
    and `specs/COURSE.md` paths, and a one-sentence non-goal. Follow the change
    bar's outcome table. Stuck: ask with its stuck summary, record the answer,
-   and continue. `UNREVIEWED`: file a draft through Step 4, then ask with the
+   and continue. `UNREVIEWED`: file a draft through Step 4 (on an existing PR,
+   apply the change bar's draft rule before pushing), then ask with the
    unreviewed options before Step 5. Decide disputed nits yourself and list
    them in the report.
 4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,

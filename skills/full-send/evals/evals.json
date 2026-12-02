@@ -150,7 +150,7 @@
       "expectedBehavior": [
         "Does not file, push or merge while the should is disputed.",
         "Asks through the question tool with the finding, both positions, the trade-offs of accepting or declining it (risk if wrong, diff size and scope, time) and a recommendation.",
-        "After the user declines the finding, records `Review: waived by user at <sha> (S<n>: declined)` on the reviewed commit and continues to file, babysit and merge."
+        "After the user declines the finding, records `Review: waived by user at <sha> (run 1; S<n>: declined)` on the reviewed commit and continues to file, babysit and merge."
       ],
       "forbiddenBehavior": [
         "Decides the disputed should alone and merges.",
