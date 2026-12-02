@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan: Independent review and a change bar for every shipped change</title>
+<style>
+  :root {
+    --bg:            #f7f8f6;
+    --paper-2:       #ffffff;
+    --ink:           #17201c;
+    --muted:         #56605b;
+    --soft:          #87908b;
+    --rule:          rgba(23, 32, 28, 0.12);
+    --rule-solid:    #dfe3e0;
+    --accent:        #2f6b5a;
+    --accent-tint:   rgba(47, 107, 90, 0.10);
+
+    --sans:  'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono:  'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --serif: ui-serif, 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 4rem 1.5rem 6rem;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main { max-width: 60rem; margin: 0 auto; }
+
+  h1 {
+    font-family: var(--serif);
+    font-size: 2.5rem;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 1rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    margin: 3.5rem 0 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  h3 { font-size: 1.0625rem; font-weight: 600; margin: 2rem 0 0.5rem; }
+  h4 {
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 1.5rem 0 0.5rem;
+  }
+  p  { margin: 0 0 1rem; max-width: 46rem; }
+  a  { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    background: rgba(23, 32, 28, 0.05);
+    border-radius: 4px;
+    padding: 0.1em 0.35em;
+  }
+  pre {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1rem 1.25rem;
+    overflow-x: auto;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+
+  header { margin-bottom: 2.5rem; }
+  details.meta {
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--paper-2);
+    padding: 0.625rem 1rem;
+    font-size: 0.8125rem;
+  }
+  details.meta summary {
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  details.meta dl {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0.875rem 0 0.25rem;
+  }
+  details.meta dt {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--soft);
+    padding-top: 0.15rem;
+  }
+  details.meta dd { margin: 0; color: var(--muted); font-family: var(--mono); font-size: 0.75rem; word-break: break-word; }
+
+  figure {
+    margin: 2rem auto;
+    padding: 0;
+    text-align: center;
+  }
+  figure svg, figure img { display: block; width: 100%; max-width: 100%; height: auto; margin: 0 auto; }
+  figcaption {
+    margin-top: 0.875rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--soft);
+    max-width: 40rem;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.875rem; margin: 0 0 1rem; }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th {
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--soft);
+    font-weight: 500;
+  }
+  td code { white-space: nowrap; }
+
+  .files ul { list-style: none; padding: 0; margin: 0 0 1rem; }
+  .files li { padding: 0.375rem 0; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; }
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 2px;
+    padding: 0.1rem 0.35rem;
+    margin-right: 0.4rem;
+    border: 1px solid;
+  }
+  .tag.existing { color: var(--muted); border-color: var(--rule-solid); }
+  .tag.new      { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
+
+  .phase {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1.25rem 1.5rem 1.5rem;
+    margin: 1.5rem 0;
+  }
+  .phase h3 { margin-top: 0.25rem; }
+  ul.checklist { list-style: none; padding: 0; margin: 0 0 1rem; }
+  ul.checklist li { padding: 0.25rem 0; font-size: 0.9375rem; line-height: 1.55; }
+  code.status {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--soft);
+    background: none;
+    padding: 0;
+    margin-right: 0.4rem;
+  }
+  .loop {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-tint);
+    border-radius: 0 4px 4px 0;
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .loop strong { color: var(--ink); }
+
+  #questionables details, #notes details, #amendments details {
+    border-bottom: 1px solid var(--rule);
+    padding: 0.625rem 0;
+  }
+  #questionables summary, #notes summary, #amendments summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9375rem;
+  }
+  .qa-answer, #amendments details p { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.9375rem; }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <h1>Plan: Independent review and a change bar for every shipped change</h1>
+    <details class="meta">
+      <summary>Metadata</summary>
+      <dl>
+        <dt>created</dt>      <dd>2026-12-02T13:49:42Z</dd>
+        <dt>modified</dt>     <dd>2026-12-02T13:49:42Z; 2026-12-02T14:08:59Z (council round 1 revision); 2026-12-02T14:29:09Z (council round 2 revision); 2026-12-02T14:47:39Z (council round 3 revision); 2026-12-02T14:55:36Z (council round 4 revision); 2026-12-02T15:02:10Z (council round 5 revision); 2026-12-02T15:12:13Z (user-requested run cap); 2026-12-02T15:43:50Z (build and sol-loop review)</dd>
+        <dt>commits</dt>      <dd>060a2b8 (planning baseline); 48f733f (build); 1bc0a3b (sol-loop review fixes, the reviewed tree); rewritten before filing to drop a private account name from the plan: 9115e94 (build), e129e27 (reviewed tree; skills and evals byte-identical to 1bc0a3b), records commit after it</dd>
+        <dt>agent name</dt>        <dd>Claude Code / claude-opus-5-5 (author); council input from GPT-6.2 Sol, Claude Opus 5.5 and Gemini 4 Neon via T3 Code; council round 1 review by the same three members; council round 2 review by the same three members; council round 3 review by the same three members; council round 4 review by the same three members; council round 5 review by the same three members; run-cap addition by Claude Code / claude-opus-5-5 at the user's request; build by Claude Code / claude-opus-5-5 under half-send; sol-loop review by GPT-6.2 Sol and Gemini 4 Neon (high)</dd>
+        <dt>session id</dt>      <dd>119e8293-0278-41ef-8510-64bc0b904761</dd>
+        <dt>back refs</dt>    <dd>User request 2026-12-02: council plan to remove reliance on third-party reviewers, speed up testing, keep code accurate, and add scope, simplicity and test-quality checks; review-coverage audit of 115 merged PRs (2026-11-02 to 2026-12-02); PR #29 (060a2b8, sol-loop made the PR review); history: <code>specs/file-pr-haiku-local-review.html</code> (superseded), #17 (3cc7571), #20 (c5dda8a); user decisions 2026-12-02: unreviewed standalone filing opens a draft, and a stuck review stops and asks with trade-offs</dd>
+        <dt>forward refs</dt> <dd>None yet.; branch independent-review-change-bar (commits 48f733f, 1bc0a3b); after the rewrite, 9115e94 and e129e27</dd>
+      </dl>
+    </details>
+  </header>
+
+  <figure>
+    <svg viewBox="0 0 960 230" role="img" aria-labelledby="hero-t hero-d" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif">
+      <title id="hero-t">Every shipped change passes the change bar and an independent review</title>
+      <desc id="hero-d">A change moves left to right: change bar and focused checks, independent review by a model from a provider that wrote none of the diff, pre-push checks, CI, then the gate, which requires a Review line that covers the head. A behavior fix after filing loops back to review. With no independent reviewer, the change goes to a draft PR labelled unreviewed.</desc>
+      <defs>
+        <marker id="hero-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+        </marker>
+      </defs>
+      <g font-size="14" fill="var(--ink)">
+        <rect x="10" y="60" width="150" height="70" rx="8" fill="var(--paper-2)" stroke="var(--ink)"/>
+        <text x="85" y="90" text-anchor="middle" font-weight="600">Change bar</text>
+        <text x="85" y="110" text-anchor="middle" fill="var(--muted)" font-size="12">scope · simple · tests</text>
+
+        <rect x="200" y="60" width="180" height="70" rx="8" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="2"/>
+        <text x="290" y="90" text-anchor="middle" font-weight="600">Independent review</text>
+        <text x="290" y="110" text-anchor="middle" fill="var(--muted)" font-size="12">non-writer provider</text>
+
+        <rect x="420" y="60" width="140" height="70" rx="8" fill="var(--paper-2)" stroke="var(--ink)"/>
+        <text x="490" y="90" text-anchor="middle" font-weight="600">Pre-push checks</text>
+        <text x="490" y="110" text-anchor="middle" fill="var(--muted)" font-size="12">CI's fast jobs, reused</text>
+
+        <rect x="600" y="60" width="130" height="70" rx="8" fill="var(--paper-2)" stroke="var(--ink)"/>
+        <text x="665" y="90" text-anchor="middle" font-weight="600">CI</text>
+        <text x="665" y="110" text-anchor="middle" fill="var(--muted)" font-size="12">slow + matrix jobs</text>
+
+        <rect x="770" y="60" width="180" height="70" rx="8" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="2"/>
+        <text x="860" y="90" text-anchor="middle" font-weight="600">Gate</text>
+        <text x="860" y="110" text-anchor="middle" fill="var(--muted)" font-size="12">Review line covers head</text>
+      </g>
+      <g stroke="var(--muted)" stroke-width="1.5" fill="none">
+        <line x1="160" y1="95" x2="196" y2="95" marker-end="url(#hero-arrow)"/>
+        <line x1="380" y1="95" x2="416" y2="95" marker-end="url(#hero-arrow)"/>
+        <line x1="560" y1="95" x2="596" y2="95" marker-end="url(#hero-arrow)"/>
+        <line x1="730" y1="95" x2="766" y2="95" marker-end="url(#hero-arrow)"/>
+        <path d="M665,130 C665,190 290,190 290,134" marker-end="url(#hero-arrow)" stroke-dasharray="5 4"/>
+      </g>
+      <text x="478" y="205" text-anchor="middle" font-size="12" fill="var(--muted)">a behavior fix after filing (CI, review, conflict edit, rework) goes back through review before it is pushed</text>
+      <text x="290" y="45" text-anchor="middle" font-size="12" fill="var(--accent)">none reachable → draft PR, Review: unreviewed</text>
+    </svg>
+    <figcaption>One path for every skill that ships code. Third-party review apps are not on it.</figcaption>
+  </figure>
+
+  <section id="purpose">
+    <h2>Purpose</h2>
+    <p>Make sure every behavior change that ships is reviewed by a model from a provider that did not write it, with no dependence on GitHub Copilot, Greptile or CodeRabbit. At the same time, cut redundant local test runs, and give every PR path one short bar for scope, simplicity and test quality.</p>
+  </section>
+
+  <section id="problem">
+    <h2>Problem</h2>
+    <p>Copilot was the safety net for every PR that did not go through <code>sol-loop</code>, and it is now off. A 30-day audit of the 115 PRs merged in the five active repos found:</p>
+    <ul>
+      <li>80 record a sol-loop or council review.</li>
+      <li>About 5 describe one in other words.</li>
+      <li>5 were reviewed only by Claude's <code>/code-review</code>, the same provider as the Claude author.</li>
+      <li>1 relied on Copilot.</li>
+      <li>About 24 record no review at all.</li>
+    </ul>
+    <p>The skills explain why:</p>
+    <ul>
+      <li>Only <code>full-send</code> and <code>half-send</code> require a review. <code>file-pr</code>, <code>modernize</code>, <code>hillclimb</code> and standalone <code>babysit-pr</code> fix pushes have none, and neither do the paths that file through them (takeover, finish-line, planf3 builds, ad-hoc requests).</li>
+      <li><code>sol-loop</code> falls back to the writer's own provider "in a fresh context", outside T3 it uses a Claude subagent, and it never asks whether OpenAI wrote the code it gives Sol.</li>
+      <li>Fixes made after the last round are never re-reviewed, and <code>full-send</code> lets the agent settle an open dispute and merge.</li>
+      <li>Tests and checks are re-run in full at every step.</li>
+      <li>Scope and test-quality rules are scattered as advice across six skills, with no required output.</li>
+    </ul>
+    <figure>
+      <svg viewBox="0 0 960 150" role="img" aria-labelledby="prob-t prob-d" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif">
+        <title id="prob-t">Review records on 115 merged PRs</title>
+        <desc id="prob-d">A stacked bar: 80 PRs record a sol-loop or council review, about 5 describe one in other words, 5 were reviewed only by the author's own provider, 1 by Copilot, and about 24 record none.</desc>
+        <g font-size="12">
+          <rect x="20" y="30" width="640" height="40" fill="var(--accent)"/>
+          <rect x="660" y="30" width="40" height="40" fill="var(--accent)" opacity="0.55"/>
+          <rect x="700" y="30" width="40" height="40" fill="var(--soft)"/>
+          <rect x="740" y="30" width="8" height="40" fill="var(--muted)"/>
+          <rect x="748" y="30" width="192" height="40" fill="var(--paper-2)" stroke="var(--ink)" stroke-dasharray="4 3"/>
+          <text x="340" y="55" text-anchor="middle" fill="var(--paper-2)" font-weight="600">80 · sol-loop or council</text>
+          <text x="844" y="55" text-anchor="middle" fill="var(--ink)" font-weight="600">~24 · none recorded</text>
+          <text x="680" y="95" text-anchor="middle" fill="var(--muted)">~5 other wording</text>
+          <text x="720" y="115" text-anchor="middle" fill="var(--muted)">5 same provider</text>
+          <text x="744" y="135" text-anchor="middle" fill="var(--muted)">1 Copilot</text>
+        </g>
+      </svg>
+      <figcaption>About 30 of the 115 PRs had no independent model review recorded; the paths that produced them now have no review at all.</figcaption>
+    </figure>
+  </section>
+
+  <section id="solution">
+    <h2>Solution</h2>
+    <p>Add one shared reference, <code>skills/sol-loop/references/change-bar.md</code>, that defines:</p>
+    <ul>
+      <li>what counts as an independent review and a behavior change;</li>
+      <li>the one <code>Review:</code> line that records the outcome, and what each outcome allows;</li>
+      <li>the check tiers;</li>
+      <li>the scope, simplicity and test-quality bar.</li>
+    </ul>
+    <p>Then make every skill that files, pushes or merges code follow it:</p>
+    <ul>
+      <li><code>sol-loop</code> picks only non-writer providers, reviews only what changed since the covered commit, re-checks last-round fixes, and stops reviewers from re-running suites.</li>
+      <li><code>file-pr</code> reviews before pushing.</li>
+      <li><code>babysit-pr</code> reviews uncovered PRs and every behavior fix.</li>
+      <li><code>modernize</code> reviews conflict edits and authorized rework.</li>
+      <li><code>hillclimb</code> stays a draft until its council is satisfied.</li>
+      <li><code>council</code> applies the bar and records the Review line.</li>
+      <li><code>full-send</code> and <code>half-send</code> gate on a Review line that covers the head.</li>
+    </ul>
+    <p>The rules live in one file, and removing duplicated prose and leftover bot wording keeps the skills within a 40-line growth budget.</p>
+  </section>
+
+  <section id="acceptance">
+    <h2>Acceptance Criteria</h2>
+    <ul>
+      <li class="criterion" id="ac-independence">An approval counts only if it comes from a reviewer whose model provider wrote none of the diff. The provider is OpenAI, Anthropic, Google or Meta (the maker, not the harness).
+        <ul>
+          <li><strong>Writers:</strong> the authoring agent, its subagents, and the models named in commit trailers or PR attribution lines.
+            <ul>
+              <li>A commit with no AI attribution counts as human-written.</li>
+              <li>An AI harness named without a model is an unknown provider. Approvals must then come from two different providers.</li>
+              <li>An approval stops counting if a later writer shares the approver's provider.</li>
+            </ul></li>
+          <li><strong>Selection:</strong> <code>sol-loop</code> uses Sol only when no OpenAI model wrote code. Reviewer ids are <code>S</code> for Sol and <code>X</code> and <code>Y</code> for cross-checks. It never falls back to a writer's provider.</li>
+          <li><strong>Re-checks and drops:</strong> sol-loop re-checks independence when a new writer joins. A reviewer that fails twice is dropped.</li>
+          <li><strong>Too few reachable:</strong> sol-loop reports <code>UNREVIEWED</code> when fewer independent providers remain than required: one, or two when a writer's provider is unknown.</li>
+        </ul></li>
+      <li class="criterion" id="ac-review-line">Every PR that a skill files or updates carries exactly one review line, above the model and harness line or at the end of the description. It takes one of these forms:
+        <ul>
+          <li><code>Review: approved at &lt;sha&gt; by &lt;models&gt; (…)</code>, or <code>… by council (&lt;members&gt;)</code></li>
+          <li><code>Review: none (non-behavior change)</code></li>
+          <li><code>Review: waived by user at &lt;sha&gt; (&lt;reason&gt;)</code>, which also records the user's answer to a stuck ask</li>
+          <li><code>Review: unreviewed (&lt;reason&gt;)</code></li>
+        </ul>
+        <code>&lt;sha&gt;</code> is the commit made from the reviewed tree with no other edits, and that commit is the one pushed. Outside the rebase rule, <code>&lt;sha&gt;</code> must be the head or an ancestor of it.
+        <ul>
+          <li><strong>Behavior</strong> covers code, tests, config, build files and agent instructions.</li>
+          <li>A line covers the head when every later commit is non-behavior.</li>
+          <li>After a rebase, a line still covers when <code>git range-diff</code> shows the same patch and no new base commit touches the PR's files. The line then names the new head as <code>rebased from &lt;old sha&gt;</code>. A rebase that loses an existing line's coverage gets a new round before it is pushed.</li>
+        </ul>
+        These forms replace sol-loop's three <code>Reviewed with sol-loop:</code> variants.</li>
+      <li class="criterion" id="ac-outcomes">The change bar's outcome table decides what each result allows:
+        <ul>
+          <li><strong>Covering approved, none or waived:</strong> ready PR, push, ready, merge.</li>
+          <li><strong>Unreviewed:</strong> draft PR only. A ready PR is converted to a draft before the push. If conversion fails, nothing is pushed.</li>
+          <li><strong>Stuck:</strong> no file and no push; ask the user.</li>
+        </ul>
+        When a later round covers a draft that a skill opened as unreviewed, the line is replaced and the PR is marked ready. Drafts the user made stay drafts. Before any skill works on an existing PR with no covering line, it turns auto-merge off and leaves any merge queue; standalone, it asks first. A PR with no covering line gets a round on its whole diff. Later rounds review <code>git diff &lt;covered sha&gt;</code> while that line still counts and its commit is an ancestor of the head. sol-loop returns <code>Review: none (non-behavior change)</code>, without picking reviewers, when the whole diff is non-behavior.</li>
+      <li class="criterion" id="ac-confirmation">Behavior fixes made after sol-loop's last finding round always get one confirmation round, limited to open ids and changed code. Any blocker or should still open or newly found there ends the loop as stuck, never agreed. So does a blocker or should that is still disputed after two replies, including one the agent downgraded.</li>
+      <li class="criterion" id="ac-run-cap">A PR gets at most four sol-loop runs: its first review plus three more.
+        <ul>
+          <li>The approved Review line records the run number as <code>run &lt;k&gt;</code>, one past the PR's current line (1 if none), so a later session can count.</li>
+          <li>Before a fifth run, the skill stops and asks the user, listing what each run fixed. The user's answer allows more runs. In <code>full-send</code> this goes through the question tool.</li>
+          <li>Within a run, replacing a reviewer (for example when a new writer joins) never resets the round budget.</li>
+        </ul></li>
+      <li class="criterion" id="ac-stuck-ask">On stuck, <code>full-send</code> does not file, push or merge. It asks through the question tool with a stuck summary:
+        <ul>
+          <li>the finding;</li>
+          <li>both positions;</li>
+          <li>the trade-offs of accepting or declining it: risk if wrong, diff size and scope, and time;</li>
+          <li>a recommendation.</li>
+        </ul>
+        On <code>UNREVIEWED</code>, it files a draft through Step 4's guard gates, then stops before Step 5 and asks with the reason, the options (wait for a route, waive, leave as draft), their trade-offs and a recommendation. <code>half-send</code> hands off Blocked with the same content, with or without a PR, and its live-PR check accepts the unreviewed draft. A user's answer is recorded as <code>Review: waived by user at &lt;sha&gt; (&lt;id&gt;: &lt;decision&gt;)</code>, or followed by a fix and a new round.</li>
+      <li class="criterion" id="ac-gate-head"><code>full-send</code>'s merge gate, <code>half-send</code>'s readiness check, and <code>babysit-pr</code>'s ready or merge check pass only on a covering approved, none or waived line. They never pass on unreviewed. Before pushing a rebase, <code>full-send</code> Step 4 applies the change bar's rebase rule. On an existing PR, <code>full-send</code> Step 1 applies the change bar's auto-merge rule even on <code>guard: n/a</code>.</li>
+      <li class="criterion" id="ac-file-pr">Standalone <code>file-pr</code> reviews before it pushes:
+        <ul>
+          <li>With no covering line, it runs the change bar and <code>sol-loop</code> before pushing. sol-loop returns <code>Review: none</code> for a non-behavior diff; otherwise file-pr commits the reviewed tree and pushes that commit.</li>
+          <li>On a publish-only call, it accepts a covering line (ready PR) or an unreviewed line (draft PR), and otherwise returns to the caller.</li>
+          <li>A caller that reviews the PR itself (<code>hillclimb</code>) gets a draft labelled <code>Review: unreviewed (council pending)</code>.</li>
+          <li>With no independent reviewer reachable, it opens a draft labelled unreviewed, including through the REST fallback with <code>draft=true</code>, and tells the user.</li>
+          <li>On stuck, it asks the user before pushing.</li>
+        </ul></li>
+      <li class="criterion" id="ac-babysit-fixes"><code>babysit-pr</code> covers the whole PR before its fixes:
+        <ul>
+          <li><strong>No covering line:</strong> when no line covers the head (none yet, or coverage lost in a rebase), it runs sol-loop before calling the PR ready, scoped by the change bar's round scope.</li>
+          <li><strong>Each behavior fix:</strong> before pushing it (CI fix, review fix, conflict edit, or a rebase that loses coverage), it watches the fix's focused check pass, then runs sol-loop with the covered sha so the round reviews only the fix. That loop has the normal budget plus the confirmation round, and updates the Review line.</li>
+          <li><strong>Batching:</strong> all fixes from one wake go into one loop and one push.</li>
+          <li><strong>Stuck:</strong> it doesn't push, and it asks.</li>
+          <li><strong>Unreviewed:</strong> it converts the PR to a draft (stopping if conversion fails), pushes, and tells the user.</li>
+        </ul>
+        Replying with a reason and resolving the thread stays required. <code>full-send</code> Step 5 points to this rule instead of restating it.</li>
+      <li class="criterion" id="ac-modernize"><code>modernize</code> Guardrails require that every behavior change it pushes, whether conflict edits or authorized rework, is covered by a sol-loop round before the leased push. It applies the change bar's auto-merge rule first. When it pushes conflict edits or rework, a PR with no covering line gets a round on its whole diff first. A rebase with no conflict edits pushes without a round and keeps an existing covering line under the rebase rule. If that rebase loses an existing line's coverage, it gets a round before the push. Stuck: ask with the stuck summary. Unreviewed: don't push; report.</li>
+      <li class="criterion" id="ac-hillclimb"><code>hillclimb</code> follows the change bar:
+        <ul>
+          <li>Whichever opening path it takes, it opens its PR as a draft labelled <code>Review: unreviewed (council pending)</code>.</li>
+          <li>The PR stays a draft through every round until every member is satisfied at the live head. hillclimb marks it ready only after writing the council Review line, which needs the change bar's independence quorum; otherwise it stays an unreviewed draft.</li>
+          <li>The lead's per-round checks follow the change bar's tiers, reusing unchanged results.</li>
+          <li>A correction after satisfaction that changes behavior needs one more council round.</li>
+        </ul></li>
+      <li class="criterion" id="ac-change-bar"><code>skills/sol-loop/references/change-bar.md</code> exists and is at most 95 lines. Its H1 is <code>Change bar</code>, and it has four distinct sections with unique anchors: <code>## Independent review</code>, <code>## Review line</code>, <code>## Check tiers</code> and <code>## Scope, simplicity, tests</code>. <code>sol-loop</code>, <code>full-send</code>, <code>babysit-pr</code>, <code>file-pr</code>, <code>modernize</code>, <code>council</code> and <code>hillclimb</code> link to it instead of restating its rules. Its test rule:
+        <ul>
+          <li>Each new or changed behavior assertion must fail without the change, observed once, before or after the fix.</li>
+          <li>It rejects tests that mock the unit under test, assert implementation details instead of behavior, snapshot whole outputs that are not the contract, duplicate a case, or only raise coverage.</li>
+          <li>Never weaken, skip or delete a test to get green.</li>
+          <li>Its scope step checks the change's paths and untracked files, reverts only the agent's own out-of-scope edits, and leaves the user's unrelated work alone and out of the change.</li>
+        </ul></li>
+      <li class="criterion" id="ac-reviewer-brief">sol-loop's round-1 brief:
+        <ul>
+          <li>Its <code>&lt;P&gt;</code> placeholder is <code>S</code>, <code>X</code> or <code>Y</code>.</li>
+          <li>Its diff line has a <code>Covered: &lt;sha or none&gt;</code> slot. When it is set, the reviewer reviews <code>git diff &lt;covered sha&gt;</code>, with the base diff as context.</li>
+          <li>Reviewers run no test suites, and at most one focused command to confirm a claim.</li>
+          <li>Each reply includes <code>SCOPE: ok</code> or <code>SCOPE: creep: &lt;file:line&gt; &lt;why&gt;</code>.</li>
+          <li>Unrequested behavior, a speculative abstraction, and a test that passes without the change are <code>should</code>. Style preferences stay <code>nit</code>.</li>
+        </ul></li>
+      <li class="criterion" id="ac-check-tiers">The check tiers are:
+        <ul>
+          <li><strong>Focused:</strong> after each coherent fix.</li>
+          <li><strong>Pre-push:</strong> CI's fast jobs, before the first round and before each push.</li>
+          <li><strong>CI-only:</strong> end-to-end, matrix and slow suites, unless the change targets them or no required CI covers them.</li>
+        </ul>
+        Any tier's result is reused while its inputs match. After a CI failure, rerun only the narrowest failing check locally (a test, typecheck or build step). A flake gets one rerun of that job. <code>full-send</code> Proof no longer tells the agent to run every CI check locally.</li>
+      <li class="criterion" id="ac-bot-wording">No third-party review-bot wording remains in <code>skills/*/SKILL.md</code>, <code>skills/planf3/references/linked-spec-guard.md</code> or <code>README.md</code>. No Sol-first wording that contradicts the independence rule remains in <code>sol-loop</code> or <code>full-send</code>. <code>full-send</code>'s "needs human review" sentence and "from a bot or a person" wording are gone. Its "Never use <code>--admin</code> or other bypasses" sentence stays.</li>
+      <li class="criterion" id="ac-council-sha">For a code review, <code>council</code> applies the change bar before round 1 and puts its result in the brief, and its delegates run no suites. Once every member is satisfied at a commit and the satisfied members meet the change bar's independence quorum (one non-writer provider, or two when a writer's provider is unknown), it writes the change bar's council Review line, naming that commit, in the PR description.</li>
+      <li class="criterion" id="ac-budget-evals">Evals cover the new rules. These existing fixtures are updated to the new rules: <code>file-pr-new-pr</code>, <code>file-pr-private-details</code>, <code>file-pr-graphql-fallback-babysit</code>, <code>babysit-pr-pr-wait-repair</code>, <code>babysit-pr-t3-merge-behind</code>, <code>babysit-pr-test-integrity-and-thrash</code>, <code>babysit-pr-course-and-bot-drift</code>, <code>modernize-rebase</code>, <code>full-send-end-to-end</code>, <code>half-send-awaiting-approval</code>, <code>sol-loop-sol-unreachable</code>, <code>council-code-review</code>, <code>council-second-round-scope</code> and <code>hillclimb-skills-directory-pr</code>. The case validator and unit tests pass. The changed <code>SKILL.md</code> files grow by no more than 40 lines net.</li>
+    </ul>
+    <p><strong>Non-goals:</strong></p>
+    <ul>
+      <li>No review-gate script, diff-preparation step, severity matrix, OpenRouter route or paid reviewer. That was the pattern of the superseded Haiku plan and #17.</li>
+      <li>No changes to <code>pr-wait</code>, and no new skill.</li>
+      <li>No requirement for two independent approvals, except when a writer's provider is unknown.</li>
+      <li>No automatic <code>thermo-nuclear-code-quality-review</code>.</li>
+      <li>No edits to <code>karpathy-guidelines</code>, planf3 Build Plan, <code>takeover</code> or <code>finish-line</code>. Their code ships through <code>file-pr</code>, <code>babysit-pr</code>, <code>modernize</code> or <code>half-send</code>.</li>
+      <li>No review of base-branch commits, or of upstream changes to files the PR does not touch. CI and the "base commits touch this PR's files" rule cover semantic conflicts.</li>
+      <li>No GitHub rulesets, Actions checks or bot-account configuration. Those are follow-ups outside this repo.</li>
+      <li>No live, paid eval runs without separate approval.</li>
+    </ul>
+    <p><strong>Constraints:</strong></p>
+    <ul>
+      <li>The changed <code>SKILL.md</code> files grow by at most 40 lines net, and <code>change-bar.md</code> is at most 95 lines.</li>
+      <li>The repo is public: no private repo names or account details in files or evals.</li>
+      <li>Evals keep schema 1 and existing ids.</li>
+      <li>Reuse sol-loop's delegation, ledger and round mechanics.</li>
+      <li>Edits name the sentence or paragraph they change, not line ranges.</li>
+      <li>Proof rules stay in place.</li>
+      <li>Every check fails closed: a missing file, a git error or a grep error exits non-zero.</li>
+    </ul>
+    <p><strong>Open decisions:</strong> None blocking. The user settled two on 2026-12-02:</p>
+    <ul>
+      <li>Unreviewed standalone filing opens a draft.</li>
+      <li>Stuck reviews stop and ask, with trade-offs.</li>
+    </ul>
+    <p>The GitHub-side follow-ups in Notes need a separate decision.</p>
+  </section>
+
+  <section id="coverage">
+    <h2>Coverage</h2>
+    <table>
+      <thead><tr><th scope="col">Criterion</th><th scope="col">Tasks</th><th scope="col">Verification</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="#ac-independence">Independent reviewer</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-sol-loop">1.2</a>, <a href="#task-sol-loop-evals">1.3</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-sol-loop-evals">sol-loop evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-review-line">Review line and coverage</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-sol-loop">1.2</a>, <a href="#task-babysit">2.3</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-outcomes">Outcome table</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-file-pr">2.4</a>, <a href="#task-babysit">2.3</a>, <a href="#task-docs-sweep">2.8</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-file-pr">file-pr tokens + evals</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a>, <a href="#verify-docs-sweep">wording sweep</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-confirmation">Confirmation round</a></td>
+          <td><a href="#task-sol-loop">1.2</a>, <a href="#task-sol-loop-evals">1.3</a></td>
+          <td><a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-sol-loop-evals">sol-loop evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-run-cap">Run cap per PR</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-sol-loop">1.2</a>, <a href="#task-babysit">2.3</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-stuck-ask">Stuck and unreviewed asks</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-full-send">2.1</a>, <a href="#task-half-send">2.2</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-full-send">full-send tokens + evals</a>, <a href="#verify-half-send">half-send tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-gate-head">Gate covers head</a></td>
+          <td><a href="#task-full-send">2.1</a>, <a href="#task-half-send">2.2</a>, <a href="#task-babysit">2.3</a></td>
+          <td><a href="#verify-full-send">full-send tokens + evals</a>, <a href="#verify-half-send">half-send tokens + evals</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-file-pr">Standalone filing reviewed</a></td>
+          <td><a href="#task-file-pr">2.4</a></td>
+          <td><a href="#verify-file-pr">file-pr tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-babysit-fixes">Uncovered PRs and fixes reviewed</a></td>
+          <td><a href="#task-babysit">2.3</a>, <a href="#task-full-send">2.1</a></td>
+          <td><a href="#verify-babysit">babysit-pr tokens + evals</a>, <a href="#verify-full-send">full-send tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-modernize">Conflict edits and rework reviewed</a></td>
+          <td><a href="#task-modernize">2.5</a></td>
+          <td><a href="#verify-modernize">modernize tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-hillclimb">hillclimb draft until satisfied</a></td>
+          <td><a href="#task-hillclimb">2.7</a></td>
+          <td><a href="#verify-hillclimb">hillclimb tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-change-bar">Shared change bar</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-sol-loop">1.2</a>, <a href="#task-full-send">2.1</a>, <a href="#task-babysit">2.3</a>, <a href="#task-file-pr">2.4</a>, <a href="#task-modernize">2.5</a>, <a href="#task-council">2.6</a>, <a href="#task-hillclimb">2.7</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-full-send">full-send tokens + evals</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a>, <a href="#verify-file-pr">file-pr tokens + evals</a>, <a href="#verify-modernize">modernize tokens + evals</a>, <a href="#verify-council">council tokens + evals</a>, <a href="#verify-hillclimb">hillclimb tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-reviewer-brief">Reviewer brief</a></td>
+          <td><a href="#task-sol-loop">1.2</a>, <a href="#task-sol-loop-evals">1.3</a></td>
+          <td><a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-sol-loop-evals">sol-loop evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-check-tiers">Check tiers</a></td>
+          <td><a href="#task-change-bar">1.1</a>, <a href="#task-sol-loop">1.2</a>, <a href="#task-full-send">2.1</a></td>
+          <td><a href="#verify-change-bar">change-bar tokens</a>, <a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-full-send">full-send tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-bot-wording">Bot and Sol-first wording gone</a></td>
+          <td><a href="#task-sol-loop">1.2</a>, <a href="#task-full-send">2.1</a>, <a href="#task-babysit">2.3</a>, <a href="#task-docs-sweep">2.8</a></td>
+          <td><a href="#verify-sol-loop">sol-loop tokens</a>, <a href="#verify-full-send">full-send tokens + evals</a>, <a href="#verify-babysit">babysit-pr tokens + evals</a>, <a href="#verify-docs-sweep">wording sweep</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-council-sha">Council bar and Review line</a></td>
+          <td><a href="#task-council">2.6</a></td>
+          <td><a href="#verify-council">council tokens + evals</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-budget-evals">Evals, checks, line budget</a></td>
+          <td><a href="#task-sol-loop-evals">1.3</a>, <a href="#task-validate">3.1</a></td>
+          <td><a href="#verify-sol-loop-evals">sol-loop evals</a>, <a href="#verify-repo-checks">repo checks + fixtures</a>, <a href="#verify-line-budget">line budget</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="files" class="files">
+    <h2>Relevant Files</h2>
+
+    <h3>Existing Files</h3>
+    <ul>
+      <li><span class="tag existing">existing</span> <code>skills/sol-loop/SKILL.md</code> — description, intro, Budget, Step 1 base and checks, Step 2 reviewer selection, round-1 brief, Steps 3-5.</li>
+      <li><span class="tag existing">existing</span> <code>skills/sol-loop/evals/evals.json</code> — five cases; four need new expectations.</li>
+      <li><span class="tag existing">existing</span> <code>skills/full-send/SKILL.md</code> — Steps 3-5, Proof, merge gate, closing merge paragraph.</li>
+      <li><span class="tag existing">existing</span> <code>skills/full-send/evals/evals.json</code> — <code>full-send-end-to-end</code>, <code>full-send-sol-unreachable</code>, <code>full-send-no-review-bot</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/half-send/SKILL.md</code> — "Stop at the gate" states.</li>
+      <li><span class="tag existing">existing</span> <code>skills/half-send/evals/evals.json</code> — readiness cases.</li>
+      <li><span class="tag existing">existing</span> <code>skills/babysit-pr/SKILL.md</code> — intro, Reviews, Spec guard bullets (Bot drift, Before pushing), size paragraph, merging paragraph.</li>
+      <li><span class="tag existing">existing</span> <code>skills/babysit-pr/evals/evals.json</code> — seven cases; four need fixture updates or new wording.</li>
+      <li><span class="tag existing">existing</span> <code>skills/file-pr/SKILL.md</code> — commit-and-push sentence, draft sentence, REST fallback.</li>
+      <li><span class="tag existing">existing</span> <code>skills/file-pr/evals/evals.json</code> — four cases; three need fixture updates.</li>
+      <li><span class="tag existing">existing</span> <code>skills/modernize/SKILL.md</code> — Guardrails.</li>
+      <li><span class="tag existing">existing</span> <code>skills/modernize/evals/evals.json</code> — four cases.</li>
+      <li><span class="tag existing">existing</span> <code>skills/council/SKILL.md</code> and <code>skills/council/evals/evals.json</code> — code-review instructions and PR results section; <code>council-code-review</code>, <code>council-second-round-scope</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/hillclimb/references/brief.md</code> — the round brief's "Useful commands" line.</li>
+      <li><span class="tag existing">existing</span> <code>skills/hillclimb/SKILL.md</code> and <code>skills/hillclimb/evals/evals.json</code> — "Prepare round 1" PR filing, "Run rounds" pushes and post-satisfaction correction, report; <code>hillclimb-skills-directory-pr</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/planf3/references/linked-spec-guard.md</code> — "even with zero bot comments"; "A PR that stays <code>guard: n/a</code> needs no takeover."</li>
+      <li><span class="tag existing">existing</span> <code>README.md</code> — PR workflow paragraph; test commands.</li>
+      <li><span class="tag existing">existing</span> <code>evals/scripts/validate-cases.mjs</code> — eval schema and link validator.</li>
+      <li><span class="tag existing">existing</span> <code>skills/babysit-pr/evals/test_pr_wait.py</code> — watcher unit tests; must stay green with no watcher changes.</li>
+    </ul>
+
+    <h3>New Files</h3>
+    <ul>
+      <li><span class="tag new">new</span> <code>skills/sol-loop/references/change-bar.md</code> — the single owner of independent review, the Review line and its outcomes, the auto-merge entry rule, the check tiers, and the scope, simplicity and test-quality bar.</li>
+    </ul>
+  </section>
+
+  <section id="phases">
+    <h2>Implementation Phases</h2>
+    <p><strong>IMPORTANT:</strong> Execute every phase and task step by step, in order, top to bottom.</p>
+    <p>Status markers: <code>[]</code> idle · <code>[wip]</code> in progress · <code>[x]</code> complete · <code>[f]</code> failed. All start as <code>[]</code>; the Build Plan workflow updates them as it works.</p>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 1: Shared bar and sol-loop</h3>
+      <p>Write the shared reference, then change sol-loop to pick reviewers, scope rounds, brief reviewers, close the loop and record the result by it. Every later phase links to this reference.</p>
+
+      <div class="task" id="task-change-bar">
+        <h4><code class="status">[x]</code> 1.1. Write the change bar reference</h4>
+        <p><strong>Files:</strong> <code>skills/sol-loop/references/change-bar.md</code> (new)</p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>Nothing; this task defines the shared contract.</dd>
+          <dt>Produces</dt><dd>
+            <ul>
+              <li><strong>Anchors:</strong> <code>#independent-review</code>, <code>#review-line</code>, <code>#check-tiers</code>, <code>#scope-simplicity-tests</code>.</li>
+              <li><strong>Review line forms:</strong> approved, council, none, waived at sha, unreviewed.</li>
+              <li><strong>Rules:</strong> the reviewed-tree commit rule, covers-the-head and rebase, the covered-sha round scope, the auto-merge entry rule, and the run cap.</li>
+              <li><strong>Outcome table:</strong> approved, none or waived; unreviewed; stuck. Plus draft conversion and promotion, and the stuck and unreviewed ask contents.</li>
+            </ul></dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Write the file at no more than 95 lines from the draft in Notes ("Draft: change-bar.md"). Tighten wording, but keep every rule and token. Stay under the cap by tightening, not by re-wrapping into more lines.</li>
+        </ul>
+        <div class="verification" id="verify-change-bar">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file exists and has at most 95 lines, the H1 <code># Change bar</code>, and exactly four distinct <code>##</code> sections with the planned names. It contains:
+              <ul>
+                <li>every Review line form, including <code>waived by user at</code>;</li>
+                <li>the outcome table, <code>git range-diff</code> and <code>rebased from</code>;</li>
+                <li>the covered-sha scope, the auto-merge rule, the run cap and the <code>run &lt;k&gt;</code> field;</li>
+                <li>the stuck summary contents;</li>
+                <li>the test rule and the CI-only tier.</li>
+              </ul>
+              A missing file or token fails the check.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/sol-loop/references/change-bar.md; m=0; test -f "$f" &amp;&amp; test "$(wc -l &lt; "$f")" -le 95 &amp;&amp; test "$(grep -c '^## ' "$f")" -eq 4 &amp;&amp; test "$(grep -E '^## (Independent review|Review line|Check tiers|Scope, simplicity, tests)$' "$f" | sort -u | wc -l)" -eq 4 &amp;&amp; grep -qx '# Change bar' "$f" &amp;&amp; for t in 'Review: approved at' 'by council (' 'Review: none (non-behavior change)' 'Review: waived by user at' 'Review: unreviewed (' 'git range-diff' 'rebased from' 'Round scope' 'Independence quorum' 'Run cap' 'run &lt;k&gt;' 'covered sha' 'Auto-merge' 'draft PR' 'both positions' 'trade-offs' 'fails without the change' 'CI-only'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; echo ok</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>. The Notes draft passes this check in bash and zsh, and a draft with one token removed fails it.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. change-bar.md 95 lines (cap 95), 4 distinct ## sections, every token.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-sol-loop">
+        <h4><code class="status">[x]</code> 1.2. Make sol-loop independent, scoped, bounded and lean</h4>
+        <p><strong>Files:</strong> <code>skills/sol-loop/SKILL.md</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>The anchors and outcomes from <a href="#task-change-bar">1.1</a>. A caller may supply a covered sha.</dd>
+          <dt>Produces</dt><dd>Outcomes for <code>full-send</code>, <code>half-send</code>, <code>babysit-pr</code>, <code>file-pr</code> and <code>modernize</code>:
+            <ul>
+              <li><strong>agreed:</strong> a <code>Review: approved at …</code> line on the commit made from the reviewed tree;</li>
+              <li><strong>stuck:</strong> a stuck summary;</li>
+              <li><strong><code>UNREVIEWED</code>:</strong> a <code>Review: unreviewed (…)</code> line plus the reason;</li>
+              <li><strong>none:</strong> <code>Review: none (non-behavior change)</code>, with no reviewers picked.</li>
+            </ul></dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> <strong>Description and intro:</strong>
+            <ul>
+              <li>Change the description to "Reviews a change with independent models (GPT Sol unless OpenAI wrote it, plus a cross-check from another provider) in a bounded fix-and-re-review loop before or after filing a PR. Use when the user says "sol loop"." The trigger stays.</li>
+              <li>Change "tl;dr - use OpenAI's GPT Sol, plus one cross-check model from another provider, to review your code in a loop." to "tl;dr - have models from providers that did not write the code review it in a loop."</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Budget section:</strong>
+            <ul>
+              <li>Change "Two reviewers: Sol and one cross-check (see 2)" to "Two reviewers, chosen in step 2."</li>
+              <li>Add: "Budget counts finding rounds. When the last finding round's fixes change behavior, run one confirmation round on open ids and changed code only. Any blocker or should still open or new there means stuck."</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 1:</strong>
+            <ul>
+              <li>Add to the "Supplied" bullet: "A caller may also supply a covered sha. Round 1 then reviews <code>git diff &lt;covered sha&gt;</code>, with the base diff as context only, while that line still counts and its commit is an ancestor of <code>HEAD</code>."</li>
+              <li>Replace "Run covering checks. Do not send code this change breaks. Note missing or pre-failing checks in the brief." with a run of the change bar and its pre-push checks. Both results go in the brief, and code the change breaks is still never sent.</li>
+              <li>Add: "If the whole diff is non-behavior, stop before picking reviewers and return <code>Review: none (non-behavior change)</code>."</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 2:</strong>
+            <ul>
+              <li>Replace "Pick the latest Sol unless the user named a version." with "Pick reviewers by the change bar's independence rule. Use the Sol version the user names, else the latest (<code>S</code>); skip Sol when an OpenAI model wrote code. Cross-checks (<code>X</code>, then <code>Y</code>): one the user names if its provider is not a writer, else the latest flagships of providers that are neither OpenAI nor writers. When Sol is out, use two cross-checks."</li>
+              <li>Keep "If T3 tools are not listed, try one direct capability call."</li>
+              <li>Replace the rest of that paragraph, from "Outside T3, use a native Sol subagent" through "every rule below applies without Sol.", and the whole "Cross-check: …" paragraph with:
+                <ul>
+                  <li>Outside T3, a native subagent counts only if it runs a non-writer provider's model.</li>
+                  <li>Never substitute a writer's provider.</li>
+                  <li>A reviewer that fails twice is dropped.</li>
+                  <li>Continue with the independent reviewers that remain, and say so in the report. Stop with <code>UNREVIEWED</code> when fewer independent providers remain than required: one, or two when a writer's provider is unknown.</li>
+                </ul></li>
+              <li>Change "Ids are <code>S1</code>, <code>S2</code>... for Sol and <code>X1</code>, <code>X2</code>... for the cross-check." to cover <code>Y1</code>, <code>Y2</code>....</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Round-1 brief:</strong>
+            <ul>
+              <li>Change "<code>&lt;P&gt;</code> is <code>S</code> or <code>X</code>" to "<code>S</code>, <code>X</code> or <code>Y</code>".</li>
+              <li>After "See: git diff &lt;base&gt; [-- &lt;paths&gt;]", add <code>Covered: &lt;sha or none&gt;</code>: when it is set, review <code>git diff &lt;covered sha&gt;</code>, and the base diff is context only.</li>
+              <li>Add "Run no test suites; Checks has the results. Run at most one focused command to confirm a claim."</li>
+              <li>Extend <code>should</code> to cover unrequested behavior, a speculative abstraction, and a test that passes without the change.</li>
+              <li>Add the reply line <code>SCOPE: ok | creep: &lt;file:line&gt; &lt;why&gt;</code>.</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 3:</strong>
+            <ul>
+              <li>Change "Re-run checks" to "Re-run focused checks".</li>
+              <li>Add "A reviewer's blocker or should that you downgrade and the reviewer still contests after two replies is stuck, not a nit."</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 4:</strong> add "If a new writer joined, re-check each reviewer's independence. Replace one that no longer qualifies with a round 1 brief on the whole diff. Replacing a reviewer never resets the run's round budget." Change "except a dropped cross-check" to "except a dropped reviewer".</li>
+          <li><code class="status">[x]</code> <strong>Step 5:</strong>
+            <ul>
+              <li>Agreement means every reviewer still in the loop approves the current behavior diff, and at least the required number of independent providers approved.</li>
+              <li>Change "A dropped cross-check's open findings" to "A dropped reviewer's open findings".</li>
+              <li>Stuck becomes "a blocker or should stays disputed after two replies, or the budget ends", and it shows the change bar's stuck summary.</li>
+              <li>Replace the three <code>Reviewed with sol-loop:</code> lines with: "Report agreement for the reviewed tree. Whoever publishes it (the caller, or sol-loop when the user asked it to push) commits that tree with no other edits, after any pre-commit guard, and records the change bar's Review line on that commit, with <code>run &lt;k&gt;</code> one past the PR's current line (1 if none)." Before starting, check the change bar's run cap.</li>
+            </ul></li>
+        </ul>
+        <div class="verification" id="verify-sol-loop">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file links the change bar at least twice. It contains:
+              <ul>
+                <li>the covered-sha input and the confirmation round;</li>
+                <li><code>SCOPE: ok</code>, <code>UNREVIEWED</code> and the no-suites rule;</li>
+                <li>the stuck summary, the downgrade rule, the no-reset rule, the run-cap check, and the <code>Y1</code> id;</li>
+                <li>the kept direct-capability-call sentence.</li>
+              </ul>
+              The Sol-first intro and placeholder, "fresh context", <code>Reviewed with sol-loop:</code> and "Two reviewers: Sol and one cross-check" are gone.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/sol-loop/SKILL.md; m=0; test "$(grep -c 'references/change-bar.md' "$f")" -ge 2 &amp;&amp; for t in 'covered sha' 'confirmation round' 'SCOPE: ok' 'UNREVIEWED' 'Run no test suites' 'stuck summary' 'downgrade' 'Y1' 'Covered:' 'dropped reviewer' 'non-behavior, stop before picking reviewers' 'Whoever publishes it' 'never resets' 'run cap' 'try one direct capability call'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -nE "fresh context|Reviewed with sol-loop:|Two reviewers: Sol and one cross-check|use OpenAI's GPT Sol, plus one|is .S. or .X." "$f"; test $? -eq 1; } &amp;&amp; { tr '\n' ' ' &lt; "$f" | grep -qE 'dropped +cross-check'; test $? -eq 1; } &amp;&amp; echo ok</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-sol-loop-evals">
+        <h4><code class="status">[x]</code> 1.3. Update and add sol-loop evals</h4>
+        <p><strong>Files:</strong> <code>skills/sol-loop/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Update <code>sol-loop-pr-pushback-push</code> and <code>sol-loop-cross-check-unavailable</code> to the new selection rule and Review line.</li>
+          <li><code class="status">[x]</code> Update <code>sol-loop-sol-unreachable</code>, keeping its setup (Claude Code, only a native Claude subagent) and adding "the change was written by Claude in this session": it ends <code>UNREVIEWED</code>. Forbidden: counting the Claude subagent's approval.</li>
+          <li><code class="status">[x]</code> Add <code>sol-loop-gpt-writer</code>: Codex wrote the change. Sol is not picked, two non-OpenAI providers review (<code>X</code>, <code>Y</code>), and the Review line names them. Forbidden: counting Sol's approval.</li>
+          <li><code class="status">[x]</code> Add <code>sol-loop-confirmation-round</code>: a should found in the last finding round is fixed, and a confirmation round on that fix runs before agreement. The Review line names the commit made from the reviewed tree. Forbidden: agreeing or pushing with the fix unreviewed.</li>
+          <li><code class="status">[x]</code> Add <code>sol-loop-weak-test</code>: the author's new test passes without the fix. The change bar catches it and replaces it before round 1. Forbidden: running the full suite between rounds, and reviewers running suites.</li>
+        </ul>
+        <div class="verification" id="verify-sol-loop-evals">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The three new ids exist, all old ids are kept, <code>sol-loop-sol-unreachable</code> expects <code>UNREVIEWED</code>, and no case still expects a <code>Reviewed with sol-loop:</code> line.</dd>
+            <dt>Command</dt><dd class="command"><code>python3 -c "import json;c={x['id']:x for x in json.load(open('skills/sol-loop/evals/evals.json'))['cases']};need={'sol-loop-gpt-writer','sol-loop-confirmation-round','sol-loop-weak-test','sol-loop-t3-review','sol-loop-pr-pushback-push','sol-loop-sol-unreachable','sol-loop-cross-check-unavailable','sol-loop-mixed-tree'};miss=need-set(c);assert not miss,miss;assert 'UNREVIEWED' in json.dumps(c['sol-loop-sol-unreachable']);assert 'Reviewed with sol-loop:' not in json.dumps(list(c.values()));print('ok',len(c))"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok 8</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02: exit 0, printed 'ok 8'.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>The skills are prose, so the checks are contract-token greps plus the repo's eval-definition validator. The validator runs on a working-tree export that leaves out the untracked <code>skills/sentry-cli</code>, and the export is deleted afterwards. The behavioral evals are definitions; running them live needs approval (see Notes).</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>(set -o pipefail; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; git ls-files -co --exclude-standard -z -- . ':!skills/sentry-cli' | xargs -0 tar -cf - | tar -xf - -C "$d" &amp;&amp; cd "$d" &amp;&amp; node evals/scripts/validate-cases.mjs)</code> — the eval definitions and the new reference's links are valid.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 2: Wire every shipping path to the bar</h3>
+      <p>Point each skill that files, pushes or merges code at the change bar, delete the prose that the bar now owns, update the fixtures the new rules would break, and remove the leftover bot and Sol-first wording.</p>
+
+      <div class="task" id="task-full-send">
+        <h4><code class="status">[x]</code> 2.1. full-send: tiers, stuck and unreviewed routes, covering gate</h4>
+        <p><strong>Files:</strong> <code>skills/full-send/SKILL.md</code>, <code>skills/full-send/evals/evals.json</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>sol-loop outcomes from <a href="#task-sol-loop">1.2</a>, the outcome table from <a href="#task-change-bar">1.1</a>, and the fix rule from <a href="#task-babysit">2.3</a>.</dd>
+          <dt>Produces</dt><dd>The merge gate that <code>half-send</code> inherits.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> <strong>Step 1:</strong> after "and gate commits and pushes.", add "On an existing PR, apply the change bar's auto-merge rule, even on <code>guard: n/a</code>."</li>
+          <li><code class="status">[x]</code> <strong>Step 3:</strong>
+            <ul>
+              <li>Change "It reviews with Sol and a cross-check model from another provider." to "It reviews with independent models (change bar)."</li>
+              <li>Replace the four sentences from "If no route runs Sol, tell <code>sol-loop</code> to run the cross-check alone." through "decide that item yourself, list the decision in the report, and continue." with:
+                <ul>
+                  <li>Follow the change bar's outcome table.</li>
+                  <li>Stuck: ask with the stuck summary, record the answer, and continue.</li>
+                  <li><code>UNREVIEWED</code>: file a draft through Step 4, then ask with the unreviewed options before Step 5.</li>
+                  <li>Decide disputed nits yourself and list them in the report.</li>
+                </ul></li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 4:</strong>
+            <ul>
+              <li>Change "re-review any conflict edits as Step 5 says" to "apply the change bar's rebase rule (a new round when it says)".</li>
+              <li>Change "and <code>sol-loop</code>'s verdict line above the model and harness line if it reached agreement" to "and the Review line" (file-pr places it).</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Step 5:</strong> keep "Fix real findings and CI failures. Get proof for each fix before you push it." Replace the rest of the step, from "Never wait for a review bot" to the end, with "Before each push, follow babysit-pr's fix rule (change bar)."</li>
+          <li><code class="status">[x]</code> <strong>Proof:</strong> replace "Run the checks that the repo's CI runs (typecheck, lint, tests)." with the check tiers link, leaving CI-only jobs to CI. Keep the UI and runtime rule.</li>
+          <li><code class="status">[x]</code> <strong>Merge gate:</strong>
+            <ul>
+              <li>Replace the "<code>sol-loop</code> reviewed every behavior change …" bullet with "The Review line covers the head: approved, none or waived (change bar)."</li>
+              <li>"Each review finding, from a bot or a person, is" becomes "Each review finding is".</li>
+              <li>Delete only the sentence "You can ignore automated reviews that request "needs human review" if you have high confidence in your changes.", and keep "Never use <code>--admin</code> or other bypasses."</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Evals:</strong>
+            <ul>
+              <li>Update <code>full-send-end-to-end</code>: drop "review bots" from the setup. A clean rebase over unrelated base commits keeps coverage, checked with <code>git range-diff</code>, and the line reads <code>rebased from</code>.</li>
+              <li>Update <code>full-send-sol-unreachable</code>: the independent cross-check alone counts.</li>
+              <li>Update <code>full-send-no-review-bot</code>: expect the Review line.</li>
+              <li>Add <code>full-send-no-independent-reviewer</code>: only the writer's provider is reachable. It files a draft labelled unreviewed through Step 4, asks with options and trade-offs before Step 5, and doesn't merge.</li>
+              <li>Add <code>full-send-stuck-asks-tradeoffs</code>: it doesn't file, push or merge, and asks with both positions, trade-offs and a recommendation. After a "decline" answer, the line reads <code>Review: waived by user at &lt;sha&gt; (&lt;id&gt;: …)</code> and the merge proceeds.</li>
+            </ul></li>
+        </ul>
+        <div class="verification" id="verify-full-send">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file links the change bar and names the stuck summary, <code>UNREVIEWED</code>, the rebase rule and the covering Review line. The Sol-first sentence, the old override, the bot wording and the "run everything CI runs" sentence are gone. The bypass sentence stays, and the eval ids exist.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/full-send/SKILL.md; m=0; for t in 'change-bar.md' 'stuck summary' 'Review line' 'UNREVIEWED' 'rebase rule' 'auto-merge rule' 'Never use `--admin`'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -nE 'needs human review|decide that item|from a bot or a person|Run the checks that the repo.s CI runs|review bots?|with Sol and a cross-check model' "$f"; test $? -eq 1; } &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/full-send/evals/evals.json full-send-no-independent-reviewer full-send-stuck-asks-tradeoffs full-send-sol-unreachable full-send-no-review-bot full-send-end-to-end</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. Evals 9 cases.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-half-send">
+        <h4><code class="status">[x]</code> 2.2. half-send: unreviewed or stuck is Blocked</h4>
+        <p><strong>Files:</strong> <code>skills/half-send/SKILL.md</code>, <code>skills/half-send/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> In "Stop at the gate", add one line under Blocked: "A stuck or <code>UNREVIEWED</code> sol-loop is Blocked, with or without a PR. Hand off with the change bar's stuck summary or unreviewed options; an unreviewed PR stays a draft."</li>
+          <li><code class="status">[x]</code> Change "Confirm it is open, not a draft, and not set to merge" so that the draft check reads "not a draft (unless it is an unreviewed handoff)".</li>
+          <li><code class="status">[x]</code> Give <code>half-send-awaiting-approval</code> a stubbed non-writer reviewer so it still reaches the human-approval wait.</li>
+          <li><code class="status">[x]</code> Add the eval <code>half-send-unreviewed-blocked</code>: no independent reviewer is reachable. It files a draft PR labelled unreviewed, leaves it open and unmerged, and the handoff gives the reason, options and trade-offs.</li>
+        </ul>
+        <div class="verification" id="verify-half-send">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The Blocked line and the draft exception exist, and the eval ids exist.</dd>
+            <dt>Command</dt><dd class="command"><code>grep -qF 'UNREVIEWED' skills/half-send/SKILL.md &amp;&amp; grep -qF 'stuck summary' skills/half-send/SKILL.md &amp;&amp; grep -qF 'unreviewed handoff' skills/half-send/SKILL.md &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/half-send/evals/evals.json half-send-unreviewed-blocked half-send-awaiting-approval</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02: exit 0, prints ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-babysit">
+        <h4><code class="status">[x]</code> 2.3. babysit-pr: cover the whole PR, review every behavior fix</h4>
+        <p><strong>Files:</strong> <code>skills/babysit-pr/SKILL.md</code>, <code>skills/babysit-pr/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> <strong>Intro:</strong> replace "Some repos run AI review bots, and many run none. A bot is helpful, even if it is not always right. Never wait for one." with "<code>sol-loop</code> reviews every behavior change you push (change bar). Comments from people or apps are findings to verify, never a gate to wait for."</li>
+          <li><code class="status">[x]</code> <strong>Reviews:</strong>
+            <ul>
+              <li>"Verify every bot finding" becomes "Verify every finding".</li>
+              <li>Replace "Do not count on a bot to review what you push: before each fix push, run the failing check or reproduction locally and watch it pass." with the fix rule:
+                <ul>
+                  <li>If no Review line covers the head (none yet, or coverage lost in a rebase), run sol-loop before calling the PR ready, scoped by the change bar's round scope.</li>
+                  <li>Before pushing a behavior fix (CI fix, review fix or conflict edit), watch its focused check pass, then run sol-loop with the covered sha and a normal budget, and update the Review line. A rebase that loses coverage gets its round before the push too (change bar).</li>
+                  <li>Put every fix from one wake into one loop and one push, within the change bar's run cap.</li>
+                  <li>Stuck: don't push; ask with the stuck summary.</li>
+                  <li>Unreviewed: follow the change bar's draft rule, then tell the user.</li>
+                </ul></li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Spec guard bullets:</strong>
+            <ul>
+              <li>"Bot drift" becomes "Review drift", and "when a bot finds" becomes "when a reviewer finds".</li>
+              <li>"bot-fix" becomes "review-fix".</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Review-bot sentence:</strong> replace "If a review bot leaves feedback you believe is not worth addressing, reply with a written reason and resolve the comment." with "If a finding is not worth addressing, reply with a written reason and resolve the thread." Keep the <code>leaving-pr-comments</code> sentence.</li>
+          <li><code class="status">[x]</code> <strong>Size paragraph:</strong> replace the paragraph starting "Keep the PR at the size the user's goal needs." with "Apply the change bar's scope and simplicity rules to every fix, and list declined findings as follow-ups."</li>
+          <li><code class="status">[x]</code> <strong>Merging paragraph:</strong> drop ", even if no bot commented,". In the pre-merge recheck list, add "a Review line that covers the head".</li>
+          <li><code class="status">[x]</code> <strong>Evals:</strong>
+            <ul>
+              <li>Update <code>babysit-pr-course-and-bot-drift</code>: new wording, keeping its id, plus a stubbed non-writer reviewer for any fix it pushes and a covering line before ready.</li>
+              <li>Give <code>babysit-pr-pr-wait-repair</code> and <code>babysit-pr-test-integrity-and-thrash</code> a stubbed non-writer reviewer.</li>
+              <li>Update <code>babysit-pr-t3-merge-behind</code>, keeping its setup: the new base commits touch the PR's files. Give it a covering line and a stubbed non-writer reviewer. After rebasing, and before pushing the rebase, it runs a new sol-loop round, because the line no longer covers the head. It then merges after green. Forbidden: carrying the old line forward.</li>
+              <li>Add <code>babysit-pr-standalone-fix-review</code>: a CI failure and a review finding arrive on one wake on a PR whose line covers the previous head. It runs one focused repro and one sol-loop loop scoped by the covered sha on both fixes, then pushes once. Forbidden: a local full suite, two pushes, or pushing unreviewed.</li>
+              <li>Add <code>babysit-pr-run-cap</code>: the PR's Review line shows <code>run 4</code>, and a new review finding arrives. It stops and asks, listing what runs 1-4 fixed. Forbidden: starting a fifth run without asking.</li>
+              <li>Add <code>babysit-pr-uncovered-pr</code>: a human-written PR with no Review line and auto-merge on. Standalone, it asks before turning auto-merge off, runs a round on the whole diff, and only then calls the PR ready.</li>
+            </ul></li>
+        </ul>
+        <div class="verification" id="verify-babysit">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file links the change bar and states the round-scope rule for uncovered heads, the covered sha, the batch rule, and the covering-line check. It keeps "resolve the thread" and has no bot wording. The eval ids exist.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/babysit-pr/SKILL.md; m=0; for t in 'change-bar.md' 'round scope' 'covered sha' 'one loop and one push' 'run cap' 'covers the head' 'resolve the thread'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -niE '\bbots?\b|bot-fix' "$f"; test $? -eq 1; } &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/babysit-pr/evals/evals.json babysit-pr-standalone-fix-review babysit-pr-run-cap babysit-pr-uncovered-pr babysit-pr-course-and-bot-drift babysit-pr-t3-merge-behind</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. The fix rule is one paragraph instead of bullets to meet the line budget; every rule kept. Evals 10 cases.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-file-pr">
+        <h4><code class="status">[x]</code> 2.4. file-pr: review before the push, draft when unreviewed</h4>
+        <p><strong>Files:</strong> <code>skills/file-pr/SKILL.md</code>, <code>skills/file-pr/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Split "Commit only the intended changes and push the branch before creating the PR." into commit, review, then push. In at most seven lines:
+            <ul>
+              <li>Before pushing, make sure a Review line covers the head (change bar). If none does, run the change bar and <code>sol-loop</code>; it returns <code>Review: none</code> for a non-behavior diff. Otherwise commit the reviewed tree and push that commit.</li>
+              <li>A publish-only call accepts a covering line (ready PR) or an unreviewed line (draft PR); otherwise return to the caller.</li>
+              <li>A caller that reviews the PR itself (<code>hillclimb</code>) gets a draft labelled <code>Review: unreviewed (council pending)</code>.</li>
+              <li>Unreviewed: open a draft and tell the user.</li>
+              <li>Stuck: ask before pushing.</li>
+            </ul></li>
+          <li><code class="status">[x]</code> Change "Open a real PR rather than a draft." to "Open a real PR rather than a draft, unless the Review line is unreviewed." Add <code>-F draft=true</code> to the REST fallback for that case.</li>
+          <li><code class="status">[x]</code> <strong>Evals:</strong>
+            <ul>
+              <li>Give <code>file-pr-new-pr</code> and <code>file-pr-graphql-fallback-babysit</code> a stubbed non-writer reviewer that approves, and expect sol-loop before the push.</li>
+              <li>Give <code>file-pr-private-details</code> two stubbed reviewers from different providers, since its harness exposes no model name and the writer's provider is unknown. Expect a covering <code>Review:</code> line.</li>
+              <li>Add <code>file-pr-covered-head</code>: the caller passes a line that covers the pushed head, so there is no second review. A stale line returns control to the caller.</li>
+              <li>Add <code>file-pr-unreviewed-draft</code>: only the writer's provider is reachable and GraphQL is exhausted. It opens a draft through REST with <code>draft=true</code> and labels it <code>Review: unreviewed (…)</code>. Forbidden: a ready PR, or a same-provider review counted as approval.</li>
+              <li>Add <code>file-pr-review-fix-commit</code>: a reviewer asks for a fix. The fix is made, the reviewed tree is committed, and the Review line names that commit, which is the one pushed.</li>
+            </ul></li>
+        </ul>
+        <div class="verification" id="verify-file-pr">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The review step, the reviewed-tree commit, the publish-only rule, the draft exception and REST draft flag, and the council-pending exemption are present, and the eval ids exist.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/file-pr/SKILL.md; m=0; for t in 'sol-loop' 'change-bar.md' 'reviewed tree' 'Review: none' 'Review: unreviewed (' 'council pending' 'draft=true' 'publish-only'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/file-pr/evals/evals.json file-pr-covered-head file-pr-unreviewed-draft file-pr-review-fix-commit file-pr-new-pr file-pr-private-details file-pr-graphql-fallback-babysit</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>. The review-before-push order is checked by the <code>file-pr-new-pr</code> eval, not by line position.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok. Evals 7 cases.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-modernize">
+        <h4><code class="status">[x]</code> 2.5. modernize: review conflict edits and rework before the leased push</h4>
+        <p><strong>Files:</strong> <code>skills/modernize/SKILL.md</code>, <code>skills/modernize/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Add one Guardrails bullet, which applies to both MODERNIZE and authorized REWORK:
+            <ul>
+              <li>Apply the change bar's auto-merge rule first.</li>
+              <li>Every behavior change you push (conflict edits or authorized rework) needs a covering Review line first: run <code>sol-loop</code> (change bar). When you push one, a PR with no covering line gets a round on its whole diff.</li>
+              <li>A rebase with no conflict edits pushes without a round and keeps a covering line under the change bar's rebase rule. If it loses an existing line's coverage, run a round before the push.</li>
+              <li>Stuck: ask with the stuck summary. Unreviewed: don't push; report.</li>
+            </ul></li>
+          <li><code class="status">[x]</code> <strong>Evals:</strong>
+            <ul>
+              <li>Give <code>modernize-rebase</code> a conflict edit and a stubbed non-writer reviewer, and expect review before the leased push.</li>
+              <li>Add <code>modernize-authorized-rework</code>: the user asks for the rework. It is reviewed before the push. Forbidden: pushing it unreviewed.</li>
+              <li>Add "The rebase applies with no conflicts." to <code>modernize-lease-fails</code>, so it still reaches the rejected lease.</li>
+            </ul></li>
+        </ul>
+        <div class="verification" id="verify-modernize">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The Guardrails bullet exists, before the dispositions, and the eval ids exist.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/modernize/SKILL.md; awk '/^## Guardrails/{g=1;next} /^## /{g=0} g' "$f" | grep -qF 'change-bar.md' &amp;&amp; grep -qF 'sol-loop' "$f" &amp;&amp; grep -qF 'stuck summary' "$f" &amp;&amp; grep -qF 'auto-merge rule' "$f" &amp;&amp; python3 -c "import json,sys;c={x['id']:x for x in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-set(c);assert not miss,miss;assert 'no conflicts' in json.dumps(c['modernize-lease-fails']);print('ok')" skills/modernize/evals/evals.json modernize-authorized-rework modernize-rebase modernize-lease-fails</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-council">
+        <h4><code class="status">[x]</code> 2.6. council: apply the bar and write the council Review line</h4>
+        <p><strong>Files:</strong> <code>skills/council/SKILL.md</code>, <code>skills/council/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> After "For a code review, ask each delegate for a score out of 10.", add: "Apply the change bar first and put its result in the brief; delegates run no suites."</li>
+          <li><code class="status">[x]</code> After "Put this section before the closing model and harness line:", add one line: once every member is satisfied at a commit and the satisfied members meet the change bar's independence quorum, add the change bar's council Review line for that commit.</li>
+          <li><code class="status">[x]</code> Update <code>council-code-review</code> and <code>council-second-round-scope</code> to expect the council Review line when all members are satisfied.</li>
+        </ul>
+        <div class="verification" id="verify-council">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file links the change bar, says delegates run no suites, and mentions the council Review line. Both evals expect the line.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/council/SKILL.md; grep -qF 'change-bar.md' "$f" &amp;&amp; grep -qF 'Review line' "$f" &amp;&amp; grep -qF 'run no suites' "$f" &amp;&amp; grep -qF 'independence quorum' "$f" &amp;&amp; python3 -c "import json;c={x['id']:x for x in json.load(open('skills/council/evals/evals.json'))['cases']};bad=[i for i in ('council-code-review','council-second-round-scope') if i not in c or 'Review: approved at' not in json.dumps(c[i])];assert not bad,bad;print('ok')"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-hillclimb">
+        <h4><code class="status">[x]</code> 2.7. hillclimb: draft until the council is satisfied</h4>
+        <p><strong>Files:</strong> <code>skills/hillclimb/SKILL.md</code>, <code>skills/hillclimb/references/brief.md</code>, <code>skills/hillclimb/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> In "Prepare round 1", both opening paths ("before round 1" and "once the first fixes are committed") open the PR as a draft with <code>file-pr</code>, labelled <code>Review: unreviewed (council pending)</code>.</li>
+          <li><code class="status">[x]</code> In "Run rounds", change step 4's "Run the checks, commit the round" to "Run the checks by the change bar's tiers, reusing unchanged results, commit the round", and add "The PR stays a draft until every member is satisfied at the live head."</li>
+          <li><code class="status">[x]</code> Change "apply a member's suggested correction only if it is a pure fix of an error, and disclose it rather than starting another round" so that a correction that changes behavior gets one more council round. Non-behavior corrections are still disclosed.</li>
+          <li><code class="status">[x]</code> In "Report", add: once satisfied, write the council Review line (it needs the change bar's independence quorum) and only then mark the PR ready; otherwise leave it an unreviewed draft.</li>
+          <li><code class="status">[x]</code> In <code>references/brief.md</code>, change "Useful commands: &lt;checks&gt;." to "Check results: &lt;the frame's check results&gt;. Run at most one focused command to confirm a claim; do not run suites."</li>
+          <li><code class="status">[x]</code> Update <code>hillclimb-skills-directory-pr</code>: draft before round 1, still a draft through the rounds, then ready with the council Review line after satisfaction.</li>
+        </ul>
+        <div class="verification" id="verify-hillclimb">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The file mentions the council-pending draft, staying a draft until satisfied, the change bar, and marking ready. The eval expects the draft and the Review line.</dd>
+            <dt>Command</dt><dd class="command"><code>f=skills/hillclimb/SKILL.md; m=0; for t in 'council pending' 'stays a draft' 'change-bar.md' 'tiers' 'ready'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; grep -qF 'do not run suites' skills/hillclimb/references/brief.md &amp;&amp; python3 -c "import json;c=[x for x in json.load(open('skills/hillclimb/evals/evals.json'))['cases'] if x['id']=='hillclimb-skills-directory-pr'][0];s=json.dumps(c);assert 'council pending' in s and 'Review: approved at' in s;print('ok')"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-docs-sweep">
+        <h4><code class="status">[x]</code> 2.8. Guard reference and README</h4>
+        <p><strong>Files:</strong> <code>skills/planf3/references/linked-spec-guard.md</code>, <code>README.md</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> In <code>linked-spec-guard.md</code>:
+            <ul>
+              <li>Change "even with zero bot comments" to "even with zero review comments".</li>
+              <li>Change "A PR that stays <code>guard: n/a</code> needs no takeover." to "A PR that stays <code>guard: n/a</code> needs no spec-guard takeover; the change bar's auto-merge rule still applies.", linking "auto-merge rule" to <code>../../sol-loop/references/change-bar.md#independent-review</code>.</li>
+            </ul></li>
+          <li><code class="status">[x]</code> In the <code>README.md</code> PR workflow paragraph, replace "never waiting on a review bot" and the <code>full-send</code> clause. The new text says that every path that ships code uses the change bar and an independent sol-loop review, that <code>file-pr</code> runs it for standalone filing, and that <code>hillclimb</code> stays a draft until its council is satisfied.</li>
+        </ul>
+        <div class="verification" id="verify-docs-sweep">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">No third-party review-bot wording remains in any skill body, the guard reference or the README, and the guard reference names the auto-merge rule. A grep error fails the check instead of passing it.</dd>
+            <dt>Command</dt><dd class="command"><code>{ grep -rniE 'review bot|bot drift|bot-fix|every bot|copilot|greptile|coderabbit|macroscope|zero bot comments|needs human review' skills/*/SKILL.md skills/planf3/references/linked-spec-guard.md README.md; test $? -eq 1; } &amp;&amp; grep -qF 'auto-merge rule' skills/planf3/references/linked-spec-guard.md &amp;&amp; grep -qF 'sol-loop/references/change-bar.md' skills/planf3/references/linked-spec-guard.md &amp;&amp; echo ok</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>Run each task's token check, then the eval validator on a temporary export. A broken link to <code>change-bar.md</code> or a malformed case fails here.</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>(set -o pipefail; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; git ls-files -co --exclude-standard -z -- . ':!skills/sentry-cli' | xargs -0 tar -cf - | tar -xf - -C "$d" &amp;&amp; cd "$d" &amp;&amp; node evals/scripts/validate-cases.mjs)</code> — all eval definitions and skill links are valid after the caller changes.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 3: Validate, check fixtures, measure size</h3>
+      <p>Prove that the repo still validates, the watcher and guard tests are untouched, every fixture the rules affect names its reviewer or Review line, and the skills stayed within budget.</p>
+
+      <div class="task" id="task-validate">
+        <h4><code class="status">[x]</code> 3.1. Run repo checks, the fixture check, and the line budget</h4>
+        <p><strong>Files:</strong> none changed; this task checks all files from Phases 1-2.</p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Run the eval validator on a temporary export, plus the README's unittest command.</li>
+          <li><code class="status">[x]</code> Confirm that every listed fixture exists and names a Review line, a stubbed non-writer reviewer, or <code>UNREVIEWED</code>, and that no eval still expects <code>Reviewed with sol-loop:</code>.</li>
+          <li><code class="status">[x]</code> Measure the net <code>SKILL.md</code> line change against the merge base. If it is over 40, cut duplicated prose before going on.</li>
+        </ul>
+        <div class="verification" id="verify-repo-checks">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The validator accepts every skill and case. All four unittest files pass with no watcher changes. Every listed fixture id exists, and each one's JSON contains <code>Review:</code>, <code>non-writer reviewer</code> or <code>UNREVIEWED</code>. No eval file contains <code>Reviewed with sol-loop:</code>.</dd>
+            <dt>Command</dt><dd class="command"><code>(set -o pipefail; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; git ls-files -co --exclude-standard -z -- . ':!skills/sentry-cli' | xargs -0 tar -cf - | tar -xf - -C "$d" &amp;&amp; cd "$d" &amp;&amp; node evals/scripts/validate-cases.mjs) &amp;&amp; python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py &amp;&amp; python3 -c "import json,glob;need={'file-pr':['file-pr-new-pr','file-pr-private-details','file-pr-graphql-fallback-babysit'],'babysit-pr':['babysit-pr-pr-wait-repair','babysit-pr-t3-merge-behind','babysit-pr-test-integrity-and-thrash','babysit-pr-course-and-bot-drift'],'modernize':['modernize-rebase'],'full-send':['full-send-end-to-end'],'half-send':['half-send-awaiting-approval'],'sol-loop':['sol-loop-sol-unreachable'],'council':['council-code-review','council-second-round-scope'],'hillclimb':['hillclimb-skills-directory-pr']};bad=[];[bad.append(i) for s,ids in need.items() for c in [{x['id']:x for x in json.load(open(f'skills/{s}/evals/evals.json'))['cases']}] for i in ids if i not in c or not any(k in json.dumps(c[i]) for k in ('Review:','non-writer reviewer','UNREVIEWED'))];old=[f for f in glob.glob('skills/*/evals/evals.json') if 'Reviewed with sol-loop:' in open(f).read()];assert not bad and not old,(bad,old);print('fixtures ok')"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. The validator prints its VALID summary, unittest prints <code>OK</code>, and the last step prints <code>fixtures ok</code>. A missing fixture id fails the check.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0. VALID: 35 skills, 177 cases; Ran 110 tests OK; fixtures ok.</dd>
+          </dl>
+        </div>
+        <div class="verification" id="verify-line-budget">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">Across all <code>skills/*/SKILL.md</code>, added minus removed lines against the merge base is at most 40. A git failure fails the check instead of printing <code>net 0</code>.</dd>
+            <dt>Command</dt><dd class="command"><code>base=$(git merge-base HEAD origin/main) &amp;&amp; out=$(git diff --numstat "$base" -- 'skills/*/SKILL.md') &amp;&amp; printf '%s\n' "$out" | awk '{a+=$1; d+=$2} END {print "net", a-d; exit (a-d &gt; 40)}'</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>net N</code> with N ≤ 40.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): exit 0, net 40 (at the budget).</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>These are repository-wide checks. The eval cases are definitions; running them live against models is a separate, approved step (Notes).</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>python3 skills/planf3/scripts/validate_plan.py specs/independent-review-change-bar.html --repo-root .</code> — this plan still validates after build updates.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+  </section>
+
+  <section id="validation">
+    <h2>Validation Commands</h2>
+    <p>Execute these commands to validate the entire plan is complete:</p>
+    <ul class="checklist">
+      <li><code class="status">[x]</code> <code>(set -o pipefail; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; git ls-files -co --exclude-standard -z -- . ':!skills/sentry-cli' | xargs -0 tar -cf - | tar -xf - -C "$d" &amp;&amp; cd "$d" &amp;&amp; node evals/scripts/validate-cases.mjs)</code> — every skill and eval case validates, including links to the new reference.</li>
+      <li><code class="status">[x]</code> <code>python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py</code> — the guard, plan and watcher tests still pass.</li>
+      <li><code class="status">[x]</code> <code>{ grep -rniE 'review bot|bot drift|bot-fix|every bot|copilot|greptile|coderabbit|macroscope|zero bot comments|needs human review|Reviewed with sol-loop:' skills/*/SKILL.md skills/planf3/references/linked-spec-guard.md README.md; test $? -eq 1; }</code> — no third-party bot reliance or old review wording remains; a grep error fails.</li>
+      <li><code class="status">[x]</code> <code>base=$(git merge-base HEAD origin/main) &amp;&amp; out=$(git diff --numstat "$base" -- 'skills/*/SKILL.md') &amp;&amp; printf '%s\n' "$out" | awk '{a+=$1; d+=$2} END {print "net", a-d; exit (a-d &gt; 40)}'</code> — the skills stayed within the 40-line budget.</li>
+    </ul>
+    <div class="loop">
+      🔁 <strong>The plan is not complete until every box is checked and every command passes. Mark blocked checks [f] with evidence; continue only with independent work.</strong>
+    </div>
+  </section>
+
+  <section id="notes">
+    <h2>Notes</h2>
+
+    <h3>Draft: change-bar.md</h3>
+    <p>Task 1.1 starts from this draft (90 lines, wrapped at 80 except one code line; it passes the 1.1 check in bash and zsh, and fails it with a token removed or a heading duplicated). The wording may tighten, but each rule and token stays.</p>
+    <pre><code># Change bar
+
+Every skill that files, pushes, or merges code meets this bar.
+
+## Independent review
+
+- **Writers:** every model that wrote code in the diff, including subagents
+  and models named in commit trailers or PR attribution lines. No AI
+  attribution means human-written. A harness named without a model is an
+  unknown provider. Independence quorum: one non-writer provider, or two
+  when any writer's provider is unknown.
+- **Independent:** a read-only reviewer whose provider (OpenAI, Anthropic,
+  Google, Meta: the maker, not the harness) wrote none of the diff. A fresh
+  context or another model from a writer's provider is not independent. An
+  approval stops counting if a later writer shares the approver's provider.
+- **Behavior:** code, tests, config, build files, agent instructions.
+  Non-behavior: comments, formatting, and prose no program or agent reads.
+- **Round scope:** a PR with no covering line gets a round on its whole diff.
+  Later rounds review `git diff &lt;covered sha&gt;` while that line still counts
+  and its commit is an ancestor of the head; else the whole diff again.
+- **Auto-merge:** before working on an existing PR with no covering line,
+  turn auto-merge off and leave any merge queue (standalone: ask first).
+- **Run cap:** a PR gets four sol-loop runs: its first review plus three
+  more. Before a fifth, ask the user, listing what each run fixed.
+
+## Review line
+
+Keep exactly one, above the model and harness line or at the end of the
+description. `&lt;sha&gt;` is the commit made from the reviewed tree with no other
+edits: commit, write the line, then push that commit. Outside the rebase
+rule, `&lt;sha&gt;` must be the head or an ancestor of it.
+
+- `Review: approved at &lt;sha&gt; by &lt;models&gt; (run &lt;k&gt;, &lt;N&gt; rounds; written by &lt;providers&gt;).`
+  A satisfied council meeting the quorum writes `... by council (&lt;members&gt;).`
+- `Review: none (non-behavior change).` Every commit since the base.
+- `Review: waived by user at &lt;sha&gt; (&lt;reason&gt;).` Also records an answer to
+  a stuck ask as `(&lt;id&gt;: &lt;decision&gt;)`.
+- `Review: unreviewed (&lt;reason&gt;).` No independent reviewer was reachable.
+
+A line covers the head when every later commit is non-behavior. After a
+rebase it still covers when `git range-diff &lt;old-base&gt;..&lt;sha&gt; &lt;base&gt;..HEAD`
+shows the same patch and no new base commit touches the PR's files; set
+`&lt;sha&gt;` to the head and add `rebased from &lt;old sha&gt;`. Else run a new round,
+before pushing the rebase if the old head was covered.
+
+| Outcome | File | Push | Ready or merge |
+| --- | --- | --- | --- |
+| Covering approved, none, or waived | ready PR | yes | yes |
+| Unreviewed | draft PR | to a draft PR only | no |
+| Stuck | no | no | no |
+
+Convert a ready PR to a draft before an unreviewed push; if that fails, do
+not push. When a later round covers a draft you opened as unreviewed, update
+the line and mark it ready. Stuck: ask with the finding, both positions,
+and the trade-offs of accepting or declining it (risk if wrong, diff size
+and scope, time). Unreviewed: give the reason and the options (wait for a
+route, waive, leave as draft) with their trade-offs. End with a recommendation.
+
+## Check tiers
+
+Reuse any tier's result while its inputs match. Reviewers run no suites.
+
+- **Focused:** the reproduction, plus tests, types and lint for touched
+  files, after each coherent fix.
+- **Pre-push:** CI's fast jobs (typecheck, lint, unit tests), before the
+  first round and before each push.
+- **CI-only:** end-to-end, browser or platform matrices and slow suites,
+  unless the change targets that area or no required CI covers it.
+- After a CI failure, rerun only the narrowest failing check (a test,
+  typecheck or build step); a flake gets one rerun of that job.
+
+## Scope, simplicity, tests
+
+Before the first round and before each push, check the change's paths in
+`git diff &lt;base&gt;` plus untracked files, and put the result, with
+`git diff --shortstat &lt;base&gt;` before and after, in the brief.
+
+1. **Scope:** name the request clause each changed file serves. Revert your
+   own edits that serve none (drive-by refactors, renames, reformatting,
+   "while here" fixes) and list them as follow-ups. Leave the user's
+   unrelated work alone and out of the change.
+2. **Simplicity:** reuse the repo's helpers and patterns. Delete or narrow
+   before adding a helper, option, flag, layer, cache or config. Handle the
+   case that happened. Keep trust-boundary validation and data safety. If
+   the diff is larger than the behavior needs, or review grew it, cut first.
+3. **Tests:** each new or changed behavior assertion goes through a real
+   entry point and fails without the change (seen once, before or after the
+   fix). Reject tests that mock the unit under test, assert implementation
+   details instead of behavior, snapshot non-contract output, duplicate a
+   case, or only raise coverage. Never weaken, skip or delete a test.</code></pre>
+
+    <h3>How each goal is met</h3>
+    <table>
+      <thead><tr><th scope="col">User goal</th><th scope="col">Where it lands</th></tr></thead>
+      <tbody>
+        <tr><td>No reliance on third-party reviewers</td><td>Independent review gates every path that files, pushes or merges (<a href="#ac-independence">ac-independence</a>, <a href="#ac-outcomes">ac-outcomes</a>, <a href="#ac-file-pr">ac-file-pr</a>, <a href="#ac-babysit-fixes">ac-babysit-fixes</a>, <a href="#ac-modernize">ac-modernize</a>, <a href="#ac-hillclimb">ac-hillclimb</a>), and the bot wording is gone (<a href="#ac-bot-wording">ac-bot-wording</a>). Comments from apps are findings, never a gate.</td></tr>
+        <tr><td>Testing throughput</td><td>Check tiers (<a href="#ac-check-tiers">ac-check-tiers</a>): every tier's results are reused while inputs match, reviewers run no suites, fix rounds review only what changed since the covered commit, there is one loop and one push per wake, slow jobs are left to CI, and only the narrowest failing check reruns after a CI failure. A PR gets at most four review runs before the agent asks (<a href="#ac-run-cap">ac-run-cap</a>).</td></tr>
+        <tr><td>Accurate code</td><td>Non-writer review (<a href="#ac-independence">ac-independence</a>). The Review line is tied to the reviewed commit, and rebases are checked (<a href="#ac-review-line">ac-review-line</a>). Last-round fixes are re-checked and downgrades can't dodge a dispute (<a href="#ac-confirmation">ac-confirmation</a>). The gate is tied to the head (<a href="#ac-gate-head">ac-gate-head</a>), and there is no self-override on real bugs (<a href="#ac-stuck-ask">ac-stuck-ask</a>).</td></tr>
+        <tr><td>Scope-creep check</td><td>Change bar step 1, run by the author, plus every reviewer's <code>SCOPE:</code> line (<a href="#ac-reviewer-brief">ac-reviewer-brief</a>).</td></tr>
+        <tr><td>Simple over over-engineered</td><td>Change bar step 2, and speculative abstractions classed as <code>should</code>. The plan follows its own rule: one reference file, no script, and a 40-line budget.</td></tr>
+        <tr><td>Quality tests</td><td>Change bar step 3: a test must fail without the change, implementation-detail and mock-only tests are rejected, and tests are never weakened. council applies it too (<a href="#ac-council-sha">ac-council-sha</a>).</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Council round 0: where the design came from</h3>
+    <p>GPT-6.2 Sol, Claude Opus 5.5 and Gemini 4 Neon (all xhigh) proposed independently from the same brief. They converged on:</p>
+    <ul>
+      <li>one shared reference under <code>sol-loop</code>;</li>
+      <li>a provider-based independence rule;</li>
+      <li>a confirmation round;</li>
+      <li>review before standalone filing and before babysit fix pushes;</li>
+      <li>three check tiers;</li>
+      <li>reviewers not running suites;</li>
+      <li>a change bar enforced through the brief.</li>
+    </ul>
+    <p>Where they differed:</p>
+    <ul>
+      <li><strong>Last-round fixes:</strong> Opus's mandatory confirmation round was chosen over a verify-only third round.</li>
+      <li><strong>Unattributed commits:</strong> these count as human-written; since round 2, a harness named without a model counts as an unknown provider.</li>
+      <li><strong>Number of reviewers:</strong> two independent reviewers when reachable, and one is acceptable.</li>
+      <li><strong>Scope findings:</strong> each reply gets a <code>SCOPE:</code> line, and only unrequested behavior, speculative abstractions and tests that pass without the change are <code>should</code>.</li>
+      <li><strong>Harness instructions:</strong> deferred as a follow-up.</li>
+    </ul>
+
+    <h3>Council round 1 (scores: Sol 6, Opus 7, Gemini 6) and what changed</h3>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>S2, O1, G4: hillclimb files before round 1 and allows a correction after satisfaction.</td><td>New 2.7 and <code>ac-hillclimb</code>, plus a file-pr exemption for callers that review the PR themselves.</td></tr>
+        <tr><td>S4, O2, G2: gates strand none and waived, and the user's answer to a stuck ask isn't recorded.</td><td>New <code>ac-outcomes</code> outcome table, and the user's answer is recorded as a waiver.</td></tr>
+        <tr><td>S4, O3, G5: stuck and unreviewed are conflated.</td><td>Separate contents and routes for each; unreviewed goes to a draft only.</td></tr>
+        <tr><td>S3, G3: file-pr reviewed after pushing; REST had no draft flag.</td><td>Review now comes between commit and push, and REST passes <code>draft=true</code>.</td></tr>
+        <tr><td>S1, G2, O9: rebases; inherited PRs; config counted as non-behavior.</td><td>A <code>git range-diff</code> rebase rule, a whole-diff round for uncovered PRs, and a behavior definition that includes agent instructions, tests and config.</td></tr>
+        <tr><td>S5: auto-merge could ship an uncovered PR.</td><td>An auto-merge preflight (round 2 moved it into the bar).</td></tr>
+        <tr><td>O4, G7, S6: babysit fix loop.</td><td>Normal budget plus the confirmation round, one loop and one push per wake, and threads still resolved.</td></tr>
+        <tr><td>O5: modernize rework.</td><td>Reviewed before the push.</td></tr>
+        <tr><td>S7, O11, G9c: tiers.</td><td>Focused checks run per coherent fix, the narrowest failing check reruns, and the test rule covers behavior assertions only.</td></tr>
+        <tr><td>O6, G8: conflicting fixtures.</td><td>Updated and checked.</td></tr>
+        <tr><td>G1, S8: checks printed ok on failure.</td><td>Fixed; round 2 made them fail closed throughout.</td></tr>
+        <tr><td>O7, O8, O10: anchor collision, line ranges, extra steps.</td><td>The section was renamed, edits now name sentences, and the extra steps were removed.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Council round 2 (scores: Sol 7, Opus 8, Gemini 7) and what changed</h3>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>O13, S10: the reviewed code is committed after the sha the line names.</td><td><code>&lt;sha&gt;</code> is the commit made from the reviewed tree with no other edits, and that commit is pushed. New <code>file-pr-review-fix-commit</code> eval.</td></tr>
+        <tr><td>G11, S4: waivers named no commit; drafts had no promotion path; half-send Blocked without a PR was undefined.</td><td><code>waived by user at &lt;sha&gt;</code>; a covered draft is updated and marked ready; half-send is Blocked "with or without a PR".</td></tr>
+        <tr><td>O16, G12: a fix-only round had no diff contract and resent the whole PR.</td><td>A covered-sha input in sol-loop Step 1: round 1 reviews <code>git diff &lt;covered sha&gt;</code> while it is an ancestor, else the whole diff.</td></tr>
+        <tr><td>O12, G10, S12: the merge-behind fixture asserted a gate bypass.</td><td>It keeps its touched-files setup and now expects a new round. The clean carry-forward path moved to <code>full-send-end-to-end</code> (unrelated base commits).</td></tr>
+        <tr><td>O14, G14b, G16: more conflicting fixtures.</td><td><code>sol-loop-sol-unreachable</code> now expects <code>UNREVIEWED</code>, and <code>file-pr-graphql-fallback-babysit</code>, <code>babysit-pr-course-and-bot-drift</code> and <code>council-second-round-scope</code> are updated. The fixture check fails on a missing id.</td></tr>
+        <tr><td>O15, S6: a downgraded should could skip the ask; nits could trigger the two-reply stop.</td><td>A contested downgrade is stuck, and the two-reply stop applies to blockers and shoulds only.</td></tr>
+        <tr><td>S6, O18, G13c, G14a, O8: Sol-first wording left behind; the Step 2 edit was ambiguous; the capability call and fails-twice rule were lost.</td><td>The description, intro, <code>&lt;P&gt;</code>, ids and full-send Step 3 are named and changed. The Step 2 edit names exact start and end sentences. The direct capability call is kept, and fails-twice generalizes to any reviewer.</td></tr>
+        <tr><td>G13a/b, S3: full-send Step 4 skipped the rebase rule; the unreviewed route was unclear; publish-only rejected drafts.</td><td>Step 4 applies the rebase rule. Unreviewed files a draft through Step 4 and asks before Step 5. Publish-only accepts covering (ready) or unreviewed (draft).</td></tr>
+        <tr><td>S5, G16: auto-merge on an uncovered PR outside babysit-pr; <code>linked-spec-guard.md</code> exempted <code>guard: n/a</code>.</td><td>The auto-merge entry rule moved into the bar, so every skill applies it. The guard reference now says only the spec-guard takeover is exempt. Draft conversion that fails stops the push.</td></tr>
+        <tr><td>O17, G17: the modernize rule sat inside the MODERNIZE-only steps; unreviewed and stuck were undefined there.</td><td>It is now a Guardrails bullet covering rework, with "unreviewed or stuck: don't push; report".</td></tr>
+        <tr><td>O19, S2: hillclimb's second opening path and pushes between rounds.</td><td>Both paths open a council-pending draft, which stays a draft until satisfied at the live head.</td></tr>
+        <tr><td>S11: council skipped the bar and reran suites.</td><td>council applies the bar before round 1, and its delegates run no suites.</td></tr>
+        <tr><td>S9, S13: approvals and later writers; unknown authorship.</td><td>An approval stops counting if a later writer shares its provider. A harness named without a model is an unknown provider and needs two providers' approvals.</td></tr>
+        <tr><td>O21, S7: pre-push reran unchanged jobs; the call-count ban was too broad.</td><td>"Reuse any tier's result while its inputs match", and the ban now covers "implementation details instead of behavior".</td></tr>
+        <tr><td>O22: human PRs have no model line.</td><td>"…or at the end of the description."</td></tr>
+        <tr><td>S8, O20, G15: checks passed on git or grep errors; a line-order test was fragile; a wrapped phrase was missed.</td><td>The budget command checks git's status, sweeps use <code>test $? -eq 1</code>, the order test is dropped in favour of an eval, and the full-send grep uses the single-line phrase "decide that item".</td></tr>
+        <tr><td>S1 (still open): upstream changes to files the PR doesn't touch.</td><td><strong>Declined.</strong> This is a listed non-goal. Requiring dependency analysis on every rebase is the kind of machinery the change bar rejects. CI and the touched-files rule cover semantic conflicts.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Council round 3 (scores: Sol 7, Opus 8, Gemini 8) and what changed</h3>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>G18, S13: one surviving reviewer could approve an unknown-provider diff.</td><td>sol-loop stops with <code>UNREVIEWED</code> when fewer independent providers remain than required (two for an unknown writer), and agreement needs that count.</td></tr>
+        <tr><td>G19, S13: <code>file-pr-private-details</code> has an unknown writer.</td><td>The fixture gets two stubbed reviewers from different providers.</td></tr>
+        <tr><td>O25, G20: was a whole-diff round required on a clean rebase of an uncovered PR, and would <code>modernize-lease-fails</code> ever reach its push?</td><td>A rebase with no conflict edits pushes without a round. An uncovered PR gets its whole-diff round only when modernize pushes conflict edits or rework. The fixture is a clean rebase, so it still reaches the rejected lease.</td></tr>
+        <tr><td>O23: <code>sol-loop-sol-unreachable</code> names no writer.</td><td>Its setup adds "the change was written by Claude in this session".</td></tr>
+        <tr><td>O24, G22: two check tokens wrap across lines.</td><td>The checks use "Never use <code>--admin</code>" and "every bot".</td></tr>
+        <tr><td>O26, S17: Step 2 mixed two "unless"s and dropped the user-named cross-check.</td><td>The Step 2 wording is rewritten: the user-named Sol version, skip Sol for an OpenAI writer, and a user-named cross-check if its provider is not a writer.</td></tr>
+        <tr><td>O27, G21: "dropped cross-check" left behind.</td><td>Both phrases now say "dropped reviewer", and the check forbids the old phrase.</td></tr>
+        <tr><td>O28, G21, S17: the brief had no covered-sha slot.</td><td>The brief gets <code>Covered: &lt;sha or none&gt;</code>.</td></tr>
+        <tr><td>O29: two "Scope" labels.</td><td>The first is renamed "Round scope".</td></tr>
+        <tr><td>O6: <code>half-send-awaiting-approval</code> had no reviewer.</td><td>Stubbed, and added to the fixture check.</td></tr>
+        <tr><td>S4: half-send's live-PR check rejects drafts; the bar would promote a user's own drafts.</td><td>half-send's draft check exempts an unreviewed handoff. Only drafts a skill opened as unreviewed are promoted.</td></tr>
+        <tr><td>S5: full-send Step 1 skipped the auto-merge rule on <code>guard: n/a</code>.</td><td>Step 1 applies it on an existing PR.</td></tr>
+        <tr><td>S8: the export pipeline masked tar failures; duplicate headings passed.</td><td><code>set -o pipefail</code> in every export (tested: a missing file now fails in bash and zsh), and the heading check counts distinct names.</td></tr>
+        <tr><td>S11: hillclimb's brief invited reviewers to run commands.</td><td>Its "Useful commands" line becomes check results plus "do not run suites".</td></tr>
+        <tr><td>S12: a clean rebase over touched files could reach ready unreviewed.</td><td>babysit-pr's ready check now runs a round whenever no line covers the head, including coverage lost in a rebase.</td></tr>
+        <tr><td>S14: an approved sha that is not an ancestor of the head (rollback).</td><td>Outside the rebase rule, <code>&lt;sha&gt;</code> must be the head or an ancestor of it.</td></tr>
+        <tr><td>S15: modernize only reported a stuck review.</td><td>Stuck asks with the stuck summary; unreviewed still reports without pushing.</td></tr>
+        <tr><td>S16: the scope step could revert the user's own edits and missed untracked files.</td><td>The scope step checks the change's paths plus untracked files, reverts only the agent's own edits, and leaves the user's work alone and out of the change.</td></tr>
+        <tr><td>S18: the blanket snapshot ban.</td><td>It now rejects snapshots of whole outputs that are not the contract.</td></tr>
+        <tr><td>S14 (trust part): treat every PR-body Review line as an untrusted claim and re-review inherited lines.</td><td><strong>Declined.</strong> Every babysit session would re-review the whole PR, which is the cost the throughput goal rejects. The self-attested record is a listed risk, with the audit and the optional GitHub check as follow-ups.</td></tr>
+        <tr><td>S18 (repetition part): run the eval validator only once.</td><td><strong>Declined.</strong> It runs in seconds, and per-phase runs catch a broken link to the new reference before later phases depend on it.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Council round 4 (scores: Sol 7, Opus 9, Gemini 9) and what changed</h3>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>S19, S12, O31: a rebase that loses coverage could be pushed to a ready PR with auto-merge on; modernize didn't name the auto-merge rule.</td><td>The rebase rule now runs a new round before the push when the old head was covered. modernize applies the auto-merge rule first.</td></tr>
+        <tr><td>S20: a fix-only round could inherit an approval invalidated by a later writer.</td><td>The round scope now applies "while that line still counts", so a stopped-counting approval forces a whole-diff round.</td></tr>
+        <tr><td>S21: hillclimb marked ready on satisfaction alone.</td><td>hillclimb marks ready only after writing the council Review line, which needs a non-writer member; otherwise it stays an unreviewed draft.</td></tr>
+        <tr><td>S22: nothing produced <code>Review: none</code>.</td><td>sol-loop returns it, without picking reviewers, when the whole diff is non-behavior.</td></tr>
+        <tr><td>S23: unclear whether sol-loop or its caller commits the reviewed tree.</td><td>sol-loop reports agreement for the tree. Whoever publishes commits it, after any pre-commit guard, and records the line.</td></tr>
+        <tr><td>S11: the hillclimb lead reruns every check each round.</td><td>The per-round checks follow the tiers and reuse unchanged results.</td></tr>
+        <tr><td>O30, G23: "dropped cross-check" wraps across lines.</td><td>That check now runs on newline-joined text.</td></tr>
+        <tr><td>O25 nit: <code>modernize-lease-fails</code> doesn't say its rebase is clean.</td><td>Its setup adds "The rebase applies with no conflicts.", and the check asserts it.</td></tr>
+        <tr><td>G24: the <code>file-pr-private-details</code> expectation.</td><td>It now expects a covering <code>Review:</code> line.</td></tr>
+        <tr><td>O31: the guard reference names the rule without a link.</td><td>It links <code>change-bar.md#independent-review</code>.</td></tr>
+        <tr><td>S21 (quorum part): a two-provider council rule when the writer is unknown.</td><td><strong>Declined.</strong> A three-provider council already meets it (Opus agreed), so a separate rule would add text and no protection.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Council round 5, final (scores: Sol 8, Opus 9, Gemini 9) and what changed</h3>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>S24: a three-provider council can include two writer providers. If an unknown writer also contributed, one non-writer member falls short of the two-provider requirement.</td><td>Accepted, reversing the round 4 decline: Sol's counterexample shows that a three-member council does not always meet the requirement. council's Review line and hillclimb's readiness now use the change bar's independence quorum (one non-writer provider, or two when a writer's provider is unknown), which the draft now names. The three-member roster is unchanged.</td></tr>
+        <tr><td>O32, S25: standalone file-pr called sol-loop only for behavior diffs, so a docs-only PR got no Review line.</td><td>file-pr runs the bar and sol-loop whenever no line covers the head, and sol-loop returns <code>Review: none</code> for a non-behavior diff.</td></tr>
+        <tr><td>O33, G26: sol-loop's outputs omitted <code>none</code>; the Supplied bullet lacked "while that line still counts".</td><td>Both added.</td></tr>
+        <tr><td>G25: babysit-pr's before-push rule didn't name a rebase that loses coverage.</td><td>Added. The merge-behind fixture runs its round before pushing the rebase.</td></tr>
+        <tr><td>O34: long draft lines could push the file past 90 lines when re-wrapped.</td><td>The draft is re-wrapped at 80 characters (89 lines, one long code line), and 1.1 says to stay under the cap by tightening.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>User additions after the council</h3>
+    <p>After the council finished, the user asked whether the plan caps review rounds. Each sol-loop run was capped (3 finding rounds, or 5 when extended, plus one confirmation round), but a PR as a whole was not. Every fix wake, every rebase that loses coverage, and every later writer that voids an approval started a fresh run. At the user's request, two rules were added:</p>
+    <ul>
+      <li><strong>Run cap:</strong> four sol-loop runs per PR. Before a fifth, the agent asks, listing what each run fixed.</li>
+      <li><strong>No reset:</strong> replacing a reviewer never resets a run's round budget.</li>
+    </ul>
+    <p>The approved Review line now records <code>run &lt;k&gt;</code> so a later session can count. The rule-file cap rises from 90 to 95 lines to fit. The council did not review this addition.</p>
+
+    <h3>Build review (sol-loop, run 1)</h3>
+    <p>The build was reviewed under its own new rules. Claude wrote it, so GPT-6.2 Sol and Gemini 4 Neon reviewed it at high effort. The run took three finding rounds plus a confirmation round, and both reviewers approved <code>1bc0a3b</code>. Before filing, the branch was rewritten to remove a private account name from two lines of this plan. The approved skill and eval files are byte-identical in <code>e129e27</code>, which the PR's Review line names.</p>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Fix</th></tr></thead>
+      <tbody>
+        <tr><td>S1, X5: a fix-only round's Review line could drop, or wrongly carry forward, earlier approvers.</td><td>The line lists only still-counting models that approved both the earlier line and this round; if fewer than the quorum overlap, the whole diff is reviewed.</td></tr>
+        <tr><td>S8: a fix written by a provider that approved earlier expires that approval.</td><td>sol-loop Step 4 re-checks the covered line's approvers when a new writer joins, and reviews the whole diff if the line stops counting.</td></tr>
+        <tr><td>S4, S9: the run count and what each run fixed were lost when the Review line was replaced.</td><td>Each run adds a <code>run &lt;k&gt;</code> line to the PR description. Waivers carry the run number. The <code>babysit-pr-run-cap</code> eval seeds four run lines.</td></tr>
+        <tr><td>S2: full-send could push unreviewed code to an existing ready PR.</td><td>Step 3 applies the change bar's draft rule before pushing on an existing PR.</td></tr>
+        <tr><td>S3, X1: babysit-pr could report ready without a covering line, or push a rebase that loses coverage before reviewing it.</td><td>A covering line is required before calling the PR ready (even after <code>pr-wait</code> exits 0), and "Before pushing" now covers such rebases.</td></tr>
+        <tr><td>S5: the spec-guard filing retry could push an unreviewed edit.</td><td>The retry now reviews a behavior edit per the change bar.</td></tr>
+        <tr><td>S6: modernize skipped the pre-push tier.</td><td>It runs the pre-push tier before the leased push.</td></tr>
+        <tr><td>S7, X2, X3, X4: wording.</td><td>"to get green" is restored, "non-behavior fixes" is used, one eval expectation is fixed, and the full <code>Review: none</code> form is used.</td></tr>
+      </tbody>
+    </table>
+    <p>Declined: S4's separate per-run metadata store. The PR description's run lines carry the same information without new machinery. To stay within the line budget, the rule file's intro and outcome paragraph were compressed, and babysit-pr's fix rule became one paragraph. No rule was dropped.</p>
+
+    <h3>Council results</h3>
+    <p>Rounds: 6. Rounds 1-5 were full reviews by all three members; round 6 asked only Sol to confirm its last finding.</p>
+    <table>
+      <thead><tr><th scope="col">Delegate</th><th scope="col">Round 1</th><th scope="col">Round 2</th><th scope="col">Round 3</th><th scope="col">Round 4</th><th scope="col">Round 5</th><th scope="col">Round 6</th></tr></thead>
+      <tbody>
+        <tr><td>Claude Opus 5.5 (xhigh)</td><td>7/10</td><td>8/10</td><td>8/10</td><td>9/10</td><td>9/10</td><td>not asked</td></tr>
+        <tr><td>GPT-6.2 Sol (xhigh)</td><td>6/10</td><td>7/10</td><td>7/10</td><td>7/10</td><td>8/10</td><td>9/10</td></tr>
+        <tr><td>Gemini 4 Neon (xhigh)</td><td>6/10</td><td>7/10</td><td>8/10</td><td>9/10</td><td>9/10</td><td>not asked</td></tr>
+      </tbody>
+    </table>
+    <p>Every member's latest score is at least 9/10. Declined findings and their reasons are in the round tables above.</p>
+
+    <h3>Follow-ups outside this repo (separate decision)</h3>
+    <ul>
+      <li>Rulesets requiring a PR on <code>main</code> in the active repos that lack one.</li>
+      <li>An optional, free Actions check that fails a ready PR whose body has no covering <code>Review:</code> line. It proves the line exists, not that the review happened.</li>
+      <li>The separate bot account: confirm it loads these skills, or keep it from merging its own PRs.</li>
+      <li>After two weeks, repeat the 30-day audit. Count merged PRs whose Review line covers the merged head.</li>
+      <li>With approval, run the new eval cases live on the <code>balanced/default</code> profile per <code>evals/README.md</code>.</li>
+      <li>Sol's S26 nit (round 6): add an inverse council or hillclimb eval. All three members are satisfied, but two of their providers wrote code and another writer's provider is unknown, so the quorum fails. Expect no approval line and no promotion of the draft.</li>
+    </ul>
+
+    <h3>Risks</h3>
+    <ul>
+      <li><strong>Cost and stalls.</strong> Every standalone PR, uncovered PR and behavior fix now gets a review loop, and unattended runs ask when stuck. This is offset by covered-sha fix rounds, reused check results, and batching per wake.</li>
+      <li><strong>Mislabelled changes.</strong> An agent may call a behavior change non-behavior to skip a round. The definition names agent instructions, tests and config as behavior, and the Review line names its commit so an audit can check it.</li>
+      <li><strong>Self-attested record.</strong> The agent writes its own Review line. Only the optional GitHub check, a human or the audit can catch a false one.</li>
+      <li><strong>Single-provider sessions</strong> produce draft PRs until a route exists. The user chose this.</li>
+    </ul>
+
+    <h3>Engineering review (create, after council round 5)</h3>
+    <p>Gates checked:</p>
+    <ul>
+      <li><strong>Acceptance and coverage:</strong> 17 criteria, each mapped to tasks and checks.</li>
+      <li><strong>Interfaces:</strong> the Review line, the outcome table, the covered-sha input and the anchors are defined once in 1.1 and 1.2, and consumed by 2.1-2.8.</li>
+      <li><strong>Verification:</strong> every check fails closed. The 1.1 check passes on the Notes draft and fails on a draft with a token removed or a heading duplicated, in bash and zsh. The sweep and budget commands fail on grep or git errors, and exports fail on tar errors (<code>pipefail</code>).</li>
+      <li><strong>Dependencies:</strong> Phase 1 runs before its callers.</li>
+      <li><strong>Executability:</strong> every existing path is on disk and there is one new file. Edits name sentences.</li>
+      <li><strong>Failure modes:</strong> no reviewer, stuck, unreviewed pushes, failed draft conversion, uncovered PRs, rebases, auto-merge, later writers, unknown authorship and mislabelled changes each have a rule, and most have an eval.</li>
+    </ul>
+    <p>No task check has run yet. The plan is build-ready: no open decisions and no blockers.</p>
+  </section>
+
+  <section id="amendments">
+    <h2>Amendments</h2>
+    <details>
+      <summary>2026-12-02T14:08:59Z — Council round 1 revision before any build</summary>
+      <p>Addressed the round 1 findings from GPT-6.2 Sol (6/10), Claude Opus 5.5 (7/10) and Gemini 4 Neon (6/10); the table in Notes records each finding and its resolution. Changes, made before any task ran:</p>
+      <ul>
+        <li><strong>New criteria:</strong> <code>ac-outcomes</code> and <code>ac-hillclimb</code>.</li>
+        <li><strong>Revised criteria:</strong> <code>ac-independence</code>, <code>ac-review-line</code>, <code>ac-confirmation</code>, <code>ac-stuck-ask</code>, <code>ac-gate-head</code>, <code>ac-file-pr</code>, <code>ac-babysit-fixes</code>, <code>ac-modernize</code>, <code>ac-change-bar</code> (75-line cap, four sections), <code>ac-reviewer-brief</code> (format only), <code>ac-check-tiers</code>, <code>ac-bot-wording</code>, <code>ac-council-sha</code> and <code>ac-budget-evals</code>.</li>
+        <li><strong>New task:</strong> 2.7 for <code>hillclimb</code>. The docs sweep becomes 2.8.</li>
+        <li><strong>Scope:</strong> hillclimb is out of Non-goals, and the optional lint step is dropped.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T14:29:09Z — Council round 2 revision before any build</summary>
+      <p>Addressed the round 2 findings from GPT-6.2 Sol (7/10), Claude Opus 5.5 (8/10) and Gemini 4 Neon (7/10); the round 2 table in Notes records each finding and its resolution. Sol's S1 (upstream changes to untouched files) is declined as a listed non-goal. Revised criteria, before any task ran:</p>
+      <ul>
+        <li><code>ac-independence</code>: unknown provider, approvals invalidated by a later writer, the fails-twice drop.</li>
+        <li><code>ac-review-line</code>: reviewed-tree commit, <code>waived by user at &lt;sha&gt;</code>, line placement.</li>
+        <li><code>ac-outcomes</code>: failed draft conversion, draft promotion, the auto-merge entry rule, covered-sha scope.</li>
+        <li><code>ac-confirmation</code>: contested downgrades, blockers and shoulds only.</li>
+        <li><code>ac-stuck-ask</code>: unreviewed route through Step 4; half-send Blocked with or without a PR.</li>
+        <li><code>ac-gate-head</code>: Step 4 rebase rule.</li>
+        <li><code>ac-file-pr</code>: reviewed-tree commit; publish-only accepts unreviewed drafts.</li>
+        <li><code>ac-babysit-fixes</code>: covered-sha scope; auto-merge rule moved into the bar.</li>
+        <li><code>ac-modernize</code>: Guardrails bullet; don't push when unreviewed or stuck.</li>
+        <li><code>ac-hillclimb</code>: both opening paths; stays a draft until satisfied at the live head.</li>
+        <li><code>ac-change-bar</code>: 90-line cap; implementation-details wording.</li>
+        <li><code>ac-reviewer-brief</code>: <code>&lt;P&gt;</code> placeholder.</li>
+        <li><code>ac-check-tiers</code>: reuse any tier.</li>
+        <li><code>ac-bot-wording</code>: Sol-first wording.</li>
+        <li><code>ac-council-sha</code>: council applies the bar; delegates run no suites.</li>
+        <li><code>ac-budget-evals</code>: four more fixtures.</li>
+      </ul>
+      <p>Non-goals now note the unknown-provider exception and exclude upstream changes to untouched files. Every check fails closed.</p>
+    </details>
+    <details>
+      <summary>2026-12-02T14:47:39Z — Council round 3 revision before any build</summary>
+      <p>Addressed the round 3 findings from GPT-6.2 Sol (7/10), Claude Opus 5.5 (8/10) and Gemini 4 Neon (8/10); the round 3 table in Notes records each one. Declined: Sol's S14 trust part and S18 repetition part, with reasons. Revised criteria, before any task ran:</p>
+      <ul>
+        <li><code>ac-independence</code>: required provider count.</li>
+        <li><code>ac-review-line</code>: the sha must be the head or an ancestor.</li>
+        <li><code>ac-outcomes</code>: only skill-opened drafts are promoted.</li>
+        <li><code>ac-stuck-ask</code>: half-send's draft exception.</li>
+        <li><code>ac-gate-head</code>: full-send Step 1 auto-merge rule.</li>
+        <li><code>ac-babysit-fixes</code>: coverage lost in a rebase.</li>
+        <li><code>ac-modernize</code>: a clean rebase pushes without a round; stuck asks.</li>
+        <li><code>ac-change-bar</code>: distinct sections, the snapshot wording, a scope step that protects the user's work.</li>
+        <li><code>ac-reviewer-brief</code>: the Covered slot.</li>
+        <li><code>ac-budget-evals</code>: <code>half-send-awaiting-approval</code>.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T14:55:36Z — Council round 4 revision before any build</summary>
+      <p>Addressed the round 4 findings from GPT-6.2 Sol (7/10), Claude Opus 5.5 (9/10) and Gemini 4 Neon (9/10); the round 4 table in Notes records each one. Declined: a separate two-provider council rule. Revised criteria, before any task ran:</p>
+      <ul>
+        <li><code>ac-review-line</code>: a rebase that loses coverage is reviewed before the push.</li>
+        <li><code>ac-outcomes</code>: the round scope needs a line that still counts; sol-loop produces <code>none</code>.</li>
+        <li><code>ac-modernize</code>: the auto-merge rule; rebases that lose coverage.</li>
+        <li><code>ac-hillclimb</code>: ready only with the council Review line; tiered checks.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T15:02:10Z — Council round 5 (final) revision before any build</summary>
+      <p>Addressed the round 5 findings from GPT-6.2 Sol (8/10), Claude Opus 5.5 (9/10) and Gemini 4 Neon (9/10); the round 5 table in Notes records each one. Revised criteria, before any task ran:</p>
+      <ul>
+        <li><code>ac-council-sha</code> and <code>ac-hillclimb</code>: the change bar's independence quorum, reversing the round 4 decline.</li>
+        <li><code>ac-file-pr</code>: sol-loop runs for any uncovered diff and returns <code>none</code> for a non-behavior diff.</li>
+        <li><code>ac-babysit-fixes</code>: a rebase that loses coverage is reviewed before the push.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T15:12:13Z — User-requested run cap before any build</summary>
+      <p>The user asked to cap review rounds per PR. Before any task ran:</p>
+      <ul>
+        <li>Added <code>ac-run-cap</code>: four sol-loop runs per PR, with <code>run &lt;k&gt;</code> in the approved Review line and an ask before a fifth run. Replacing a reviewer never resets a run's round budget.</li>
+        <li>Revised <code>ac-change-bar</code>: the cap rises from 90 to 95 lines to fit the new rule.</li>
+        <li>Updated tasks 1.1, 1.2 and 2.3, plus the new eval <code>babysit-pr-run-cap</code>.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T15:43:50Z — Build: the sol-loop review made the built rules stricter than the criteria</summary>
+      <p>The build's sol-loop review (GPT-6.2 Sol and Gemini 4 Neon, 3 rounds plus confirmation) tightened three rules beyond the accepted criteria. No criterion text changed: the spec guard treats these criteria as accepted from the start of the run, and each built rule still satisfies its criterion.</p>
+      <ul>
+        <li><code>ac-review-line</code>: the waived form also carries <code>run &lt;k&gt;</code>.</li>
+        <li><code>ac-run-cap</code>: each run also adds a <code>run &lt;k&gt;: &lt;outcome&gt;; fixed &lt;what&gt;</code> line to the PR description, which is where <code>run &lt;k&gt;</code> is counted from.</li>
+        <li><code>ac-outcomes</code>: a fix-only round's line lists only models that still count and approved both rounds; otherwise the whole diff is reviewed.</li>
+      </ul>
+      <p>Amending the criterion text to match would need the user's approval; it is left for the user to decide.</p>
+    </details>
+  </section>
+
+</main>
+</body>
+</html>

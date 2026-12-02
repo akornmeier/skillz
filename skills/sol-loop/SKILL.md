@@ -1,13 +1,13 @@
 ---
 name: sol-loop
-description: Reviews a change with GPT Sol and a cross-check model from another provider in a bounded fix-and-re-review loop before or after filing a PR. Use when the user says "sol loop".
+description: Reviews a change with independent models (GPT Sol unless OpenAI wrote it, plus a cross-check from another provider) in a bounded fix-and-re-review loop before or after filing a PR. Use when the user says "sol loop".
 ---
 
 # sol-loop
 
 This is a workflow for making your code changes more correct before (or
-sometimes after) filing a pull request. tl;dr - use OpenAI's GPT Sol, plus one
-cross-check model from another provider, to review your code in a loop.
+sometimes after) filing a pull request: models from providers that did not
+write the code review it in a loop, by the [change bar](references/change-bar.md).
 
 Make the most minimal possible changes to appease the reviewers. Be careful
 of scope creep and don't be scared to push back.
@@ -19,10 +19,14 @@ of scope creep and don't be scared to push back.
 - Extend to 5 only for security, permissions, auth, data loss, or
   state/concurrency, while a blocker or should stays open with evidence. Or when
   the user asks.
-- Stop early if a round returns only nits. Declined nits and comment,
-  doc, or format-only fixes need no new round.
-- Two reviewers: Sol and one cross-check (see 2). A round runs one or both.
+- Stop early if a round returns only nits. Declined nits and non-behavior
+  fixes need no new round.
+- Budget counts finding rounds. When the last finding round's fixes change
+  behavior, run one confirmation round on open ids and changed code only.
+  Any blocker or should still open or new there means stuck.
+- Two reviewers, chosen in step 2. A round runs one or both.
   Neither may start subagents or reviewers.
+- A PR gets at most four runs; check the change bar's run cap first.
 - Keep a ledger: id, reviewer, severity, outcome, usage if returned. Never
   guess it.
 
@@ -40,61 +44,67 @@ Find the base after `git fetch origin`:
 - Local: `git merge-base HEAD origin/<default-branch>`. No remote: a base
   the user names, or `HEAD` for uncommitted changes only.
 - Supplied: when a calling skill or the user gives a base commit/ref, use
-  `git merge-base HEAD <supplied>`, never the unrebased tip itself.
+  `git merge-base HEAD <supplied>`, never the unrebased tip itself. A caller
+  may also supply a covered sha. Round 1 then reviews
+  `git diff <covered sha>`, with the base diff as context only, while that
+  line still counts and its commit is an ancestor of `HEAD`.
 
 The change is base to working tree in those paths, with untracked files.
 Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences, folding in any caller-supplied spec/course paths and non-goals.
-Run covering checks. Do not send code this change breaks. Note missing or
-pre-failing checks in the brief.
+Run the [change bar](references/change-bar.md) and its pre-push checks; put
+both results in the brief. Do not send code this change breaks. If the whole
+diff is non-behavior, stop before picking reviewers; return
+`Review: none (non-behavior change)`.
 
 ## 2. Start the reviewers
 
-In T3, call `orchestrator_capabilities`. Pick the latest Sol unless the user
-named a version. Do not hardcode an ID. Record provider, model, and effort
-only if exposed. Use `delegate_task` for each reviewer every round
+In T3, call `orchestrator_capabilities`. Pick reviewers by the change bar's
+independence rule. Use the Sol version the user names, else the latest
+(`S`); skip Sol when an OpenAI model wrote code. Cross-checks (`X`, then
+`Y`): one the user names if its provider is not a writer, else the latest
+flagships of providers that are neither OpenAI nor writers. When Sol is out,
+use two cross-checks. Do not hardcode an ID. Record provider, model, and
+effort only if exposed. Use `delegate_task` for each reviewer every round
 (`role: "review"`, `mode: "async"`). Save each `taskId`. New
 `clientRequestId` per call. `childThreadId` is storage, not the next target.
 Do not use `t3_thread_send`, `create_threads`, or `t3_thread_launch` for
 review.
 
-If T3 tools are not listed, try one direct capability call. Outside T3, use
-a native Sol subagent and keep its ID. In Claude Code, use a custom subagent
-only if it is set up to run Sol. If no route runs Sol, report the blocker. Do
-not substitute a model. Run the cross-check alone only when a calling skill
-such as `full-send` says to; then every rule below applies without Sol.
-
-Cross-check: the latest flagship from a provider other than OpenAI, unless
-the user named one. Prefer a provider other than the one whose model wrote
-the change (for example Meta Muse or Gemini 4 Neon when Claude wrote it). If only the
-writer's provider is reachable, use its flagship in a fresh context. Resolve
-and record it like Sol. Outside T3, use a native subagent (in Claude Code,
-`Agent` with a Claude model). If no route runs a cross-check, or it fails
-twice, drop it, continue with Sol alone if Sol is in the loop, and say so
-in the report.
+If T3 tools are not listed, try one direct capability call. Outside T3, a
+native subagent counts only if it runs a non-writer provider's model. Never
+substitute a writer's provider. A reviewer that fails twice is dropped.
+Continue with the independent reviewers that remain, and say so in the
+report. Stop with `UNREVIEWED` when fewer independent providers remain than
+required: one, or two when a writer's provider is unknown.
 
 Start both at once with the same round 1 brief. Ids are `S1`, `S2`... for
-Sol and `X1`, `X2`... for the cross-check. Never show one reviewer the
-other's findings.
+Sol, and `X1`, `X2`... and `Y1`, `Y2`... for cross-checks. Never show one
+reviewer the other's findings.
 
 Do not edit scoped files while review runs. Wait for every notice. Do not
 poll or start a third reviewer. Timeout, error, or no reply is not
 approval. On failure, cancel, verify stop, restart that reviewer with only
 its own ledger entries.
 
-Round 1 brief (T3 children get no history; `<P>` is `S` or `X`):
+Round 1 brief (T3 children get no history; `<P>` is `S`, `X`, or `Y`):
 
 ```
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs path> Base: <sha> Intent: <intent> Out of scope: <scope> Checks: <results>
 See: git diff <base> [-- <paths>]; git status --short (read untracked).
+Covered: <sha or none>. When set, review git diff <covered sha>; the base diff is context only.
+Run no test suites; Checks has the results. Run at most one focused command to confirm a claim.
 Read surrounding code. Find bugs, broken callers, mismatch with intent.
 Skip style unless it hides a bug. Hold to the smallest change. Flag code,
 tests, or guards the intent does not need. Other paths, rare cases, small
 perf, extra compat: nits, unless they risk security, data loss, or corrupted state.
-blocker = intended case wrong. should = real bug callers will hit, in intent. nit = rest.
+blocker = intended case wrong. should = real bug callers will hit, in intent;
+or unrequested behavior, a speculative abstraction, or a test that passes
+without the change. nit = rest, including style preferences.
 Reply:
 VERDICT: APPROVE or CHANGES
+SCOPE: ok | creep: <file:line> <why>
 <P>1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids <P>1, <P>2...)
 ```
 
@@ -102,7 +112,9 @@ VERDICT: APPROVE or CHANGES
 
 Check each finding and severity yourself. Another path, rare case, or
 small cost is a nit, whatever label it came with, unless it can cause a
-security hole, data loss, or corrupted state in the intended change.
+security hole, data loss, or corrupted state in the intended change. A
+reviewer's blocker or should that you downgrade and the reviewer still
+contests after two replies is stuck, not a nit.
 
 - Agree: smallest fix. Prefer delete or narrow over new lock, cache,
   helper, or option. Fix the case that happened. Add one focused test
@@ -110,42 +122,42 @@ security hole, data loss, or corrupted state in the intended change.
 - Disagree: say why, with evidence (file:line, test, output).
 - Out of scope or nit: decline in one line. List as follow-up.
 
-Update the ledger. Re-run checks and `git diff --shortstat <base>`. If
-review grew the diff, cut first. Do not agree just to end the loop.
+Update the ledger. Re-run focused checks and `git diff --shortstat <base>`.
+If review grew the diff, cut first. Do not agree just to end the loop.
 
 ## 4. Next round
 
-If budget remains, send a next round to each reviewer, except a dropped
-cross-check, that has a blocker or should open, or whose approval does not
-cover the current behavior diff. A
-behavior fix made for the other reviewer counts. Use a fresh `delegate_task`
+If budget remains, send a next round to each reviewer, except a
+dropped reviewer, that has a blocker or should open, or whose approval does
+not cover the current behavior diff. A behavior fix made for the other
+reviewer counts. Use a fresh `delegate_task`
 in T3, or follow up the saved native ID. Send the round 1 brief, that
 reviewer's ledger entries (`fixed:` / `disagree:` / `declined:` + evidence),
 the same base diff, and the change since its last round. Tell it: open ids
 and changed code only. Mark each old id `resolved` or `still open: <reason>`.
 
+If a new writer joined, re-check each reviewer's independence and the
+covered line's approvers. Replace a reviewer that no longer qualifies with a
+round 1 brief on the whole diff, and review the whole diff if the covered line
+stops counting. Replacing a reviewer never resets the run's round budget.
+
 ## 5. Stop and ship
 
-Agreed: every reviewer in the loop (Sol if it ran, and the cross-check unless
-you dropped it, see 2) gives APPROVE on the current behavior diff, no
-blocker or should open, no concern of your own. A dropped cross-check's open
-findings stay in the ledger for you to resolve. If no reviewer is left, the
-change is unreviewed, not agreed. Stuck: an item stays
-disputed after two replies, or budget ends. Show both sides in 2-3 lines
-each. The user decides. Budget end is not approval.
+Agreed: every reviewer still in the loop gives APPROVE on the current
+behavior diff, at least the required number of independent providers
+approved, no blocker or should open, no concern of your own. A
+dropped reviewer's open findings stay in the ledger for you to resolve. Stuck: a
+blocker or should stays disputed after two replies, or budget ends. Show the
+change bar's stuck summary. The user decides. Budget end is not approval.
 
 Do not push during the loop. Push after agreement only if the user asked
-to push, ship, or update the PR. If you push to a PR, add above the closing model
-and harness line:
-
-`Reviewed with sol-loop: <N> rounds with <Sol model>, cross-checked by <model>. Both approved`.
-
-With no cross-check, use
-`Reviewed with sol-loop: <N> rounds with <model>. Sol verdict: approved`.
-With no Sol, use
-`Reviewed with sol-loop: <N> rounds with <model>, no Sol route. Cross-check verdict: approved`.
-Add `on <effort>` after a model only if verified.
+to push, ship, or update the PR. Report agreement for the reviewed tree.
+Whoever publishes it (the caller, or sol-loop when the user asked it to
+push) commits that tree with no other edits, after any pre-commit guard,
+and records the change bar's Review line on that commit, with `run <k>`
+counted from the PR's run lines. Add `on <effort>` after a model only if
+verified.
 
 Report: rounds, models, what each reviewer changed, diff size before/after,
 fixed and declined findings with reasons, usage if exposed (else say not),
-why Sol or the cross-check was skipped if one was, pushed or not.
+why Sol or a cross-check was skipped if one was, pushed or not.

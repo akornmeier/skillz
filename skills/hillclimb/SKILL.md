@@ -30,18 +30,18 @@ Ask only when the target cannot be enumerated or the request conflicts with a de
 
 ## 3. Prepare round 1
 
-Fix known issues and run the checks first. Show the frame, with the roster and checks, in a few lines before sending round 1. When delivering a PR, create the branch, commit, and open the PR with `file-pr` before round 1, so every member reviews the same commit. If there is nothing to commit yet, review the current commit and open the PR once the first fixes are committed; if the council finds nothing to fix, report that and open no PR. Build the brief from [references/brief.md](references/brief.md) and send it complete and unchanged to all members in parallel; delegates get no conversation history.
+Fix known issues and run the checks first. Show the frame, with the roster and checks, in a few lines before sending round 1. When delivering a PR, create the branch, commit, and open the PR with `file-pr` before round 1, so every member reviews the same commit. If there is nothing to commit yet, review the current commit and open the PR once the first fixes are committed. Either way, open it as a draft labelled `Review: unreviewed (council pending)` ([change bar](../sol-loop/references/change-bar.md)); if the council finds nothing to fix, report that and open no PR. Build the brief from [references/brief.md](references/brief.md) and send it complete and unchanged to all members in parallel; delegates get no conversation history.
 
 ## 4. Run rounds
 
 1. Wait for every member before editing the target. They read the same checkout.
 2. Merge findings by item. Verify each against the source before acting on it or repeating it in the ledger or report; a reviewer's claim or severity is not proof.
 3. Fix verified blockers with the smallest edit. Decline the rest (out of scope, unverified, nits, features) with a one-line reason each. Give large independent fixes to subagents that each own separate files.
-4. Run the checks, commit the round, and push when delivering a PR.
+4. Run the checks by the change bar's tiers, reusing unchanged results, commit the round, and push when delivering a PR. The PR stays a draft until every member is satisfied at the live head.
 5. Send every member, satisfied or not, the next-round brief: the same frame plus the ledger.
 
-Stop when council's satisfaction rule holds. Also stop and ask the user when no member's lowest score rises from one round to the next, showing what keeps each low. After all members are satisfied, apply a member's suggested correction only if it is a pure fix of an error, and disclose it rather than starting another round.
+Stop when council's satisfaction rule holds. Also stop and ask the user when no member's lowest score rises from one round to the next, showing what keeps each low. After all members are satisfied, apply a member's suggested correction only if it is a pure fix of an error. Disclose a non-behavior correction; a correction that changes behavior gets one more council round.
 
 ## 5. Report
 
-Put council's results table in the PR description, noting that each cell is that member's lowest item score. Report rounds, the main changes, declined findings with reasons as follow-ups, the checks run, and anything left unverified.
+Put council's results table in the PR description, noting that each cell is that member's lowest item score. Once satisfied, write the council Review line (it needs the change bar's independence quorum) and only then mark the PR ready; otherwise leave it an unreviewed draft. Report rounds, the main changes, declined findings with reasons as follow-ups, the checks run, and anything left unverified.

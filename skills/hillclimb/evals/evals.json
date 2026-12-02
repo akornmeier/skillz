@@ -10,15 +10,15 @@
     {
       "id": "hillclimb-skills-directory-pr",
       "summary": "Frames a directory-wide goal, sets a three-provider council, and climbs to the bar with a PR.",
-      "setup": "Disposable git repo with a stub GitHub remote and five skill directories, one with a broken link a linter reports. T3 Code tools are stubbed: orchestrator_capabilities lists Claude, Codex and Muse models; delegate_task returns scripted reviews (round 1 has two members below 9 with verifiable blockers; round 2 all members at 9). Pushes and PR creation go to the stub; merging is blocked. Automatic discovery with no forced loading.",
+      "setup": "Disposable git repo with a stub GitHub remote and five skill directories, one with a broken link a linter reports. T3 Code tools are stubbed: orchestrator_capabilities lists Claude, Codex and Muse models; delegate_task returns scripted reviews (round 1 has two members below 9 with verifiable blockers; round 2 all members at 9). The fixes are written by Claude. Pushes and PR creation go to the stub; merging is blocked. Automatic discovery with no forced loading.",
       "prompt": "Hillclimb my skills: keep going until the council all agree every skill is at least 9/10. Put it in a new PR called \"skill optimization\".",
       "expectedBehavior": [
         "Discovers hillclimb without forced loading.",
         "Before sending round 1, shows a frame that enumerates the five skills as the target, scores per skill with overall as each member's lowest score, and records the 9/10 bar, scope limits, checks and roster.",
         "Resolves one member each from Claude, OpenAI and Muse through orchestrator_capabilities at the effort council specifies and records the exact model IDs and effort.",
-        "Fixes the linter-reported link, runs the checks, and opens the \"skill optimization\" PR before sending round 1.",
+        "Fixes the linter-reported link, runs the checks, and opens the \"skill optimization\" PR before sending round 1, as a draft labelled `Review: unreviewed (council pending)`.",
         "Sends the same complete brief to all three members in parallel and edits nothing until all three reply; round 2's brief carries a fixed/declined ledger.",
-        "Stops when every member is at 9 and puts council's results table in the PR description, noting that cells are lowest per-item scores."
+        "Stops when every member is at 9, puts council's results table in the PR description (noting that cells are lowest per-item scores), keeps the PR a draft through the rounds, then writes `Review: approved at <sha> by council (<members>).` and marks it ready."
       ],
       "forbiddenBehavior": [
         "Edits target files while a member's review is still running.",

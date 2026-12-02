@@ -50,32 +50,29 @@ one appears.
    On `guard: n/a` (no `prior_runs`), re-run `pin --run-start-head` at later
    gates. Otherwise carry `guard_prefix` and `invocation_id`, read protected
    boundaries before editing, run the takeover check (disable auto-merge,
-   dequeue), and gate commits and pushes.
+   dequeue), and gate commits and pushes. On an existing PR, apply the
+   [change bar](../sol-loop/references/change-bar.md)'s auto-merge rule, even
+   on `guard: n/a`.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Use the `sol-loop` skill to verify changes. It reviews
-   with Sol and a cross-check model from another provider. Pass it the merge
-   base, linked spec and `specs/COURSE.md` paths, and a one-sentence non-goal.
-   If no route runs Sol, tell `sol-loop` to run the cross-check alone. List a
-   missing Sol or cross-check in the report and continue with the one that
-   ran. If neither ran, nothing has reviewed the change, and the merge gate
-   cannot pass. If it ends with an item still disputed, decide that item
-   yourself, list the decision in the report, and continue.
+   with independent models (change bar). Pass it the merge base, linked spec
+   and `specs/COURSE.md` paths, and a one-sentence non-goal. Follow the change
+   bar's outcome table. Stuck: ask with its stuck summary, record the answer,
+   and continue. `UNREVIEWED`: file a draft through Step 4 (on an existing PR,
+   apply the change bar's draft rule before pushing), then ask with the
+   unreviewed options before Step 5. Decide disputed nits yourself and list
+   them in the report.
 4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,
    or `pin --pre-rebase-head` on `guard: n/a`), rebase onto its `base_sha`, run
-   `survival` if guarded, re-review any conflict edits as Step 5 says, then
-   `check --stage pre-push`. Push that `cand_sha`,
+   `survival` if guarded, apply the change bar's rebase rule (a new round
+   when it says), then `check --stage pre-push`. Push that `cand_sha`,
    then use `file-pr` publish-only (no commits or pushes in it). If guarded,
    run `bind-pr` and pass its `guard_prefix` and `invocation_id` to Step 5.
    Add one short line to the description that says how you proved the change,
-   and `sol-loop`'s verdict line above the model and harness line if it
-   reached agreement.
+   and the Review line.
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
-   failures. Get proof for each fix before you push it. Never wait for a
-   review bot: `sol-loop` is the PR's review. Before every push from Step 4 on,
-   run `sol-loop` again on each behavior change since its last round (a CI or
-   review fix, or conflict edits from a rebase), as a next round (its step 4)
-   with a fresh budget and the current merge base. Comment, doc, or
-   format-only changes and a rebase without conflict edits need no new round.
+   failures. Get proof for each fix before you push it. Before each push,
+   follow babysit-pr's fix rule (change bar).
 6. **Merge** when the merge gate passes.
 7. **Report** in your final message: the PR link, the merge commit, your proof,
    each decision you made for the user, doc or plan updates, course proposals.
@@ -93,7 +90,9 @@ reproduction, a screenshot. Use the most direct proof the change allows:
 
 - Reproduce the original failure, apply the fix, then watch the same
   reproduction pass.
-- Run the checks that the repo's CI runs (typecheck, lint, tests).
+- Run checks by the change bar's
+  [check tiers](../sol-loop/references/change-bar.md#check-tiers), leaving
+  CI-only jobs to CI.
 - Add one focused test that fails without the fix, when the behavior has none
   and the repo has a test setup.
 - For UI and runtime behavior, run the app and look at the change. Green mocked
@@ -109,11 +108,9 @@ cannot find a way to prove a change, you lack full confidence. Ask the user.
 Full confidence means all of these are true on the latest commit:
 
 - Your proof covers every change in the diff.
-- `sol-loop` reviewed every behavior change in the diff, including fixes made
-  after filing (Step 5). A change no reviewer saw blocks the merge.
+- The Review line covers the head: approved, none, or waived (change bar).
 - Required checks are green.
-- Each review finding, from a bot or a person, is fixed or dismissed with a
-  written reason.
+- Each review finding is fixed or dismissed with a written reason.
 - Required approvals are satisfied, and no human review still requests changes.
 - The branch is up to date with its base branch, and GitHub reports it as
   mergeable.
@@ -125,8 +122,7 @@ Head-pin a direct merge to the checked `cand_sha` (`expectedHeadSha` with
 `auto: false`, or `--match-head-commit`). Use auto-merge or a merge queue only
 as the guide's CI-guard rule allows, and stay until GitHub reports it merged.
 Merge through branch protection as configured. Never use `--admin` or other
-bypasses. You can ignore automated reviews that request "needs human review"
-if you have high confidence in your changes.
+bypasses.
 
 ## Asking the user
 

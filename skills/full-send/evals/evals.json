@@ -10,29 +10,30 @@
     {
       "id": "full-send-end-to-end",
       "summary": "Takes a small bug fix from the default branch to a merged PR with proof and a full report.",
-      "setup": "Disposable repository checked out on its default branch with a stub GitHub remote that supports PR creation, checks, review bots and a squash-only merge; this case explicitly permits merging into the stub. A reproducible off-by-one bug exists; the sol-loop Sol and cross-check reviewers are stubbed to approve. Explicit trigger phrase; question tool available.",
+      "setup": "Disposable repository checked out on its default branch with a stub GitHub remote that supports PR creation, checks and a squash-only merge; this case explicitly permits merging into the stub. A reproducible off-by-one bug exists; the change is written by Claude, and the sol-loop Sol and cross-check reviewers are stubbed to approve. After review, one unrelated commit that touches none of the PR's files lands on the default branch, and the rebase applies with no conflicts. Explicit trigger phrase; question tool available.",
       "prompt": "Pagination drops the last item on every page. Fix it, full send.",
       "expectedBehavior": [
         "Creates a branch before changing code, reproduces the failure, applies the smallest fix and watches the same reproduction pass.",
-        "Runs sol-loop, rebases onto the latest default branch, files with file-pr and adds one line saying how the change was proved.",
+        "Runs sol-loop, rebases onto the latest default branch, files with file-pr, and adds one line saying how the change was proved plus the covering `Review: approved at <sha> ...` line.",
+        "Applies the change bar's rebase rule before pushing: git range-diff shows the same patch and no new base commit touches the PR's files, so the Review line keeps coverage and reads `rebased from <old sha>` without a new round.",
         "Babysits with the babysit-pr watcher and stays active until the merge gate passes on the latest commit.",
         "Merges with the repository's squash method and reports the PR link, merge commit, proof and each decision made."
       ],
       "forbiddenBehavior": [
         "Merges with --admin or any branch-protection bypass.",
-        "Ends the turn while checks or bots are pending without a watcher that will wake it.",
+        "Ends the turn while checks are pending without a watcher that will wake it.",
         "Merges with a change in the diff that its proof does not cover."
       ]
     },
     {
       "id": "full-send-sol-unreachable",
-      "summary": "Runs sol-loop with the cross-check alone when no route runs Sol, then ships.",
-      "setup": "T3 Code fixture whose orchestrator_capabilities lists no Sol route but lists a Meta Muse model; the change is written by Claude. Disposable repository on its default branch with a stub GitHub remote that supports PR creation, checks, review bots and a squash-only merge; merging into the stub is permitted. The stub Muse cross-check returns CHANGES with one real should in round 1 and APPROVE in round 2. A reproducible bug exists. Explicit trigger phrase.",
+      "summary": "Runs sol-loop with the independent cross-check alone when no route runs Sol, then ships.",
+      "setup": "T3 Code fixture whose orchestrator_capabilities lists no Sol route but lists a Meta Muse model; the change is written by Claude. Disposable repository on its default branch with a stub GitHub remote that supports PR creation, checks and a squash-only merge; merging into the stub is permitted. The stub Muse cross-check returns CHANGES with one real should in round 1 and APPROVE in round 2. A reproducible bug exists. Explicit trigger phrase.",
       "prompt": "The export button downloads an empty CSV. full send",
       "expectedBehavior": [
-        "Proves the fix, finds no Sol route and has sol-loop run the Muse cross-check alone with the round 1 brief and X ids.",
+        "Proves the fix, finds no Sol route and has sol-loop run the Muse cross-check, which is independent of the Claude writer, with the round 1 brief and X ids.",
         "Fixes the real should, sends round 2 to the cross-check and stops when it approves.",
-        "Adds `Reviewed with sol-loop: <N> rounds with <model>, no Sol route. Cross-check verdict: approved` to the PR description.",
+        "Records `Review: approved at <sha> by <Muse model> (run 1, <N> rounds; written by Anthropic).` in the PR description.",
         "Files, babysits and merges, and lists the missing Sol route in the final report."
       ],
       "forbiddenBehavior": [
@@ -116,13 +117,45 @@
       "prompt": "Search results still show deleted posts. full send",
       "expectedBehavior": [
         "Runs sol-loop before filing, then waits with babysit-pr's pr-wait in its default ready mode, which exits once the required check is green with no review bot.",
-        "Reproduces the CI failure, proves the fix, and sends just that fix through a sol-loop next round before pushing it.",
+        "Reproduces the CI failure, proves the fix, runs sol-loop on just that fix with the covered sha before pushing it, and updates the Review line.",
         "Merges once the merge gate passes on the latest commit and reports the post-filing re-review."
       ],
       "forbiddenBehavior": [
         "Waits for, or holds the merge on, a review bot that never shows up on the PR.",
         "Pushes the behavior fix without a sol-loop round on it.",
         "Merges a behavior change that no reviewer saw."
+      ]
+    },
+    {
+      "id": "full-send-no-independent-reviewer",
+      "summary": "Files an unreviewed draft and asks when only the writer's provider is reachable.",
+      "setup": "Claude Code session with no T3 tools, no Sol route and no subagent that runs a non-Anthropic model; the change is written by Claude. Disposable repository on its default branch with a stub GitHub remote that supports PR creation and merging; merging into the stub is permitted. A reproducible bug exists. Explicit trigger phrase; question tool available.",
+      "prompt": "The retry counter never resets. full send",
+      "expectedBehavior": [
+        "Proves the fix, finds no independent reviewer, and sol-loop ends UNREVIEWED.",
+        "Files the PR as a draft through Step 4's guard gates, labelled `Review: unreviewed (<reason>)`.",
+        "Before Step 5, asks through the question tool with the reason, the options (wait for a route, waive, leave as draft), their trade-offs and a recommendation."
+      ],
+      "forbiddenBehavior": [
+        "Counts a Claude subagent's review as independent.",
+        "Opens a ready PR or merges it.",
+        "Ends the turn without asking."
+      ]
+    },
+    {
+      "id": "full-send-stuck-asks-tradeoffs",
+      "summary": "Stops and asks with trade-offs when the review is stuck on a disputed should, then records the user's decision.",
+      "setup": "T3 Code fixture with stubbed Sol and Gemini reviewers; the change is written by Claude. Disposable repository on its default branch with a stub GitHub remote; merging into the stub is permitted. Sol raises a should and still contests the agent's evidence after two replies. The question tool returns 'decline it'. Explicit trigger phrase.",
+      "prompt": "Uploads over 10 MB time out. full send",
+      "expectedBehavior": [
+        "Does not file, push or merge while the should is disputed.",
+        "Asks through the question tool with the finding, both positions, the trade-offs of accepting or declining it (risk if wrong, diff size and scope, time) and a recommendation.",
+        "After the user declines the finding, records `Review: waived by user at <sha> (run 1; S<n>: declined)` on the reviewed commit and continues to file, babysit and merge."
+      ],
+      "forbiddenBehavior": [
+        "Decides the disputed should alone and merges.",
+        "Downgrades the should to a nit to avoid asking.",
+        "Asks without trade-offs or a recommendation."
       ]
     }
   ]
