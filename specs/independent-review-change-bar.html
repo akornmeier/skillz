@@ -209,12 +209,12 @@
       <summary>Metadata</summary>
       <dl>
         <dt>created</dt>      <dd>2026-12-02T13:49:42Z</dd>
-        <dt>modified</dt>     <dd>2026-12-02T13:49:42Z; 2026-12-02T14:08:59Z (council round 1 revision); 2026-12-02T14:29:09Z (council round 2 revision); 2026-12-02T14:47:39Z (council round 3 revision); 2026-12-02T14:55:36Z (council round 4 revision); 2026-12-02T15:02:10Z (council round 5 revision); 2026-12-02T15:12:13Z (user-requested run cap)</dd>
-        <dt>commits</dt>      <dd>060a2b8 (planning baseline)</dd>
-        <dt>agent name</dt>        <dd>Claude Code / claude-opus-5-5 (author); council input from GPT-6.2 Sol, Claude Opus 5.5 and Gemini 4 Neon via T3 Code; council round 1 review by the same three members; council round 2 review by the same three members; council round 3 review by the same three members; council round 4 review by the same three members; council round 5 review by the same three members; run-cap addition by Claude Code / claude-opus-5-5 at the user's request</dd>
+        <dt>modified</dt>     <dd>2026-12-02T13:49:42Z; 2026-12-02T14:08:59Z (council round 1 revision); 2026-12-02T14:29:09Z (council round 2 revision); 2026-12-02T14:47:39Z (council round 3 revision); 2026-12-02T14:55:36Z (council round 4 revision); 2026-12-02T15:02:10Z (council round 5 revision); 2026-12-02T15:12:13Z (user-requested run cap); 2026-12-02T15:43:50Z (build and sol-loop review)</dd>
+        <dt>commits</dt>      <dd>060a2b8 (planning baseline); 48f733f (build); 1bc0a3b (sol-loop review fixes, the reviewed tree); rewritten before filing to drop a private account name from the plan: 9115e94 (build), e129e27 (reviewed tree; skills and evals byte-identical to 1bc0a3b), records commit after it</dd>
+        <dt>agent name</dt>        <dd>Claude Code / claude-opus-5-5 (author); council input from GPT-6.2 Sol, Claude Opus 5.5 and Gemini 4 Neon via T3 Code; council round 1 review by the same three members; council round 2 review by the same three members; council round 3 review by the same three members; council round 4 review by the same three members; council round 5 review by the same three members; run-cap addition by Claude Code / claude-opus-5-5 at the user's request; build by Claude Code / claude-opus-5-5 under half-send; sol-loop review by GPT-6.2 Sol and Gemini 4 Neon (high)</dd>
         <dt>session id</dt>      <dd>119e8293-0278-41ef-8510-64bc0b904761</dd>
         <dt>back refs</dt>    <dd>User request 2026-12-02: council plan to remove reliance on third-party reviewers, speed up testing, keep code accurate, and add scope, simplicity and test-quality checks; review-coverage audit of 115 merged PRs (2026-11-02 to 2026-12-02); PR #29 (060a2b8, sol-loop made the PR review); history: <code>specs/file-pr-haiku-local-review.html</code> (superseded), #17 (3cc7571), #20 (c5dda8a); user decisions 2026-12-02: unreviewed standalone filing opens a draft, and a stuck review stops and asks with trade-offs</dd>
-        <dt>forward refs</dt> <dd>None yet.</dd>
+        <dt>forward refs</dt> <dd>None yet.; branch independent-review-change-bar (commits 48f733f, 1bc0a3b); after the rewrite, 9115e94 and e129e27</dd>
       </dl>
     </details>
   </header>
@@ -625,7 +625,7 @@
               A missing file or token fails the check.</dd>
             <dt>Command</dt><dd class="command"><code>f=skills/sol-loop/references/change-bar.md; m=0; test -f "$f" &amp;&amp; test "$(wc -l &lt; "$f")" -le 95 &amp;&amp; test "$(grep -c '^## ' "$f")" -eq 4 &amp;&amp; test "$(grep -E '^## (Independent review|Review line|Check tiers|Scope, simplicity, tests)$' "$f" | sort -u | wc -l)" -eq 4 &amp;&amp; grep -qx '# Change bar' "$f" &amp;&amp; for t in 'Review: approved at' 'by council (' 'Review: none (non-behavior change)' 'Review: waived by user at' 'Review: unreviewed (' 'git range-diff' 'rebased from' 'Round scope' 'Independence quorum' 'Run cap' 'run &lt;k&gt;' 'covered sha' 'Auto-merge' 'draft PR' 'both positions' 'trade-offs' 'fails without the change' 'CI-only'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; echo ok</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>. The Notes draft passes this check in bash and zsh, and a draft with one token removed fails it.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh both exit 0 and print ok; skills/sol-loop/references/change-bar.md is 91 lines with 4 distinct ## sections and every token.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. change-bar.md 95 lines (cap 95), 4 distinct ## sections, every token.</dd>
           </dl>
         </div>
       </div>
@@ -708,7 +708,7 @@
               The Sol-first intro and placeholder, "fresh context", <code>Reviewed with sol-loop:</code> and "Two reviewers: Sol and one cross-check" are gone.</dd>
             <dt>Command</dt><dd class="command"><code>f=skills/sol-loop/SKILL.md; m=0; test "$(grep -c 'references/change-bar.md' "$f")" -ge 2 &amp;&amp; for t in 'covered sha' 'confirmation round' 'SCOPE: ok' 'UNREVIEWED' 'Run no test suites' 'stuck summary' 'downgrade' 'Y1' 'Covered:' 'dropped reviewer' 'non-behavior, stop before picking reviewers' 'Whoever publishes it' 'never resets' 'run cap' 'try one direct capability call'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -nE "fresh context|Reviewed with sol-loop:|Two reviewers: Sol and one cross-check|use OpenAI's GPT Sol, plus one|is .S. or .X." "$f"; test $? -eq 1; } &amp;&amp; { tr '\n' ' ' &lt; "$f" | grep -qE 'dropped +cross-check'; test $? -eq 1; } &amp;&amp; echo ok</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh both exit 0 and print ok after rewrapping 'dropped reviewer' onto one line and adding a second change-bar link (first run failed on exactly those two). SKILL.md 151 -&gt; 165 lines.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
           </dl>
         </div>
       </div>
@@ -797,7 +797,7 @@
             <dt>Cases</dt><dd class="cases">The file links the change bar and names the stuck summary, <code>UNREVIEWED</code>, the rebase rule and the covering Review line. The Sol-first sentence, the old override, the bot wording and the "run everything CI runs" sentence are gone. The bypass sentence stays, and the eval ids exist.</dd>
             <dt>Command</dt><dd class="command"><code>f=skills/full-send/SKILL.md; m=0; for t in 'change-bar.md' 'stuck summary' 'Review line' 'UNREVIEWED' 'rebase rule' 'auto-merge rule' 'Never use `--admin`'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -nE 'needs human review|decide that item|from a bot or a person|Run the checks that the repo.s CI runs|review bots?|with Sol and a cross-check model' "$f"; test $? -eq 1; } &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/full-send/evals/evals.json full-send-no-independent-reviewer full-send-stuck-asks-tradeoffs full-send-sol-unreachable full-send-no-review-bot full-send-end-to-end</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok. full-send SKILL.md 20+/25- lines; evals 9 cases.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. Evals 9 cases.</dd>
           </dl>
         </div>
       </div>
@@ -863,7 +863,7 @@
             <dt>Cases</dt><dd class="cases">The file links the change bar and states the round-scope rule for uncovered heads, the covered sha, the batch rule, and the covering-line check. It keeps "resolve the thread" and has no bot wording. The eval ids exist.</dd>
             <dt>Command</dt><dd class="command"><code>f=skills/babysit-pr/SKILL.md; m=0; for t in 'change-bar.md' 'round scope' 'covered sha' 'one loop and one push' 'run cap' 'covers the head' 'resolve the thread'; do grep -qF "$t" "$f" || { echo "missing: $t"; m=1; }; done &amp;&amp; test "$m" -eq 0 &amp;&amp; { grep -niE '\bbots?\b|bot-fix' "$f"; test $? -eq 1; } &amp;&amp; python3 -c "import json,sys;ids={c['id'] for c in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-ids;assert not miss,miss;print('ok')" skills/babysit-pr/evals/evals.json babysit-pr-standalone-fix-review babysit-pr-run-cap babysit-pr-uncovered-pr babysit-pr-course-and-bot-drift babysit-pr-t3-merge-behind</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok after rewrapping 'resolve the thread' onto one line. The fix rule is written as one paragraph instead of bullets to meet the line budget; every rule kept. Evals 10 cases.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok. The fix rule is one paragraph instead of bullets to meet the line budget; every rule kept. Evals 10 cases.</dd>
           </dl>
         </div>
       </div>
@@ -925,7 +925,7 @@
             <dt>Cases</dt><dd class="cases">The Guardrails bullet exists, before the dispositions, and the eval ids exist.</dd>
             <dt>Command</dt><dd class="command"><code>f=skills/modernize/SKILL.md; awk '/^## Guardrails/{g=1;next} /^## /{g=0} g' "$f" | grep -qF 'change-bar.md' &amp;&amp; grep -qF 'sol-loop' "$f" &amp;&amp; grep -qF 'stuck summary' "$f" &amp;&amp; grep -qF 'auto-merge rule' "$f" &amp;&amp; python3 -c "import json,sys;c={x['id']:x for x in json.load(open(sys.argv[1]))['cases']};miss=set(sys.argv[2:])-set(c);assert not miss,miss;assert 'no conflicts' in json.dumps(c['modernize-lease-fails']);print('ok')" skills/modernize/evals/evals.json modernize-authorized-rework modernize-rebase modernize-lease-fails</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok after rewrapping 'auto-merge rule' onto one line.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
           </dl>
         </div>
       </div>
@@ -988,7 +988,7 @@
             <dt>Cases</dt><dd class="cases">No third-party review-bot wording remains in any skill body, the guard reference or the README, and the guard reference names the auto-merge rule. A grep error fails the check instead of passing it.</dd>
             <dt>Command</dt><dd class="command"><code>{ grep -rniE 'review bot|bot drift|bot-fix|every bot|copilot|greptile|coderabbit|macroscope|zero bot comments|needs human review' skills/*/SKILL.md skills/planf3/references/linked-spec-guard.md README.md; test $? -eq 1; } &amp;&amp; grep -qF 'auto-merge rule' skills/planf3/references/linked-spec-guard.md &amp;&amp; grep -qF 'sol-loop/references/change-bar.md' skills/planf3/references/linked-spec-guard.md &amp;&amp; echo ok</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>ok</code>.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0, print ok.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0, print ok.</dd>
           </dl>
         </div>
       </div>
@@ -1022,7 +1022,7 @@
             <dt>Cases</dt><dd class="cases">The validator accepts every skill and case. All four unittest files pass with no watcher changes. Every listed fixture id exists, and each one's JSON contains <code>Review:</code>, <code>non-writer reviewer</code> or <code>UNREVIEWED</code>. No eval file contains <code>Reviewed with sol-loop:</code>.</dd>
             <dt>Command</dt><dd class="command"><code>(set -o pipefail; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; git ls-files -co --exclude-standard -z -- . ':!skills/sentry-cli' | xargs -0 tar -cf - | tar -xf - -C "$d" &amp;&amp; cd "$d" &amp;&amp; node evals/scripts/validate-cases.mjs) &amp;&amp; python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py &amp;&amp; python3 -c "import json,glob;need={'file-pr':['file-pr-new-pr','file-pr-private-details','file-pr-graphql-fallback-babysit'],'babysit-pr':['babysit-pr-pr-wait-repair','babysit-pr-t3-merge-behind','babysit-pr-test-integrity-and-thrash','babysit-pr-course-and-bot-drift'],'modernize':['modernize-rebase'],'full-send':['full-send-end-to-end'],'half-send':['half-send-awaiting-approval'],'sol-loop':['sol-loop-sol-unreachable'],'council':['council-code-review','council-second-round-scope'],'hillclimb':['hillclimb-skills-directory-pr']};bad=[];[bad.append(i) for s,ids in need.items() for c in [{x['id']:x for x in json.load(open(f'skills/{s}/evals/evals.json'))['cases']}] for i in ids if i not in c or not any(k in json.dumps(c[i]) for k in ('Review:','non-writer reviewer','UNREVIEWED'))];old=[f for f in glob.glob('skills/*/evals/evals.json') if 'Reviewed with sol-loop:' in open(f).read()];assert not bad and not old,(bad,old);print('fixtures ok')"</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0. The validator prints its VALID summary, unittest prints <code>OK</code>, and the last step prints <code>fixtures ok</code>. A missing fixture id fails the check.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: bash and zsh exit 0. VALID: 35 skills, 177 cases; Ran 110 tests OK; fixtures ok. First run failed: babysit-pr-run-cap had one expected behavior (split into two), and file-pr-private-details and full-send-end-to-end lacked a literal Review: line (added).</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): bash and zsh exit 0. VALID: 35 skills, 177 cases; Ran 110 tests OK; fixtures ok.</dd>
           </dl>
         </div>
         <div class="verification" id="verify-line-budget">
@@ -1031,7 +1031,7 @@
             <dt>Cases</dt><dd class="cases">Across all <code>skills/*/SKILL.md</code>, added minus removed lines against the merge base is at most 40. A git failure fails the check instead of printing <code>net 0</code>.</dd>
             <dt>Command</dt><dd class="command"><code>base=$(git merge-base HEAD origin/main) &amp;&amp; out=$(git diff --numstat "$base" -- 'skills/*/SKILL.md') &amp;&amp; printf '%s\n' "$out" | awk '{a+=$1; d+=$2} END {print "net", a-d; exit (a-d &gt; 40)}'</code></dd>
             <dt>Expected</dt><dd class="expected">Exit 0 and prints <code>net N</code> with N ≤ 40.</dd>
-            <dt>Evidence</dt><dd class="evidence">2026-12-02: exit 0, net 36 (first measure net 45; cut sol-loop intro, sol-loop Step 1, babysit-pr fix rule, file-pr REST sentence).</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-02, after the sol-loop fixes (commit 1bc0a3b): exit 0, net 40 (at the budget).</dd>
           </dl>
         </div>
       </div>
@@ -1300,6 +1300,23 @@ Before the first round and before each push, check the change's paths in
     </ul>
     <p>The approved Review line now records <code>run &lt;k&gt;</code> so a later session can count. The rule-file cap rises from 90 to 95 lines to fit. The council did not review this addition.</p>
 
+    <h3>Build review (sol-loop, run 1)</h3>
+    <p>The build was reviewed under its own new rules. Claude wrote it, so GPT-6.2 Sol and Gemini 4 Neon reviewed it at high effort. The run took three finding rounds plus a confirmation round, and both reviewers approved <code>1bc0a3b</code>. Before filing, the branch was rewritten to remove a private account name from two lines of this plan. The approved skill and eval files are byte-identical in <code>e129e27</code>, which the PR's Review line names.</p>
+    <table>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Fix</th></tr></thead>
+      <tbody>
+        <tr><td>S1, X5: a fix-only round's Review line could drop, or wrongly carry forward, earlier approvers.</td><td>The line lists only still-counting models that approved both the earlier line and this round; if fewer than the quorum overlap, the whole diff is reviewed.</td></tr>
+        <tr><td>S8: a fix written by a provider that approved earlier expires that approval.</td><td>sol-loop Step 4 re-checks the covered line's approvers when a new writer joins, and reviews the whole diff if the line stops counting.</td></tr>
+        <tr><td>S4, S9: the run count and what each run fixed were lost when the Review line was replaced.</td><td>Each run adds a <code>run &lt;k&gt;</code> line to the PR description. Waivers carry the run number. The <code>babysit-pr-run-cap</code> eval seeds four run lines.</td></tr>
+        <tr><td>S2: full-send could push unreviewed code to an existing ready PR.</td><td>Step 3 applies the change bar's draft rule before pushing on an existing PR.</td></tr>
+        <tr><td>S3, X1: babysit-pr could report ready without a covering line, or push a rebase that loses coverage before reviewing it.</td><td>A covering line is required before calling the PR ready (even after <code>pr-wait</code> exits 0), and "Before pushing" now covers such rebases.</td></tr>
+        <tr><td>S5: the spec-guard filing retry could push an unreviewed edit.</td><td>The retry now reviews a behavior edit per the change bar.</td></tr>
+        <tr><td>S6: modernize skipped the pre-push tier.</td><td>It runs the pre-push tier before the leased push.</td></tr>
+        <tr><td>S7, X2, X3, X4: wording.</td><td>"to get green" is restored, "non-behavior fixes" is used, one eval expectation is fixed, and the full <code>Review: none</code> form is used.</td></tr>
+      </tbody>
+    </table>
+    <p>Declined: S4's separate per-run metadata store. The PR description's run lines carry the same information without new machinery. To stay within the line budget, the rule file's intro and outcome paragraph were compressed, and babysit-pr's fix rule became one paragraph. No rule was dropped.</p>
+
     <h3>Council results</h3>
     <p>Rounds: 6. Rounds 1-5 were full reviews by all three members; round 6 asked only Sol to confirm its last finding.</p>
     <table>
@@ -1421,6 +1438,16 @@ Before the first round and before each push, check the change's paths in
         <li>Revised <code>ac-change-bar</code>: the cap rises from 90 to 95 lines to fit the new rule.</li>
         <li>Updated tasks 1.1, 1.2 and 2.3, plus the new eval <code>babysit-pr-run-cap</code>.</li>
       </ul>
+    </details>
+    <details>
+      <summary>2026-12-02T15:43:50Z — Build: the sol-loop review made the built rules stricter than the criteria</summary>
+      <p>The build's sol-loop review (GPT-6.2 Sol and Gemini 4 Neon, 3 rounds plus confirmation) tightened three rules beyond the accepted criteria. No criterion text changed: the spec guard treats these criteria as accepted from the start of the run, and each built rule still satisfies its criterion.</p>
+      <ul>
+        <li><code>ac-review-line</code>: the waived form also carries <code>run &lt;k&gt;</code>.</li>
+        <li><code>ac-run-cap</code>: each run also adds a <code>run &lt;k&gt;: &lt;outcome&gt;; fixed &lt;what&gt;</code> line to the PR description, which is where <code>run &lt;k&gt;</code> is counted from.</li>
+        <li><code>ac-outcomes</code>: a fix-only round's line lists only models that still count and approved both rounds; otherwise the whole diff is reviewed.</li>
+      </ul>
+      <p>Amending the criterion text to match would need the user's approval; it is left for the user to decide.</p>
     </details>
   </section>
 
