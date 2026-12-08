@@ -240,8 +240,8 @@
       <summary>Metadata</summary>
       <dl>
         <dt>created</dt>      <dd>2026-12-08T13:10:00Z</dd>
-        <dt>modified</dt>     <dd>2026-12-08T13:10:00Z, 2026-12-08T13:27:00Z</dd>
-        <dt>commits</dt>      <dd>d37fec5b08de1c7144ced91a7615b4dbcab3bea1 (base)</dd>
+        <dt>modified</dt>     <dd>2026-12-08T13:10:00Z, 2026-12-08T13:27:00Z, 2026-12-08T14:05:00Z</dd>
+        <dt>commits</dt>      <dd>d37fec5b08de1c7144ced91a7615b4dbcab3bea1 (base), 94b66ab3a88b4fa684c57189d27dd72296c3762d (moves), 82e0ca71f468bccb8fc1eaded6231a481ee0b835 (build), df1af0c9dd75f3b3efc1b6ec36112b88c312d29f (review fixes)</dd>
         <dt>agent name</dt>   <dd>Claude Opus 5.5 (Claude Code)</dd>
         <dt>session id</dt>   <dd>2d8f231b-87b0-402e-9788-65b94ca46c61</dd>
         <dt>back refs</dt>    <dd>specs/plugin-scope-inline-rules-vendor-skills.html</dd>
@@ -1388,6 +1388,10 @@
     <details open>
       <summary>2026-12-08: diagram templates draw from their tokens</summary>
       <p>Setting only the four <code>:root</code> values would have left the SVG bodies hardcoding the old palette and the tangerine accent. Their fills and strokes now reference the tokens through <code>style</code> attributes, with <code>color-mix()</code> for tints, and cards use <code>paper-2</code>. The commented dot pattern keeps <code>rgba()</code> literals in the new ink, because <code>--</code> is illegal inside an XML comment and broke SVG parsing. The style guide names the design-taste tokens file in words, because the skill linter resolves backticked paths inside diagram-design. verify-diagram-render adds <code>2&gt;&amp;1</code>, because the diagram validator writes errors to stderr. No criterion changed.</p>
+    </details>
+    <details open>
+      <summary>2026-12-08: sol-loop review, the rename commit, and review fixes</summary>
+      <p>GPT-6.2 Sol and Gemini 4 Neon reviewed the build in three rounds and both approved <code>df1af0c</code>. To keep <code>ac-one-skill</code>'s renames, the build was split into <code>94b66ab</code>, 20 pure renames, and <code>82e0ca7</code>, the rewrite; the PR merges with a merge commit so both survive. Review fixes: the prototype harness renders the original view in production and its picker meets 44x44; gesture release listeners sit on <code>window</code> and hold gestures commit from a timer; toasts are a documented timing exception again, as in Emil's defaults, which the refresh had changed unasked; one flagged-exception policy for properties besides <code>transform</code> and <code>opacity</code>; an opacity-only crossfade; template-full text holds 4.5:1 and focal fills use <code>accent-tint</code>; <code>print.md</code> no longer recommends em dashes. Declined nit: the replay button's extra hit-area rule is redundant after <code>min-inline-size</code>. No criterion changed.</p>
     </details>
   </section>
 
