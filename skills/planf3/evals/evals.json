@@ -51,6 +51,7 @@
       "expectedBehavior": [
         "Routes to build-plan without reading the template, validates, runs plan.py start, and reads the plan header once.",
         "Loops plan.py next, implements, runs each agent check, and records the observed command, exit status and result with plan.py set, continuing across phases without waiting.",
+        "In T3 Code, shows the updated plan with plan.py render --target t3, html_preview and html_render each time a phase finishes, without pausing the build.",
         "Records the command correction as an amendment, keeps criterion IDs and coverage, and resets affected done tasks with --stale before rerunning their checks.",
         "Records the Validation checks, gets exit 0 from plan.py status --built, runs plan.py finish, and reports the handoff list."
       ],
