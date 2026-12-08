@@ -32,10 +32,11 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import course_parser  # noqa: E402  (sibling: single owner of COURSE.md parsing)
-import validate_plan  # noqa: E402  (sibling: PlanParser and validate)
+import plan  # noqa: E402  (sibling: Markdown plans, specs/*.plan.md)
+import validate_plan  # noqa: E402  (sibling: PlanParser and validate for HTML plans)
 
 COURSE = "specs/COURSE.md"
-SPEC_PATHSPEC = "specs/*.html"
+SPEC_PATHSPECS = ("specs/*.html", "specs/*" + plan.SUFFIX)
 BASELINE = ("start", "merge-base", "start-tree")
 CHECKPOINTS = ("pre-rebase", "pre-rebase-base")
 REF_NAMES = BASELINE + CHECKPOINTS
@@ -322,7 +323,12 @@ class PlanFacts:
     resources: list = field(default_factory=list)
 
 
-def plan_facts(text: str) -> PlanFacts:
+def plan_facts(text: str, path: str = "") -> PlanFacts:
+    if path.endswith(plan.SUFFIX):
+        parsed = plan.parse(text)
+        return PlanFacts({key: validate_plan.normalize_text(value) for key, value in parsed.criteria.items()},
+                         [validate_plan.normalize_text(entry) for entry, _ in parsed.amendments],
+                         {key: value for key, (value, _) in parsed.header.items()})
     parser = validate_plan.PlanParser()
     parser.feed(text)
     parser.close()
@@ -334,13 +340,27 @@ def plan_facts(text: str) -> PlanFacts:
 
 
 def facts_at(snapshot: Snapshot, path: str, findings: Findings | None,
-             cache: dict[str, PlanFacts] = {}) -> PlanFacts | None:  # noqa: B006
+             cache: dict[tuple, PlanFacts] = {}) -> PlanFacts | None:  # noqa: B006
     text = snapshot.text(path, findings)
     if text is None:
         return None
-    if text not in cache:
-        cache[text] = plan_facts(text)
-    return cache[text]
+    key = (path.endswith(plan.SUFFIX), text)
+    if key not in cache:
+        cache[key] = plan_facts(text, path)
+    return cache[key]
+
+
+def converted_to(spec: str) -> str | None:
+    """specs/X.plan.md for a legacy specs/X.html: a conversion pairs the two in one change."""
+    return spec[:-len(".html")] + plan.SUFFIX if spec.startswith("specs/") and spec.endswith(".html") else None
+
+
+def conversion_facts(snapshot: Snapshot, spec: str, findings: Findings | None) -> PlanFacts | None:
+    """Facts of the Markdown plan that replaced a deleted HTML spec in this snapshot, or None."""
+    pair = converted_to(spec)
+    if pair is None or snapshot.entry(spec) is not None:
+        return None
+    return facts_at(snapshot, pair, findings)
 
 
 # ---------------------------------------------------------------- run state
@@ -561,7 +581,7 @@ def checkout_owned(git: Git, args, head: str | None) -> bool:
 
 
 def is_spec(path: str) -> bool:
-    return path.startswith("specs/") and path.endswith(".html")
+    return path.startswith("specs/") and path.endswith((".html", plan.SUFFIX))
 
 
 # ---------------------------------------------------------------- course helpers
@@ -642,10 +662,12 @@ def spec_survival(spec: str, label: str, source: Snapshot, fork: Snapshot, targe
     now = facts_at(target, spec, findings)
     upstream_facts = facts_at(upstream, spec, findings)
     item = {"spec": spec, "source": label}
-    if now is None:
+    converted = conversion_facts(target, spec, findings) if now is None else None
+    if now is None and converted is None:
         if target.entry(spec) is not None or approved_spec_deletion(approvals, spec):
             return []
         return [dict(item, kind="spec_dropped")]
+    now = now or converted
     failures = []
     for criterion, text in branch.criteria.items():
         if base.criteria.get(criterion) == text:
@@ -656,6 +678,8 @@ def spec_survival(spec: str, label: str, source: Snapshot, fork: Snapshot, targe
             continue
         kind = "criterion_dropped" if found is None else "criterion_rewritten"
         failures.append(dict(item, kind=kind, criterion=criterion, expected=text, found=found))
+    if converted is not None:
+        return failures
     for entry in branch.amendments:
         if entry not in base.amendments and entry not in now.amendments:
             failures.append(dict(item, kind="amendment_missing", amendment=entry[:240]))
@@ -678,7 +702,7 @@ def survival_failures(git: Git, run: Run, target: Snapshot, upstream: Snapshot, 
         raise GuardError(f"incomplete pre-rebase checkpoint under {run.prefix}: only {pending}")
     if pending:
         before, before_base = run.refs["pre-rebase"], run.refs["pre-rebase-base"]
-        extra = {path for path in diff_names(git, (before_base, before), (SPEC_PATHSPEC,)) if is_spec(path)}
+        extra = {path for path in diff_names(git, (before_base, before), SPEC_PATHSPECS) if is_spec(path)}
         sources.append(("pre_rebase", Snapshot(git, before, "pre-rebase"),
                         Snapshot(git, before_base, "pre-rebase-base"), extra))
     failures = []
@@ -708,7 +732,11 @@ def write_inside(root: Path, path: str, data: bytes) -> Path:
 
 def validate_spec(spec: str, text: str, facts: PlanFacts, previous: str | None, candidate: Snapshot,
                   findings: Findings) -> list[dict]:
-    """Strict validate_plan run on verified regular blobs materialized in an isolated temp dir."""
+    """Strict validation: plan.py for Markdown specs; for HTML, validate_plan on verified regular blobs
+    materialized in an isolated temp dir."""
+    if spec.endswith(plan.SUFFIX):
+        diagnostics = plan.validate(plan.parse(text), plan.parse(previous) if previous is not None else None)
+        return [dict(asdict(item), column=1) for item in diagnostics]
     with tempfile.TemporaryDirectory(prefix="spec-guard-") as folder:
         root = Path(folder) / "tree"
         path = write_inside(root, spec, text.encode("utf-8", "surrogateescape"))
@@ -737,12 +765,12 @@ def validate_spec(spec: str, text: str, facts: PlanFacts, previous: str | None, 
 def discover_specs(git: Git, args, diff_base: str, cand: str, start: str, start_base: str, owned: bool) -> list[str]:
     named = {repo_path(path, "--spec") for path in (args.spec or [])}
     found = set(named)
-    found.update(diff_names(git, (diff_base, cand), (SPEC_PATHSPEC,)))
-    found.update(diff_names(git, (start_base, start), (SPEC_PATHSPEC,)))
+    found.update(diff_names(git, (diff_base, cand), SPEC_PATHSPECS))
+    found.update(diff_names(git, (start_base, start), SPEC_PATHSPECS))
     if owned:
-        found.update(diff_names(git, ("HEAD",), (SPEC_PATHSPEC,)))
-        found.update(diff_names(git, ("HEAD",), (SPEC_PATHSPEC,), cached=True))
-        found.update(untracked(git, (SPEC_PATHSPEC,)))
+        found.update(diff_names(git, ("HEAD",), SPEC_PATHSPECS))
+        found.update(diff_names(git, ("HEAD",), SPEC_PATHSPECS, cached=True))
+        found.update(untracked(git, SPEC_PATHSPECS))
     return sorted(path for path in found if is_spec(path) or path in named)
 
 
@@ -960,7 +988,7 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
         changed = diff_names(git, (base_cmp, cand_sha))
     # Untracked drafts belong to this run only in the checkout that produces the candidate.
     owns_checkout = cand_sha is None or (args.stage == "pre-push" and cand_sha == resolve_commit(git, "HEAD", "HEAD"))
-    local_specs = untracked(git, (SPEC_PATHSPEC,)) if owns_checkout else []
+    local_specs = untracked(git, SPEC_PATHSPECS) if owns_checkout else []
     bound = update_bound(git, run, [path for path in changed + local_specs if is_spec(path)])
 
     def cand_entry(path: str):
@@ -968,7 +996,7 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
 
     for snapshot in (base_cmp_snapshot, cand, upstream, run_start, fork):
         snapshot.prefetch([COURSE] + bound + (changed if snapshot in (base_cmp_snapshot, cand) else []))
-    validation, warnings, unstaged, deletions, criteria = [], [], [], [], []
+    validation, warnings, unstaged, deletions, criteria, conversions = [], [], [], [], [], []
     rebase_recommended = False
     for spec in bound:
         found = cand.entry(spec)
@@ -979,10 +1007,13 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
             findings.reject(spec, found[0], cand.label)
             continue
         deletion_ok = approved_spec_deletion(run.approvals, spec)
-        if found is None:
+        converted = conversion_facts(cand, spec, findings) if found is None else None
+        if converted is not None:
+            conversions.append({"spec": spec, "to": converted_to(spec)})
+        elif found is None:
             deletions.append({"spec": spec, "status": "approved" if deletion_ok else "unapproved"})
         text = cand.text(spec, findings)
-        now = facts_at(cand, spec, findings)
+        now = facts_at(cand, spec, findings) or converted
         base_facts = facts_at(base_cmp_snapshot, spec, findings)
         start_facts = facts_at(run_start, spec, findings)
         upstream_facts = facts_at(upstream, spec, findings)
@@ -1009,7 +1040,7 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
                     rebase_recommended = True
                     criteria.append({"spec": spec, "criterion": criterion, "baseline": "base_sha", "from_text": old,
                                      "to_text": new, "status": "upstream_base"})
-        if now is None:
+        if now is None or converted is not None:
             continue
         if now.legacy:
             warnings.append({"spec": spec, "code": "legacy-format",
@@ -1066,7 +1097,8 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
     result = {"status": "violation" if violations else "ok", "stage": args.stage, "guard_prefix": run.prefix,
               "invocation_id": run.invocation_id, "base_sha": base_sha, "base_cmp": base_cmp,
               "merge_base": base_cmp if cand_sha is None else None, "diff_base": None if cand_sha is None else base_cmp, "cand_sha": cand_sha, "bound_specs": bound,
-              "unstaged_specs": unstaged, "bound_spec_deletions": deletions, "validation": validation,
+              "unstaged_specs": unstaged, "bound_spec_deletions": deletions, "spec_conversions": conversions,
+              "validation": validation,
               "warnings": warnings, "accepted_criteria_changed": criteria, "governed_course_changes": governed,
               "protected_path_hits": hits, "survival": survival, "rebase_recommended": rebase_recommended,
               "changed_paths": changed, "spec_course_adr_diffs": judgment,

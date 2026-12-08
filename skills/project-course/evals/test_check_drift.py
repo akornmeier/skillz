@@ -17,7 +17,7 @@ assert SPEC is not None and SPEC.loader is not None
 check_drift = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = check_drift
 SPEC.loader.exec_module(check_drift)
-_, course_parser = check_drift.load_siblings()
+_, course_parser, _ = check_drift.load_siblings()
 
 
 def status(mark: str | None) -> str:
@@ -59,6 +59,21 @@ def plan(tasks=("",), back: str = "None", forward: str = "None", files: str = "s
     if drop:
         source = source.replace(f'id="{drop}"', f'id="removed-{drop}"')
     return source
+
+
+def md_plan(markers=(" ",), status: str = "active", refs: str = "none", files: str = "src/app.py",
+            criteria: bool = True) -> str:
+    """Compact Markdown plan; markers lists each task's marker (' ', 'x' or 'f')."""
+    tasks = []
+    for index, mark in enumerate(markers, 1):
+        blocked = "- Blocked: waiting on access.\n" if mark == "f" else ""
+        evidence = "Ran it; exit 0." if mark == "x" else "Not run."
+        tasks.append(f"### [{mark}] task-{index}: Task {index}\n\n{blocked}- Serves: ac-main\n- Files: `{files}`\n"
+                     f"- Check (agent): `make test`\n- Expect: Exit 0.\n- Evidence: {evidence}\n")
+    criterion = "- [ac-main] It works.\n" if criteria else ""
+    return (f"# Plan: Fixture\n\n- Created: 2026-01-01\n- Refs: {refs}\n- Status: {status}\n\n## Goal\n\nPurpose.\n\n"
+            f"## Acceptance criteria\n\n{criterion}\n## Phase 1: Build\n\n" + "\n".join(tasks)
+            + "\n## Notes\n\nNone.\n\n## Amendments\n")
 
 
 LEGACY = """<!doctype html><html><head><title>Old plan</title><style>body {}</style></head>
@@ -135,7 +150,9 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(result["ok"])
         self.assertEqual(result["course_file"], "specs/COURSE.md")
-        self.assertEqual(result["certain"], {"failures": [], "warnings": [], "skipped": []})
+        self.assertEqual(result["certain"]["failures"], [])
+        self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan"])
+        self.assertEqual(result["certain"]["skipped"], [])
 
     def test_repo_without_course(self) -> None:
         self.repo.spec("active.html", plan())
@@ -152,7 +169,7 @@ class CheckDriftTests(unittest.TestCase):
         self.repo.spec("legacy.html", LEGACY)
         code, result = self.run_check()
         self.assertEqual(code, 0)
-        self.assertEqual(self.codes(result, "warnings"), ["legacy-format"])
+        self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan", "legacy-format"])
         self.assertEqual(result["certain"]["skipped"][0]["classification"], "legacy")
 
     def test_modern_plan_missing_only_coverage_fails(self) -> None:
@@ -171,7 +188,7 @@ class CheckDriftTests(unittest.TestCase):
         code, result = self.run_check()
         self.assertEqual(code, 0)
         self.assertEqual(self.classification(result, "done.html"), "completed")
-        self.assertEqual(result["certain"]["warnings"], [])
+        self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan", "legacy-html-plan"])
 
     def test_completed_plan_missing_coverage_fails(self) -> None:
         self.repo.spec("done.html", plan(tasks=("x",), drop="coverage"))
@@ -405,6 +422,68 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("boundary-unsupported", self.codes(result, "warnings"))
 
+    # Markdown plans (specs/*.plan.md)
+    def test_markdown_healthy_repo(self) -> None:
+        self.repo.spec("active.plan.md", md_plan())
+        self.repo.course(milestones="| M1 | Active | specs/active.plan.md | — |")
+        code, result = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual(result["certain"], {"failures": [], "warnings": [], "skipped": []})
+        self.assertEqual(self.classification(result, "active.plan.md"), "active")
+
+    def test_markdown_completed_with_moved_files(self) -> None:
+        self.repo.spec("done.plan.md", md_plan(markers=("x", "x"), files="src/moved_away.py"))
+        code, result = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.classification(result, "done.plan.md"), "completed")
+        self.assertEqual(result["certain"]["warnings"], [])
+
+    def test_markdown_active_checks_files_refs_and_links(self) -> None:
+        self.repo.spec("active.plan.md", md_plan(files="src/missing.py", refs="`docs/gone.md`"))
+        self.repo.course(milestones="| M1 | Active | specs/other.plan.md | — |")
+        self.repo.spec("other.plan.md", md_plan())
+        code, result = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.codes(result, "failures"), ["PF3_EXISTING_FILE_MISSING"])
+        warned = {(item["code"], item["file"]) for item in result["certain"]["warnings"]}
+        self.assertEqual(warned, {("ref-path-missing", "specs/active.plan.md"),
+                                  ("unlinked-active-spec", "specs/active.plan.md")})
+
+    def test_markdown_broken_plan_fails(self) -> None:
+        self.repo.spec("broken.plan.md", md_plan(criteria=False))
+        code, result = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("PF3_CRITERIA_MISSING", self.codes(result, "failures"))
+
+    def test_markdown_retired_and_superseded(self) -> None:
+        self.repo.spec("old.plan.md", md_plan(status="retired: folded into the router", criteria=False))
+        self.repo.spec("older.plan.md", md_plan(status="superseded by specs/router.plan.md"))
+        self.repo.course(milestones="| M1 | Active | specs/old.plan.md | — |")
+        code, result = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual({self.classification(result, name) for name in ("old.plan.md", "older.plan.md")}, {"retired"})
+        self.assertEqual(self.codes(result, "warnings"), ["retired-plan", "retired-plan"])
+        self.assertIn("Status marks", result["certain"]["skipped"][0]["reason"])
+
+    def test_markdown_milestone_mismatches(self) -> None:
+        self.repo.spec("open.plan.md", md_plan(markers=("x", " ")))
+        self.repo.spec("done.plan.md", md_plan(markers=("x", "x")))
+        self.repo.spec("blocked.plan.md", md_plan(markers=("x", "f")))
+        self.repo.course(milestones="| M1 | Done | specs/open.plan.md | — |\n| M2 | Active | specs/done.plan.md | — |\n"
+                                    "| M3 | Done | specs/blocked.plan.md | — |")
+        code, result = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.codes(result, "warnings"),
+                         ["milestone-done-mismatch", "milestone-open-mismatch", "milestone-done-mismatch"])
+
+    def test_html_plan_warns_with_convert_command(self) -> None:
+        self.repo.spec("active.html", plan())
+        self.repo.spec("active.plan.md", md_plan())
+        _, result = self.run_check()
+        legacy = [item for item in result["certain"]["warnings"] if item["code"] == "legacy-html-plan"]
+        self.assertEqual([item["file"] for item in legacy], ["specs/active.html"])
+        self.assertRegex(legacy[0]["message"], r"python3 \S+/plan\.py convert specs/active\.html$")
+
 
 class CliTests(unittest.TestCase):
     def cli(self, *args: str, script: Path = SCRIPT) -> subprocess.CompletedProcess:
@@ -448,7 +527,6 @@ class CliTests(unittest.TestCase):
             result = self.cli("--repo-root", directory, script=script)
             self.assertEqual(result.returncode, 2)
             self.assertIn("missing sibling", result.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()
