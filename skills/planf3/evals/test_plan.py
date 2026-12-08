@@ -375,6 +375,18 @@ class RenderTests(Workspace):
                 self.assertEqual("var(--foreground)" in page, target == "t3")
                 self.assertEqual(page.count("<title>"), 1)
 
+    def test_task_cards_collapse(self) -> None:
+        page = plan.render(plan.parse(fixture().replace("### [ ] task-docs", "### [x] task-docs")))
+        self.assertIn('<details class="task" id="task-parser" open><summary>', page)
+        self.assertIn('<details class="task" id="task-docs"><summary>', page)
+        self.assertEqual(page.count('<details class="task"'), page.count("</details>"))
+        self.assertIn('<div class="band tools" hidden>', page)
+        self.assertIn('data-open="1">Expand all tasks</button>', page)
+        self.assertIn('data-open="0">Collapse all tasks</button>', page)
+        self.assertLess(page.index('class="band tools"'), page.index('id="task-parser"'))
+        no_tasks = plan.render(plan.parse(fixture().split("## Phase 1")[0]))
+        self.assertNotIn('class="band tools"', no_tasks)
+
     def test_new_tag_only_in_files(self) -> None:
         page = plan.render(plan.parse(fixture().replace("yields 20.", "yields 20 (new).")))
         self.assertIn("yields 20 (new).", page)

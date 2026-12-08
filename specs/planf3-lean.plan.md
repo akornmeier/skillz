@@ -71,12 +71,12 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 
 - Serves: ac-review-view
 - Files: `skills/planf3/scripts/plan.py`, `skills/planf3/templates/view.html` (new), `skills/planf3/evals/test_plan.py`
-- `render <plan> [--out <file>] [--target file|t3|artifact]` fills a fixed page: status and progress per phase, criteria with the tasks and checks that cover them, task cards with checks and evidence, the handoff list, notes and amendments. Mermaid blocks render through a pinned cdnjs script and show as code offline.
+- `render <plan> [--out <file>] [--target file|t3|artifact]` fills a fixed page: status and progress per phase, criteria with the tasks and checks that cover them, task cards with checks and evidence that collapse one at a time or all at once (done tasks start collapsed), the handoff list, notes and amendments. Mermaid blocks render through a pinned cdnjs script and show as code offline.
 - Targets: `file` (default) is a full page in the design-taste palette; `t3` is a full page that takes T3 Code's theme variables, with no page background or side padding, for `html_preview` and `html_render`; `artifact` is the body-only page an artifact publish expects.
 - Start from the prototype used to review this spec; meet the design-taste screen checks and the artifact page contract (color tokens, light and dark, phone width).
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Render`
 - Expect: exit 0; rendering this spec for each target yields one HTML file containing every criterion, task and check, with no unfilled placeholders.
-- Evidence: 2026-12-08: -k Render ran 5 tests, OK (exit 0); file, t3 and artifact renders of this spec contain all 14 criteria, 15 tasks and 21 checks with no unfilled template placeholders. Previewed the t3 render in T3 Code at 728px dark and 390px light.
+- Evidence: 2026-12-08: -k Render ran 6 tests, OK (exit 0); file, t3 and artifact renders of this spec contain all 14 criteria, 15 tasks and 21 checks with no unfilled template placeholders. Previewed in T3 Code at 728px (dark, light) and 390px (light): 8 done cards start collapsed and 7 open ones expanded; Collapse all leaves 0 open, Expand all opens 15, a link to a collapsed card opens it.
 - Check (owner): Look at the view of this spec in T3 Code and on a phone.
 - Expect: Status, coverage and what is left read at a glance.
 - Evidence: Not run.
@@ -238,3 +238,4 @@ PR 1 (phases 1 and 2) only adds code, so the repo stays valid with HTML plans. P
 
 - 2026-12-08: ac-review-view: show the view inline in T3 Code (`html_preview` and `html_render`) before falling back to an artifact, at your request; task-render gains a `--target` option.
 - 2026-12-08: task-convert: the Expect said keel's output would be at most half its HTML bytes. It is 66% (227,662 of 342,769 bytes) because notes and amendments are prose that carries over word for word, so the Expect now asks only that each output be smaller than its HTML. No criterion changes.
+- 2026-12-08: task-render: task cards collapse one at a time or all at once, and done tasks start collapsed, at your request, to cut scrolling. No criterion changes.

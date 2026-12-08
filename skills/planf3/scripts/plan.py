@@ -598,12 +598,14 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
             serves = ", ".join(f'<a href="#{html.escape(key)}">{html.escape(short(key, "ac-"))}</a>' for key in task.serves)
             actions = "".join(f"<li>{inline(action)}</li>" for action in task.actions)
             blocked = f'<p class="blocked">Blocked: {inline(task.blocked)}</p>' if task.blocked else ""
-            cards.append(f'<article class="task" id="{html.escape(task.id)}"><header>'
+            expanded = "" if task.marker == "x" else " open"
+            cards.append(f'<details class="task" id="{html.escape(task.id)}"{expanded}><summary>'
                          f'<span class="state st-{STATE_CLASS.get(task.marker, "open")}">{MARKERS.get(task.marker, "Open")}</span>'
-                         f'<h3>{inline(task.title)}</h3><code class="key">{html.escape(task.id)}</code></header>{blocked}'
+                         f'<h3>{inline(task.title)}</h3><code class="key">{html.escape(task.id)}</code></summary>'
+                         f'<div class="task-body">{blocked}'
                          f'<dl class="kv"><div><dt>Serves</dt><dd class="mono">{serves}</dd></div>'
                          f'<div><dt>Files</dt><dd>{inline(task.files).replace("(new)", NEW_TAG)}</dd></div></dl>'
-                         f'<ul class="actions">{actions}</ul><div class="checks">{render_checks(task.checks)}</div></article>')
+                         f'<ul class="actions">{actions}</ul><div class="checks">{render_checks(task.checks)}</div></div></details>')
         description = f'<p class="pdesc">{inline(" ".join(phase.description))}</p>' if phase.description else ""
         percent = round(100 * finished / count) if count else 0
         phases.append(f'<section class="band phase"><div class="wrap"><div class="phead">'
@@ -614,6 +616,8 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
     handoff = "".join(f'<li><span class="pill">{html.escape(check.tag)}</span> {inline(check.command)} '
                       f'{link(task.id) if task else "(validation)"}</li>' for task, check in state["handoff"])
     amendments = "".join(f"<li>{inline(text)}</li>" for text, _ in plan.amendments) or "<li>None</li>"
+    tools = ('<div class="band tools" hidden><div class="wrap"><button type="button" data-open="1">Expand all tasks</button>'
+             '<button type="button" data-open="0">Collapse all tasks</button></div></div>\n') if tasks else ""
     body = f"""<section class="band top"><div class="wrap intro">
 <div class="lead"><h1>{inline(plan.title)}</h1><dl class="meta">{meta}</dl><p class="goal">{inline(" ".join(plan.goal))}</p></div>
 <div class="figs">{figures}</div></div></section>
@@ -622,7 +626,7 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
 <div class="scroll"><table class="matrix" style="--pf-cols:{len(tasks) * 30 + 56}px"><thead><tr><th class="corner" rowspan="2">Criterion</th>{head_phase}</tr><tr>{head_tasks}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></div></section>
 <section class="band"><div class="wrap"><h2>Acceptance criteria</h2><ol class="criteria">{criteria}</ol><dl class="kv fields">{fields}</dl></div></section>
-{"".join(phases)}
+{tools}{"".join(phases)}
 <section class="band"><div class="wrap"><h2>Validation</h2><div class="checks">{render_checks(plan.validation)}</div>
 <h2>Handoff</h2><ul class="handoff">{handoff or "<li>None</li>"}</ul></div></section>
 <section class="band notes"><div class="wrap"><h2>Notes</h2>{blocks(plan.notes)}
