@@ -98,6 +98,7 @@ Framework harness shape (adapt to the router; keep data fetching above it):
 
 ```tsx
 // PROTOTYPE: dev-only harness, delete at cleanup
+if (process.env.NODE_ENV === "production") return <CurrentSettings {...data} />; // a stray merge ships the original
 const variants = [QuietSettings, DenseSettings, SplitSettings];
 const names = ["Quiet", "Dense", "Split view"];
 const n = Number(searchParams.get("variant"));
@@ -106,9 +107,7 @@ const Variant = variants[index];
 return (
   <>
     <Variant key={`${index}-${replays}`} {...data} />
-    {process.env.NODE_ENV !== "production" && (
-      <PrototypePicker names={names} current={index} onSelect={select} onReplay={replay} />
-    )}
+    <PrototypePicker names={names} current={index} onSelect={select} onReplay={replay} />
   </>
 );
 ```
@@ -160,6 +159,10 @@ Markup: the highlight, one button per variant inside a track, then a divider and
 }
 @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { opacity: 0.85; } }
 .proto-picker-item:active { transform: scale(0.97); }
+/* Invisible hit area: 28px controls reach the 44x44 tap target */
+.proto-picker-item { min-inline-size: 44px; }
+.proto-picker-item::before { content: ""; position: absolute; inset: -8px 0; }
+.proto-picker-replay::before { inset: -8px -7px; }
 .proto-picker-item:focus-visible { opacity: 1; outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
 .proto-picker-item[data-active] { opacity: 1; }
 .proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }

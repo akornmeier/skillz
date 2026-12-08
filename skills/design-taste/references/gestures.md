@@ -82,8 +82,9 @@ function end(e, cancelled) {
   drag = null
   if (active) settle(cancelled ? 0 : releaseVelocity(samples, e.timeStamp)) // release phase
 }
-el.addEventListener("pointerup", (e) => end(e, false))
-el.addEventListener("pointercancel", (e) => end(e, true))
+// On window: a release outside the element before capture must still clear the drag
+window.addEventListener("pointerup", (e) => end(e, false))
+window.addEventListener("pointercancel", (e) => end(e, true))
 
 function releaseVelocity(samples, now) {
   const recent = samples.filter((s) => now - s.t <= 100)
@@ -207,7 +208,7 @@ Hold to delete and similar press-and-hold interactions are asymmetric.
 - While held, animate with `linear`: the fill visualizes time, and time passes linearly. Any other curve lies about how long is left.
 - Released early, snap back in about 200ms with the house ease-out.
 - Fill with `transform: scaleX()` from `transform-origin: left`, not width or clip-path, to stay on transform and opacity.
-- Commit on the fill's `transitionend` or a timer matched to the hold duration. Provide keyboard access (Space hold, or a non-hold confirmation), a clear label, and a non-motion state indicator.
+- Commit from a timer started on press and cleared on release or `pointercancel`, matched to the hold duration. Not on `transitionend`: the early-release snap-back fires it too. Provide keyboard access (Space hold, or a non-hold confirmation), a clear label, and a non-motion state indicator.
 
 ```css
 .hold-fill {

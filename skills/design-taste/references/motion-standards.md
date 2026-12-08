@@ -58,10 +58,10 @@ Avoid `ease-in` for UI. It starts slow and delays the moment the user is watchin
 | Modal, drawer, or sheet | 200 to 500ms |
 | Marketing or explanation | Context-dependent |
 
-- Keep routine UI under 300ms. A modal, drawer, or sheet may exceed that when distance and context justify it.
+- Keep routine UI under 300ms. Modals, drawers, sheets, and toasts are the documented exceptions when distance and context justify it.
 - Exit runs faster than enter, for example enter 250ms and exit 200ms.
 - Hold to confirm: the press phase is slow and `linear` (about 2s, because it is a progress indicator); release snaps back in 200ms `--ease-out`.
-- Toasts follow the routine budget. Sonner's tuned 400ms `ease` is a personality exception, not a default; adopt it only with a stated reason.
+- Toasts may exceed 300ms when the motion needs it; Sonner's tuned 400ms `ease` is the reference.
 - Stagger group entrances 30 to 80ms apart, with non-uniform gaps and one entrance per container. Never block interaction while a stagger plays.
 
 ## Physicality and origin
@@ -102,7 +102,7 @@ Safe spring starting point:
 - Never `transition: all`. Name the properties.
 - Layout properties (`width`, `height`, `margin`, `padding`, `top`, `left`) re-run layout every frame, and `clip-path` and `filter` repaint. The house rule is `transform` and `opacity` only. When a design seems to need another property, find a transform or opacity equivalent, or propose it as a flagged exception with a stated reason.
 - Do not drive a child's transform through a CSS variable on its parent; every descendant recalculates style. Set `transform` on the element itself.
-- Keep `filter: blur()` under 20px. Heavy blur is expensive, especially in Safari.
+- Keep any `filter: blur()` under 20px, and animate it only as a flagged exception. Heavy blur is expensive, especially in Safari.
 - Remove `will-change` and extra layers once motion ends.
 - Use CSS or WAAPI for predetermined motion, which can stay smooth while the main thread is busy. Use JS for dynamic or interruptible motion. Replace `requestAnimationFrame` work that CSS or WAAPI could express.
 - Motion (motion.dev): from `motion` 14.2, `x`, `y`, `scale`, and `rotate` on HTML elements are hardware-accelerated; earlier versions run them on the main thread, so upgrade or animate a full `transform` string. Layout animations (`layout`, `layoutId`), `onUpdate`, `transformTemplate`, inertia, and values written every frame (drag, `useTransform`) run on the main thread in every version. Check the installed version before flagging.

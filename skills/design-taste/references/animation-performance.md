@@ -16,7 +16,7 @@ Use this when an animation is janky, stutters or drops frames, when choosing whi
 
 ## Hard rules
 
-1. **Animate `transform` and `opacity` only.** In new work there are no exceptions. In existing code, any other animated property is a finding, even when it "seems fine".
+1. **Animate `transform` and `opacity` only.** In new work, any other property needs a flagged exception with a stated reason. In existing code, any other animated property is a finding, even when it "seems fine".
 2. **Never `transition: all`.** List exact properties; `all` animates whatever changes next, including layout properties nobody meant to animate.
 3. **Name the cause before changing code.** Every fix states which cause below it addresses. "Added `will-change`, seems smoother" is not a diagnosis.
 4. **Never claim a frame-rate check that did not run.** A fast laptop hides almost everything here. Label every finding `from code`, `measured on <device/browser>`, or `needs a device recording`.
@@ -65,7 +65,7 @@ Swap down to the composite tier:
 | `display` / `visibility` swap | `opacity`, then set `visibility: hidden` when it ends so it stops taking clicks |
 | `box-shadow` | A pseudo-element carrying the final shadow, fading its `opacity` |
 | `background-color` / `color` | Two stacked layers, cross-fading `opacity`; or change instantly |
-| `filter: blur()` | `opacity` cross-fade; if a blur must stay, keep it static, never animated |
+| `filter: blur()` | `opacity` cross-fade; keep any blur static unless it is a flagged exception |
 
 Layout properties also move the wrong things: animating a sidebar's `margin-left` re-lays out the content beside it every frame; `translateX` does not. Even when a layout animation looks fine on one element, `scale()` cannot regress on a slower device, so use it.
 

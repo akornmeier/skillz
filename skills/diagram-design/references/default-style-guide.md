@@ -30,7 +30,7 @@ Values mirror the tokens file in the design-taste skill; change both together.
 
 Every text role reaches 4.5:1 on `paper` (WCAG 2): light `ink` 15.24, `muted` 6.41, `soft` 5.11, `link` 6.40; dark `ink` 14.60, `muted` 6.66, `soft` 5.08, `link` 6.16. They stay above 4.5:1 on `paper-2`.
 
-Pick one accent per diagram, name it in the report, 3:1 against paper for marks and 4.5:1 for text. Write tints as `color-mix(in srgb, var(--color-accent) 8%, transparent)`. Use semantic roles rather than copying hex values into instructions. One accent establishes hierarchy; multiple competing accents erase it.
+Pick one accent per diagram, name it in the report, 3:1 against paper for marks and 4.5:1 for text on paper and on `accent-tint`. Write tints as `color-mix(in srgb, var(--color-accent) 8%, transparent)`. Use semantic roles rather than copying hex values into instructions. One accent establishes hierarchy; multiple competing accents erase it.
 
 ## Typography
 

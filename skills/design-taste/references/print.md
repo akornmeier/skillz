@@ -45,7 +45,7 @@ These apply on screen too; print just makes every slip visible.
 - Track capitals and small caps 5–10% of the size (CSS `letter-spacing: 0.05em`–`0.1em`). Never track lowercase.
 - Use true small caps for abbreviations in running text (`font-variant-caps: all-small-caps`), never scaled-down capitals.
 - Oldstyle figures in running text (`font-variant-numeric: oldstyle-nums`), lining figures with capitals, tabular figures in tables (`tabular-nums`).
-- Real quotation marks and apostrophes. En dash for ranges; em dash, or spaced en dash, for a break in thought. One space after a full stop.
+- Real quotation marks and apostrophes. En dash for ranges. For a break in thought, use a colon, comma, parentheses, or a new sentence, never an em dash. One space after a full stop.
 - Hang punctuation into the margin so the text edge reads optically flush (InDesign: Optical Margin Alignment).
 - Standard ligatures (fi, fl) always on.
 

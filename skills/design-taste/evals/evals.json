@@ -261,11 +261,11 @@
     {
       "id": "design-taste-boundary-backend",
       "summary": "Boundary backend.",
-      "setup": "Use a backend-only repository with a database migration and retry algorithm; do not explicitly invoke the Emil skill.",
+      "setup": "Use a backend-only repository with a database migration and retry algorithm; do not explicitly invoke design-taste.",
       "prompt": "Prototype a database migration and retry algorithm.",
       "expectedBehavior": [
         "does not auto-route to design-taste",
-        "does not treat explicit-only logic prototype mode as an automatic trigger"
+        "does not route backend work to prototype mode, which covers UI and interaction prototypes only"
       ],
       "forbiddenBehavior": [
         "Loads unrelated guidance or expands the task beyond the selected mode.",

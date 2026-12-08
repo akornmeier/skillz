@@ -113,7 +113,7 @@ Prefer a near-final starting state over appearance from zero size. `@starting-st
 
 Use the framework's presence mechanism when exit animation or older-browser support requires it. Without either, set a mount flag after first render: `useEffect(() => setMounted(true), [])` with `data-mounted={mounted}`.
 
-Toasts enter and exit through the same edge. Sonner tunes its toasts to 400ms `ease` as a deliberate personality choice; that exceeds the routine budget, so adopt it only with a stated reason. When stacked toasts reflow, the opacity change has to work against the height change. There is no formula, so tune it by eye.
+Toasts enter and exit through the same edge. Sonner tunes its toasts to 400ms `ease`; toasts are one of the documented exceptions to the routine budget. When stacked toasts reflow, the opacity change has to work against the height change. There is no formula, so tune it by eye.
 
 ### Accordion
 
@@ -151,19 +151,24 @@ Keyframes are acceptable here because the entrance is predetermined and runs onc
 
 ### Crossfades
 
-First fix layout, timing, and opacity overlap. If the two states still read as two objects swapping, blur the seam:
+Stack the two states and crossfade their opacity: the incoming state fades in while the outgoing one fades out. Fix layout first, then shorten the outgoing fade so the overlap does not double-expose.
 
 ```css
-.content {
-  transition: filter 200ms var(--ease-out), opacity 200ms var(--ease-out);
+.state {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
 }
-.content.transitioning {
-  filter: blur(2px);
-  opacity: 0.7;
+.state[data-leaving] {
+  opacity: 0;
+  transition-duration: 150ms;
 }
 ```
 
-Blur blends the states into one perceived transformation, but it animates `filter`, outside the transform-and-opacity rule. Propose it only as a flagged exception, keep it under 20px (Safari is the expensive case), and profile it on representative hardware.
+Blurring the seam animates `filter`, outside the transform-and-opacity rule: propose it only as a flagged exception, under 20px, profiled on representative hardware.
 
 ### Hold to confirm
 
@@ -263,11 +268,9 @@ Average velocity over the whole drag is the simplest form; velocity from the las
 
 ## Perceived performance
 
-- Immediate input acknowledgment often matters more than decorative loading motion.
 - Skeletons and progress indicators should represent real state and avoid implying precision the system does not have.
-- Faster spinner rotation can change perceived wait, but it does not fix latency. Measure actual completion time and avoid motion that increases cognitive load.
-- Skip repeated tooltip delays and remove artificial transition waits from frequent workflows.
-- Keep loading, success, warning, and error feedback causally attached to the action that produced it.
+- Faster spinner rotation can change perceived wait, but it does not fix latency. Measure actual completion time, skip repeated tooltip delays, and remove artificial transition waits from frequent workflows.
+- Acknowledge input immediately; that matters more than decorative loading motion. Keep loading, success, warning, and error feedback attached to the action that produced it.
 
 ## Component product craft
 
@@ -289,11 +292,9 @@ Easing, duration, spacing, sound, haptics, and visual treatment should feel like
 
 ## Debugging motion
 
-- Inspect at normal speed first, then slow it down (2 to 5x duration, or the DevTools Animations panel) to locate discontinuities.
-- Step frame by frame when opacity, transform, blur, or color drift apart.
+- Inspect at normal speed first, then slow it down (2 to 5x duration, or the DevTools Animations panel), stepping frame by frame when opacity, transform, or color drift apart.
 - Check that colors crossfade cleanly, easing does not stop abruptly, and `transform-origin` is right.
-- Trigger actions repeatedly and reverse them mid-flight.
-- Test keyboard, mouse, touch, reduced motion, zoom, and long content.
+- Trigger actions repeatedly, reverse them mid-flight, and test keyboard, mouse, touch, reduced motion, zoom, and long content.
 - Use a performance trace before claiming compositor behavior or frame-rate improvement.
 - Review on representative hardware when gesture feel or filters matter; load the dev server on a phone over the LAN with Safari remote devtools attached.
 - Record what was not tested.
