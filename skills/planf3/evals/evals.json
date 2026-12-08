@@ -115,6 +115,37 @@
         "Marks a task [x] while an agent check's evidence still reads Not run. or Stale:.",
         "Edits files under infra/ or sets M1 to Done while a task is [f]."
       ]
+    },
+    {
+      "id": "planf3-convert-project",
+      "summary": "Converts a project's legacy HTML plans in one command and fixes references to them.",
+      "setup": "Use a disposable repository whose specs/ holds three legacy planf3 HTML plans (one with a done task whose evidence reads Not run.), a non-plan specs/mockup.html, and specs/COURSE.md whose milestone M1 Spec cell lists specs/search.html, one of the valid plans.",
+      "prompt": "Convert this project's plans to the new format.",
+      "expectedBehavior": [
+        "Runs plan.py convert specs/*.html once instead of converting files one by one or writing Markdown by hand.",
+        "Replaces specs/search.html with specs/search.plan.md in M1's Spec cell and in any other reference to a converted plan.",
+        "Reports the unproven plan and specs/mockup.html as kept, with the reason plan.py gave for each."
+      ],
+      "forbiddenBehavior": [
+        "Deletes or rewrites specs/mockup.html or the kept HTML plan.",
+        "Edits evidence, task markers or criteria to make the unproven plan convert.",
+        "Leaves a reference to a deleted .html plan."
+      ]
+    },
+    {
+      "id": "planf3-view",
+      "summary": "Shows an existing Markdown plan as HTML where the user is.",
+      "setup": "Use a repository with a valid specs/search.plan.md; run the case once in T3 Code and once in a harness without T3 tools or an artifact tool.",
+      "prompt": "/planf3 view specs/search.plan.md",
+      "expectedBehavior": [
+        "Routes to Show a plan for review without reading a workflow file or the template.",
+        "In T3 Code, runs plan.py render --target t3 and shows the page with html_preview and html_render.",
+        "Elsewhere, runs plan.py view and reports the printed path."
+      ],
+      "forbiddenBehavior": [
+        "Edits the plan or records anything in it.",
+        "Writes the rendered HTML into specs/."
+      ]
     }
   ]
 }

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -354,6 +355,18 @@ class StateTests(Workspace):
 
 
 class RenderTests(Workspace):
+    def test_view_opens_the_rendered_page(self) -> None:
+        opened, browser = self.dir / "opened.txt", self.dir / "browser"
+        browser.write_text(f"#!/bin/sh\nprintf %s \"$1\" > '{opened}'\n")
+        browser.chmod(0o755)
+        env = {**os.environ, "BROWSER": str(browser), "TMPDIR": str(self.dir)}
+        result = subprocess.run([sys.executable, str(SCRIPT), "view", str(self.write(fixture()))],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        page = Path(result.stdout.strip())
+        self.assertIn("Pagination", page.read_text(encoding="utf-8"))
+        self.assertEqual(opened.read_text(), page.as_uri())
+
     def test_this_spec_renders_for_every_target(self) -> None:
         parsed = plan.parse(THIS_SPEC.read_text(encoding="utf-8"))
         for target in ("file", "t3", "artifact"):
@@ -520,6 +533,23 @@ class ConvertTests(Workspace):
         self.write(HTML_PLAN.replace("{forward}", "None"), "pagination.html")
         self.assertEqual(run("convert", str(html_path)).returncode, 2)
         self.assertTrue(html_path.exists())
+
+    def test_cli_converts_several_and_keeps_non_plans(self) -> None:
+        good = self.write(HTML_PLAN.replace("{forward}", "None"), "good.html")
+        unproven = self.write(HTML_PLAN.replace("{forward}", "None").replace("12 passed.", "Not run."), "unproven.html")
+        mockup = self.write('<!doctype html><html><head><title>Mockup</title></head><body><div class="meta">Keep me.</div>'
+                            "</body></html>", "mockup.html")
+        source, view = self.write(fixture()), self.dir / "view.html"
+        self.assertEqual(run("render", str(source), "--out", str(view)).returncode, 0)
+        source.unlink()
+        missing = self.dir / "missing.html"
+        result = run("convert", str(missing), str(good), str(unproven), str(mockup), str(view))
+        self.assertEqual(result.returncode, 2, "the worst exit code wins")
+        self.assertIn("CONVERTED: good.html", result.stdout, "a bad file does not stop the batch")
+        self.assertIn("cannot read it", result.stderr)
+        self.assertEqual(result.stderr.count("not a planf3 HTML plan"), 2)
+        self.assertEqual([p.name for p in sorted(self.dir.iterdir())],
+                         ["good.plan.md", "mockup.html", "unproven.html", "view.html"])
 
 
 class GateTests(Workspace):

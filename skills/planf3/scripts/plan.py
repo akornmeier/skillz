@@ -7,7 +7,8 @@
   set       record a result: x with evidence, or f with a reason
   reset     reopen a task; --stale marks its evidence stale
   render    write the HTML review view (--target file, t3 or artifact)
-  convert   turn a legacy HTML plan into <stem>.plan.md
+  view      write the review view and open it in the browser
+  convert   turn legacy HTML plans into <stem>.plan.md, keeping any that is not a plan or would not validate
   start, finish, gate   mark a build in the transcript; gate is a Claude Code Stop hook
 
 Exit 0 ok, 1 failed check or refused edit, 2 bad input. A valid plan is well formed, not proof
@@ -23,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import webbrowser
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -654,6 +656,8 @@ def convert_html(source: str) -> str:
     parser = legacy.PlanParser()
     parser.feed(source)
     parser.close()
+    if not parser.metadata:
+        raise ValueError("it is not a planf3 HTML plan (no <details class=\"meta\"> metadata)")
     elements = parser.elements
     by_id = {element.attrs["id"]: element for element in elements if element.attrs.get("id")}
     text = legacy.normalize_text
@@ -958,21 +962,40 @@ def cmd_reset(args) -> int:
 
 
 def cmd_render(args) -> int:
-    path = args.plan.resolve()
-    out = args.out or Path(tempfile.gettempdir()) / f"{path.name[:-len(SUFFIX)] if path.name.endswith(SUFFIX) else path.stem}-{args.target}.html"
-    out.write_text(render(parse(read(path)), args.target), encoding="utf-8")
-    print(out)
+    print(write_view(args.plan.resolve(), args.target, args.out))
     return 0
 
 
+def cmd_view(args) -> int:
+    out = write_view(args.plan.resolve(), "file", None)
+    print(out)
+    if not webbrowser.open(out.as_uri()):
+        print("plan.py: could not open a browser; open the file above", file=sys.stderr)
+    return 0
+
+
+def write_view(path: Path, target: str, out: Path | None) -> Path:
+    out = out or Path(tempfile.gettempdir()) / f"{path.name[:-len(SUFFIX)] if path.name.endswith(SUFFIX) else path.stem}-{target}.html"
+    out.write_text(render(parse(read(path)), target), encoding="utf-8")
+    return out
+
+
 def cmd_convert(args) -> int:
-    path = args.plan.resolve()
+    return max([convert_one(path.resolve(), args.keep) for path in args.plans])
+
+
+def convert_one(path: Path, keep: bool) -> int:
     if path.suffix != ".html":
-        return fail("convert takes a legacy .html plan")
+        return fail(f"{path}: convert takes a legacy .html plan")
     target = path.with_name(path.stem + SUFFIX)
     if target.exists():
         return fail(f"{target} already exists")
-    markdown = convert_html(read(path))
+    try:
+        markdown = convert_html(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as exc:
+        return fail(f"{path} kept; cannot read it: {exc}")
+    except ValueError as exc:
+        return fail(f"{path} kept; {exc}")
     diagnostics = validate(parse(markdown))
     if any(item.severity == "error" for item in diagnostics):
         report(target, diagnostics, False)
@@ -980,7 +1003,7 @@ def cmd_convert(args) -> int:
         return 1
     size = path.stat().st_size
     target.write_text(markdown, encoding="utf-8")
-    if not args.keep:
+    if not keep:
         path.unlink()
     print(f"CONVERTED: {path.name} ({size} bytes) -> {target.name} ({len(markdown.encode())} bytes)")
     return 0
@@ -1086,7 +1109,9 @@ def main(argv: list | None = None) -> int:
     sub = command("render", cmd_render)
     sub.add_argument("--out", type=Path)
     sub.add_argument("--target", choices=("file", "t3", "artifact"), default="file")
-    sub = command("convert", cmd_convert)
+    command("view", cmd_view)
+    sub = command("convert", cmd_convert, plan=False)
+    sub.add_argument("plans", nargs="+", type=Path, metavar="plan", help="legacy .html plans, e.g. specs/*.html")
     sub.add_argument("--keep", action="store_true", help="keep the HTML file")
     command("start", cmd_start)
     command("finish", cmd_finish)
