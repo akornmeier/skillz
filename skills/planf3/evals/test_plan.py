@@ -149,6 +149,10 @@ class ParseTests(unittest.TestCase):
         problems = plan.parse(fixture().replace("Check (ci)", "Check (staging)")).problems
         self.assertEqual([(p.line, p.code) for p in problems], [(32, "PF3_CHECK_TAG")])
 
+    def test_wrapped_serves_continue(self) -> None:
+        parsed = plan.parse(fixture().replace("- Serves: ac-default, ac-max\n", "- Serves: ac-default,\n  ac-max\n"))
+        self.assertEqual(parsed.task("task-parser").serves, ["ac-default", "ac-max"])
+
     def test_untagged_check_is_agent(self) -> None:
         parsed = plan.parse(fixture().replace("- Check (agent): `grep", "- Check: `grep"))
         self.assertEqual(parsed.task("task-docs").checks[0].tag, "agent")
@@ -233,16 +237,17 @@ class ValidateTests(Workspace):
         self.assertEqual(codes(changed + "- 2026-02-01: ac-default\n", fixture()), ["PF3_AC_MUTATED"])
         self.assertEqual(codes(changed + "- 2026-02-01: ac-max: clamp later.\n", fixture()), ["PF3_AC_MUTATED"])
         self.assertEqual(codes(changed + "- 2026-02-01: ac-default: the API default moved to 25.\n", fixture()), [])
+        self.assertEqual(codes(changed + "- 2026-02-01 ac-default: the API default moved to 25.\n", fixture()), [])
+        self.assertEqual(codes(changed + "- 2026-02-01 ac-default\n", fixture()), ["PF3_AC_MUTATED"])
         removed = fixture().replace("- [ac-default] Missing pageSize yields 20.\n", "").replace("ac-default, ac-max", "ac-max")
         self.assertEqual(codes(removed, fixture()), ["PF3_AC_MUTATED"])
         rewrapped = fixture().replace("clamped\n  to 100.", "clamped to\n  100.")
         self.assertEqual(codes(rewrapped, fixture()), [], "rewrapping is not a change")
 
-    def test_amendments_are_append_only_and_created_is_fixed(self) -> None:
+    def test_amendments_are_append_only(self) -> None:
         before = fixture() + "- 2026-02-01: first.\n"
         self.assertEqual(codes(fixture() + "- 2026-02-01: edited.\n", before), ["PF3_AMENDMENT_REWRITTEN"])
         self.assertEqual(codes(before + "- 2026-02-02: second.\n", before), [])
-        self.assertEqual(codes(before.replace("2026-01-01", "2026-01-02"), before), ["PF3_CREATED_CHANGED"])
 
     def test_cli_compares_with_git_head_and_previous(self) -> None:
         git = ["git", "-C", str(self.dir), "-c", "user.name=t", "-c", "user.email=t@example.com"]
@@ -281,6 +286,7 @@ class StateTests(Workspace):
 
     def test_set_check_number_records_ci_evidence(self) -> None:
         path = self.write(fixture())
+        self.assertEqual(run("set", str(path), "task-parser", "x", "--check", "0", "--evidence", "x").returncode, 2)
         self.assertEqual(run("set", str(path), "task-parser", "x", "--check", "1", "--evidence", "passed").returncode, 0)
         self.assertEqual(run("set", str(path), "task-parser", "x", "--check", "2", "--evidence", "CI run 9 green").returncode, 0)
         task = plan.parse(path.read_text(encoding="utf-8")).task("task-parser")
@@ -304,6 +310,8 @@ class StateTests(Workspace):
         self.assertEqual(run("set", str(path), "validation", "x", "--evidence", "all green").returncode, 0)
         self.assertEqual(plan.parse(path.read_text(encoding="utf-8")).validation[0].evidence, "all green")
         self.assertEqual(run("set", str(path), "task-nope", "x").returncode, 2)
+        self.assertEqual(run("set", str(path), "validation", "x").returncode, 2, "validation needs --evidence")
+        self.assertEqual(run("validate", str(self.dir / "missing.plan.md")).returncode, 2)
 
     def test_reset_stale(self) -> None:
         path = self.write(fixture())
@@ -337,6 +345,13 @@ class StateTests(Workspace):
         run("set", str(path), "task-parser", "x", "--check", "2", "--evidence", "CI green")
         self.assertEqual(run("status", str(path), "--complete").returncode, 0)
 
+    def test_status_built_needs_a_valid_plan(self) -> None:
+        empty = self.write("", "empty.plan.md")
+        self.assertEqual(run("status", str(empty), "--built").returncode, 1)
+        unproven = self.write(fixture().replace("### [ ]", "### [x]").replace("Check (agent): `pnpm test`",
+                                                                             "Check (owner): `pnpm test`"))
+        self.assertEqual(run("status", str(unproven), "--built").returncode, 1, "[x] tasks without agent evidence")
+
 
 class RenderTests(Workspace):
     def test_this_spec_renders_for_every_target(self) -> None:
@@ -359,6 +374,11 @@ class RenderTests(Workspace):
                 self.assertEqual(page.startswith("<!doctype html>"), target != "artifact")
                 self.assertEqual("var(--foreground)" in page, target == "t3")
                 self.assertEqual(page.count("<title>"), 1)
+
+    def test_new_tag_only_in_files(self) -> None:
+        page = plan.render(plan.parse(fixture().replace("yields 20.", "yields 20 (new).")))
+        self.assertIn("yields 20 (new).", page)
+        self.assertEqual(page.count('<span class="tag">new</span>'), 1)
 
     def test_text_is_escaped(self) -> None:
         page = plan.render(plan.parse(fixture().replace("yields 20.", "yields <script>alert(1)</script>.")))
@@ -455,6 +475,14 @@ class ConvertTests(Workspace):
         self.assertIn("x()", parsed.notes)
         self.assertEqual([a[0] for a in parsed.amendments], ["2026-02-01 · Scope: Dropped cursors."])
 
+    def test_unproven_done_task_is_refused_not_rewritten(self) -> None:
+        source = HTML_PLAN.replace("{forward}", "None").replace("12 passed.", "Not run.")
+        self.assertIn("PF3_DONE_WITHOUT_EVIDENCE", codes(plan.convert_html(source)))
+        html_path = self.write(source, "pagination.html")
+        self.assertEqual(run("convert", str(html_path)).returncode, 1)
+        self.assertTrue(html_path.exists())
+        self.assertFalse((self.dir / "pagination.plan.md").exists())
+
     def test_retired_and_superseded_status(self) -> None:
         retired = self.check_conversion(HTML_PLAN.replace("{forward}", "Retired: folded into the router"))
         self.assertEqual(retired.status, "retired: folded into the router")
@@ -483,11 +511,29 @@ class ConvertTests(Workspace):
 
 
 class GateTests(Workspace):
-    def transcript(self, *texts: str) -> Path:
+    def transcript(self, *calls) -> Path:
+        """calls: (command, output) tool calls, or raw transcript records (dicts)."""
+        lines = []
+        for index, call in enumerate(calls):
+            if isinstance(call, dict):
+                lines.append(call)
+                continue
+            command, output = call
+            lines.append({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": f"tool-{index}", "name": "Bash", "input": {"command": command}}]}})
+            lines.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"tool-{index}", "content": output}]}})
         path = self.dir / "session.jsonl"
-        lines = [json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": t}]}}) for t in texts]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        path.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
         return path
+
+    @staticmethod
+    def started(path: Path) -> tuple:
+        return f"python3 skills/planf3/scripts/plan.py start {path}", f"{plan.START} {path}\n"
+
+    @staticmethod
+    def finished(path: Path) -> tuple:
+        return f"python3 skills/planf3/scripts/plan.py finish {path}", f"Built: no\n{plan.FINISH} {path}\n"
 
     def gate(self, transcript: Path | None, raw: str | None = None) -> subprocess.CompletedProcess:
         return run("gate", stdin=raw if raw is not None else json.dumps({"transcript_path": str(transcript)}))
@@ -500,32 +546,48 @@ class GateTests(Workspace):
 
     def test_active_build_with_open_tasks_blocks(self) -> None:
         path = self.write(fixture()).resolve()
-        result = self.gate(self.transcript("earlier", f"{plan.START} {path}\n"))
+        result = self.gate(self.transcript(("ls", "earlier"), self.started(path)))
         self.assertEqual(result.returncode, 2)
         self.assertIn("2 open task(s): task-parser, task-docs", result.stderr)
 
     def test_finished_build_and_done_plan_pass(self) -> None:
         path = self.write(fixture()).resolve()
-        self.assertEqual(self.gate(self.transcript(f"{plan.START} {path}", f"x\n{plan.FINISH} {path}")).returncode, 0)
+        self.assertEqual(self.gate(self.transcript(self.started(path), self.finished(path))).returncode, 0)
         run("set", str(path), "task-parser", "x", "--evidence", "passed")
         run("set", str(path), "task-docs", "f", "--reason", "README is generated.")
-        self.assertEqual(self.gate(self.transcript(f"{plan.START} {path}")).returncode, 0)
+        self.assertEqual(self.gate(self.transcript(self.started(path))).returncode, 0)
 
-    def test_last_marker_wins(self) -> None:
+    def test_only_plan_calls_and_the_same_plan_count(self) -> None:
+        path = self.write(fixture()).resolve()
+        other = (self.dir / "other.plan.md").resolve()
+        chat = {"type": "assistant", "message": {"content": [{"type": "text", "text": f"{plan.FINISH} {path}"}]}}
+        self.assertEqual(self.gate(self.transcript(self.started(path), chat)).returncode, 2, "finish quoted in chat")
+        logged = ("cat build.log", f"{plan.FINISH} {path}\n")
+        self.assertEqual(self.gate(self.transcript(self.started(path), logged)).returncode, 2, "finish in other output")
+        self.assertEqual(self.gate(self.transcript(self.started(path), self.finished(other))).returncode, 2)
+        self.assertEqual(self.gate(self.transcript(("cat build.log", f"{plan.START} {path}\n"))).returncode, 0,
+                         "a start in other output does not begin a build")
+        inline = (self.started(path)[0], f"see {plan.START} {path}\n")
+        self.assertEqual(self.gate(self.transcript(inline)).returncode, 0, "markers are whole lines")
+
+    def test_records_without_a_message_are_skipped(self) -> None:
+        path = self.write(fixture()).resolve()
+        odd = [{"type": "summary", "message": None}, {"type": "user"}, {"message": {"content": "text"}}]
+        self.assertEqual(self.gate(self.transcript(*odd, self.started(path))).returncode, 2)
+
+    def test_last_start_wins(self) -> None:
         open_plan = self.write(fixture()).resolve()
         other = self.write(fixture().replace("### [ ] task-", "### [f] task-").replace(
             "- Serves:", "- Blocked: later.\n- Serves:"), "other.plan.md").resolve()
-        self.assertEqual(self.gate(self.transcript(f"{plan.START} {open_plan}", f"{plan.START} {other}")).returncode, 0)
-        self.assertEqual(self.gate(self.transcript(f"{plan.START} {other}", f"{plan.START} {open_plan}")).returncode, 2)
+        self.assertEqual(self.gate(self.transcript(self.started(open_plan), self.started(other))).returncode, 0)
+        self.assertEqual(self.gate(self.transcript(self.started(other), self.started(open_plan))).returncode, 2)
 
     def test_fails_open(self) -> None:
-        self.assertEqual(self.gate(self.transcript("no build here")).returncode, 0, "a session without a build")
+        self.assertEqual(self.gate(self.transcript(("ls", "no build here"))).returncode, 0, "a session without a build")
         self.assertEqual(self.gate(None, raw="{not json").returncode, 0)
         self.assertEqual(self.gate(None, raw="{}").returncode, 0)
         self.assertEqual(self.gate(self.dir / "missing.jsonl").returncode, 0)
-        gone = self.dir / "gone.plan.md"
-        self.assertEqual(self.gate(self.transcript(f"{plan.START} {gone}")).returncode, 0)
-
+        self.assertEqual(self.gate(self.transcript(self.started((self.dir / "gone.plan.md").resolve()))).returncode, 0)
 
 if __name__ == "__main__":
     unittest.main()

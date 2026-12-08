@@ -352,7 +352,7 @@ def facts_at(snapshot: Snapshot, path: str, findings: Findings | None,
 
 def converted_to(spec: str) -> str | None:
     """specs/X.plan.md for a legacy specs/X.html: a conversion pairs the two in one change."""
-    return spec[:-len(".html")] + plan.SUFFIX if spec.endswith(".html") else None
+    return spec[:-len(".html")] + plan.SUFFIX if spec.startswith("specs/") and spec.endswith(".html") else None
 
 
 def conversion_facts(snapshot: Snapshot, spec: str, findings: Findings | None) -> PlanFacts | None:

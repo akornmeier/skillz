@@ -46,9 +46,10 @@ HEADER = re.compile(r"^- ([A-Za-z][\w ]*?):\s*(.*)$")
 PLAN_FIELD = re.compile(r"^(Non-goals|Constraints|Open decisions):\s*(.*)$")
 STATUS_VALUE = re.compile(r"^(active|retired:\s*\S.*|superseded by\s+\S.*)$", re.I)
 PATH_TOKEN = re.compile(r"`([^`]+)`(\s*\(new\))?")
-AMEND_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}[^:]*:\s*")
+AMEND_DATE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}\S*")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-MARKER_LINE = re.compile(r"\[planf3:build-(start|finish)\] (/[^\"\\\n]*?\.plan\.md)")
+MARKER_LINE = re.compile(r"^\[planf3:build-(start|finish)\] (/[^\n]*?\.plan\.md)[ \t]*$", re.M)
+PLAN_CALL = re.compile(r"plan\.py\S*\s+(?:start|finish)\b")
 
 
 @dataclass(order=True)
@@ -189,7 +190,7 @@ def field_line(task: Task | None, checks: list, line: str, number: int, problem)
         return None
     if key == "Serves":
         task.serves = [item for item in re.split(r"[,\s]+", value) if item]
-        return None
+        return lambda more: task.serves.extend(item for item in re.split(r"[,\s]+", more) if item)
     if key == "Files":
         task.files = value
         return lambda more: setattr(task, "files", f"{task.files} {more}")
@@ -333,9 +334,6 @@ def compare_previous(plan: Plan, previous: Plan, diagnostics: list) -> None:
             change = "removed" if current is None else "changed"
             diagnostics.append(Diagnostic(plan.criterion_lines.get(key, 1), "PF3_AC_MUTATED",
                                           f"{key} {change} without a new amendment naming it with a reason"))
-    created = previous.header.get("created")
-    if created and plan.header.get("created", ("", 0))[0] != created[0]:
-        diagnostics.append(Diagnostic(1, "PF3_CREATED_CHANGED", "Created must not change"))
 
 
 def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = None) -> list[Diagnostic]:
@@ -469,7 +467,7 @@ def inline(text: str) -> str:
     out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
     out = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", out)
     out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', out)
-    return out.replace("(new)", '<span class="tag">new</span>')
+    return out
 
 
 def blocks(lines: list) -> str:
@@ -539,6 +537,7 @@ body{background:none;font-family:var(--font-sans)}
 MERMAID = ('<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>'
            '<script>window.mermaid&&mermaid.initialize({startOnLoad:true})</script>')
 STATE_CLASS = {" ": "open", "x": "done", "f": "failed"}
+NEW_TAG = '<span class="tag">new</span>'
 
 
 def short(value: str, prefix: str) -> str:
@@ -603,7 +602,7 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
                          f'<span class="state st-{STATE_CLASS.get(task.marker, "open")}">{MARKERS.get(task.marker, "Open")}</span>'
                          f'<h3>{inline(task.title)}</h3><code class="key">{html.escape(task.id)}</code></header>{blocked}'
                          f'<dl class="kv"><div><dt>Serves</dt><dd class="mono">{serves}</dd></div>'
-                         f'<div><dt>Files</dt><dd>{inline(task.files)}</dd></div></dl>'
+                         f'<div><dt>Files</dt><dd>{inline(task.files).replace("(new)", NEW_TAG)}</dd></div></dl>'
                          f'<ul class="actions">{actions}</ul><div class="checks">{render_checks(task.checks)}</div></article>')
         description = f'<p class="pdesc">{inline(" ".join(phase.description))}</p>' if phase.description else ""
         percent = round(100 * finished / count) if count else 0
@@ -750,8 +749,6 @@ def convert_html(source: str) -> str:
                 values = {name: next((e.text for e in elements if e.tag == "dd" and name in e.classes
                                       and e.within(verification)), "") for name in ("cases", "command", "expected", "evidence")}
                 evidence = values["evidence"] or "Not run."
-                if status == "x" and not proven(evidence):
-                    evidence = f"Converted: task was [x] without current evidence. {evidence}"
                 blocked = blocked or (values["evidence"] if status == "f" else "")
                 expect = values["expected"] + (f" Cases: {values['cases']}" if values["cases"] else "")
                 out += [f"- Check (agent): {values['command']}", f"- Expect: {expect}", f"- Evidence: {evidence}"]
@@ -802,7 +799,8 @@ def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
-        raise SystemExit(f"plan.py: cannot read {path}: {exc}") from exc
+        print(f"plan.py: cannot read {path}: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
 
 
 def fail(message: str) -> int:
@@ -853,6 +851,8 @@ def cmd_next(args) -> int:
 def cmd_status(args) -> int:
     plan = parse(read(args.plan))
     state = checks_state(plan)
+    if any(item.severity == "error" for item in validate(plan)):
+        state["built"] = state["complete"] = False
     tasks = plan.tasks
     summary = {
         "plan": str(args.plan), "status": plan.status,
@@ -891,14 +891,14 @@ def cmd_set(args) -> int:
     evidence = [one_line(value) for value in args.evidence or []]
     if args.task == "validation":
         task, checks = None, plan.validation
-        if args.state != "x":
+        if args.state != "x" or not evidence:
             return fail("validation checks take x with --evidence")
     else:
         task = plan.task(args.task)
         if task is None:
             return fail(f"no task {args.task!r} in {path}")
         checks = task.checks
-    if args.check:
+    if args.check is not None:
         if len(evidence) != 1 or not 1 <= args.check <= len(checks):
             return fail(f"--check takes one --evidence and a number from 1 to {len(checks)}")
         pairs = [(checks[args.check - 1], evidence[0])]
@@ -999,15 +999,44 @@ def cmd_finish(args) -> int:
     return 0
 
 
+def build_markers(transcript: str) -> list:
+    """(kind, path) per marker line printed by a `plan.py start` or `finish` tool call in a Claude Code
+    transcript (JSONL). Markers quoted in chat or in other tools' output do not count."""
+    records = []
+    for line in transcript.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            records.append((record.get("type"), [item for item in content if isinstance(item, dict)]))
+    calls = {item.get("id") for kind, items in records if kind == "assistant" for item in items
+             if item.get("type") == "tool_use" and isinstance(item.get("input"), dict)
+             and PLAN_CALL.search(str(item["input"].get("command", "")))}
+    markers = []
+    for kind, items in records:
+        for item in items:
+            if kind != "user" or item.get("type") != "tool_result" or item.get("tool_use_id") not in calls:
+                continue
+            body = item.get("content")
+            for part in [body] if isinstance(body, str) else body if isinstance(body, list) else []:
+                text = part if isinstance(part, str) else part.get("text", "") if isinstance(part, dict) else ""
+                markers += [(match.group(1), match.group(2)) for match in MARKER_LINE.finditer(str(text))]
+    return markers
+
+
 def cmd_gate(_args) -> int:
     """Claude Code Stop hook: block while this session's active build has open tasks; fail open."""
     try:
         payload = json.loads(sys.stdin.read() or "{}")
         transcript = Path(str(payload["transcript_path"])).expanduser().read_text(encoding="utf-8", errors="replace")
-        markers = list(MARKER_LINE.finditer(transcript))
-        if not markers or markers[-1].group(1) == "finish":
+        markers = build_markers(transcript)
+        starts = [index for index, (kind, _) in enumerate(markers) if kind == "start"]
+        if not starts or ("finish", markers[starts[-1]][1]) in markers[starts[-1] + 1:]:
             return 0
-        plan_path = Path(markers[-1].group(2))
+        plan_path = Path(markers[starts[-1]][1])
         plan = parse(plan_path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001  (a broken hook must never trap a session)
         return 0

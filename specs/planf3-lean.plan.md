@@ -44,7 +44,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Expose the model as a library so spec_guard and check_drift can import it.
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Parse`
 - Expect: exit 0; this spec parses to 14 criteria, 4 phases and 15 tasks; malformed headings, unknown markers and duplicate IDs report their line numbers.
-- Evidence: 2026-12-08: -k Parse ran 8 tests, OK (exit 0). This spec parses to 14 criteria, 4 phases and 15 tasks with no problems; malformed heading, [wip] marker and duplicate ID fixtures report lines 39, 39 and 39.
+- Evidence: 2026-12-08: -k Parse ran 9 tests, OK (exit 0). This spec parses to 14 criteria, 4 phases and 15 tasks with no problems; malformed heading, [wip] marker and duplicate ID fixtures report line 39 each; wrapped Serves lines continue.
 
 ### [x] task-validate: Validate completion rules only
 
@@ -55,7 +55,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Leave out the format, identity, figure and metadata-row rules.
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Validate`
 - Expect: exit 0; one failing fixture per rule above, and `plan.py validate specs/planf3-lean.plan.md` exits 0.
-- Evidence: 2026-12-08: -k Validate ran 12 tests, OK (exit 0), one failing fixture per rule including git HEAD and --previous comparison; plan.py validate specs/planf3-lean.plan.md --repo-root . printed VALID, exit 0.
+- Evidence: 2026-12-08: -k Validate ran 12 tests, OK (exit 0), one failing fixture per rule including git HEAD and --previous comparison and amendments with and without a reason; plan.py validate specs/planf3-lean.plan.md --repo-root . printed VALID, exit 0.
 
 ### [x] task-state: Bookkeeping commands
 
@@ -65,7 +65,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Each edit touches only the task's marker and its Evidence or Blocked line, then validates.
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k State`
 - Expect: exit 0; `set x` with an agent check lacking evidence exits 1 and leaves the file byte-identical; a successful `set` changes only the asserted lines; `next` prints one task; `status --built` ignores owner and post-merge checks.
-- Evidence: 2026-12-08: -k State ran 8 tests, OK (exit 0). set x without agent evidence exits 1 and the file is byte-identical; a successful set changes only lines 24 and 31 of the fixture; next prints one task; status --built ignores owner and post-merge checks.
+- Evidence: 2026-12-08: -k State ran 9 tests, OK (exit 0). set x without agent evidence exits 1 and the file is byte-identical; a successful set changes only lines 24 and 31 of the fixture; next prints one task; status --built ignores owner and post-merge checks and fails on an invalid plan.
 
 ### [x] task-render: Render the review view
 
@@ -76,7 +76,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Start from the prototype used to review this spec; meet the design-taste screen checks and the artifact page contract (color tokens, light and dark, phone width).
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Render`
 - Expect: exit 0; rendering this spec for each target yields one HTML file containing every criterion, task and check, with no unfilled placeholders.
-- Evidence: 2026-12-08: -k Render ran 4 tests, OK (exit 0); file, t3 and artifact renders of this spec contain all 14 criteria, 15 tasks and 21 checks with no unfilled template placeholders. Previewed the t3 render in T3 Code at 728px dark and 390px light.
+- Evidence: 2026-12-08: -k Render ran 5 tests, OK (exit 0); file, t3 and artifact renders of this spec contain all 14 criteria, 15 tasks and 21 checks with no unfilled template placeholders. Previewed the t3 render in T3 Code at 728px dark and 390px light.
 - Check (owner): Look at the view of this spec in T3 Code and on a phone.
 - Expect: Status, coverage and what is left read at a glance.
 - Evidence: Not run.
@@ -89,7 +89,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Read HTML through the existing `validate_plan.PlanParser`.
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Convert` (converts temp copies of all 7 `specs/*.html`)
 - Expect: exit 0; every output validates; criterion text and task statuses equal the HTML extraction; every output is smaller than its HTML.
-- Evidence: 2026-12-08: -k Convert ran 4 tests, OK (exit 0). All 7 specs/*.html convert to valid plans with criterion text and task statuses equal to the HTML extraction; outputs are 42% to 74% of their HTML bytes (keel 227,662 of 342,769, 66%; see amendments).
+- Evidence: 2026-12-08: -k Convert ran 5 tests, OK (exit 0). All 7 specs/*.html convert to valid plans with criterion text and task statuses equal to the HTML extraction; outputs are 42% to 74% of their HTML bytes (keel 227,662 of 342,769, 66%; see amendments); an [x] task without evidence is refused, not rewritten.
 
 ### [x] task-gate: Stop-hook gate
 
@@ -99,7 +99,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Exit 0 when no build is active, when every task is `[x]` or `[f]`, or when the input cannot be read, so a broken hook never traps a session.
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py -k Gate`
 - Expect: exit 0; an active build with open tasks exits 2 and lists them; a finished build, an all-done plan, another session's transcript and malformed JSON exit 0.
-- Evidence: 2026-12-08: -k Gate ran 5 tests, OK (exit 0). An active build with open tasks exits 2 listing task-parser, task-docs; a finished build, a done plan, a transcript without a marker, malformed JSON, a missing transcript and a missing plan exit 0.
+- Evidence: 2026-12-08: -k Gate ran 7 tests, OK (exit 0). An active build with open tasks exits 2 listing task-parser, task-docs; a finished build, a done plan, no build, malformed JSON, a missing transcript and a missing plan exit 0; markers count only as whole lines from plan.py start or finish calls for the same plan.
 
 ## Phase 2: Consumers read both formats (PR 1)
 
