@@ -33,6 +33,7 @@ evals/
 - Keep project-specific configuration in the project that consumes a skill rather than modifying the installed skill package.
 - `.skill-lock.json` retains installer metadata for third-party skills. Locally maintained skills in this repository are intentionally not lock-managed.
 - Generated dependencies and caches are ignored. A skill with a package manifest should install its dependencies within its own directory.
+- Vendor-managed skill folders installed and updated by other tools (`skills/synced/` from the Claude app, `skills/sentry-cli/` from the Sentry CLI) are gitignored, are not edited here, and are skipped and named (`SKIPPED (gitignored): ...`) by `validate-cases.mjs`.
 
 ## PR workflow
 
@@ -52,10 +53,11 @@ bash -n scripts/link-skills.sh
 shellcheck scripts/link-skills.sh
 ```
 
-Validate every skill's evaluation definitions and local Markdown links without running models:
+Validate non-gitignored skills' evaluation definitions and local Markdown links without running models, and run the validator's fixture tests:
 
 ```bash
 node evals/scripts/validate-cases.mjs
+python3 -m unittest evals/scripts/test_validate_cases.py
 ```
 
 Run the plan, guard, drift, and PR-watcher unit tests, then the drift check on this repository:

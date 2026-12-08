@@ -9,7 +9,8 @@ evals/
 ├── profiles.example.json      # Capability-profile mappings
 ├── run-record.schema.json     # Evidence record for one case/profile run
 ├── scripts/
-│   └── validate-cases.mjs     # Zero-dependency definition validator
+│   ├── validate-cases.mjs     # Zero-dependency definition validator (calls git when available to skip gitignored skill folders; checks every folder when git is unavailable)
+│   └── test_validate_cases.py # Fixture tests for gitignore skip behavior
 └── runs/                      # Local evidence; ignored by Git
 
 skills/<name>/evals/evals.json # Cases owned by one skill
@@ -72,7 +73,7 @@ Validate structure, profile coverage, repository skill coverage, IDs, and local 
 node evals/scripts/validate-cases.mjs
 ```
 
-The validator discovers current packages from `skills/*/SKILL.md`; it does not use a hardcoded skill inventory.
+The validator discovers current packages from `skills/*/SKILL.md` (calling `git` when available to skip and name gitignored skill folders, and checking every folder when `git` is unavailable or the tree is not a git checkout); it does not use a hardcoded skill inventory.
 
 ## Provenance
 
