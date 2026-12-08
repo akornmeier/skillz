@@ -1,6 +1,6 @@
 # Project Style Onboarding
 
-Create project-local diagram tokens without modifying the installed skill.
+Run only when the user asks to set up or change a project style. Create project-local diagram tokens without modifying the installed skill.
 
 ## Contents
 
@@ -17,14 +17,14 @@ Create project-local diagram tokens without modifying the installed skill.
 Persistent configuration belongs at:
 
 ```text
-.pi/diagram-design/style-guide.md
+.agents/diagram-design/style-guide.md
 ```
 
 Never write project branding into the installed package at `~/.agents/skills/diagram-design/`. Apply explicit current-request tokens first, then project-local tokens, then bundled defaults. Do not persist a current-request override unless the user asks.
 
 ## Choose an onboarding mode
 
-When the project file is absent, ask the user to choose:
+Ask the user to choose:
 
 1. **Website-derived:** inspect an approved website and propose tokens.
 2. **Pasted tokens:** map user-provided colors and font stacks.
@@ -67,7 +67,7 @@ If the source site uses pure white, dark-first design, paid fonts, or imagery in
 
 After approval:
 
-1. Create `.pi/diagram-design/` if needed.
+1. Create `.agents/diagram-design/` if needed.
 2. Write the complete content to a sibling temporary file.
 3. Validate frontmatter status and required token rows.
 4. Rename the temporary file to `style-guide.md` atomically.

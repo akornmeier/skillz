@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan: One design-taste skill, and the design-skill cleanup</title>
+<style>
+  /* ===== VISUAL IDENTITY =====
+     Tuned to the design-taste defaults this plan creates: light #fafafa / #222222,
+     dark #121212 / #e3e3e3, system fonts, one accent for links and state only.
+     Inline SVG resolves var() against this page. */
+  :root {
+    --bg:            #fafafa;
+    --paper-2:       #ffffff;
+    --ink:           #222222;
+    --muted:         #5c5c5c;
+    --soft:          #6b6b6b;
+    --rule:          rgba(34, 34, 34, 0.12);
+    --rule-solid:    #dedede;
+    --accent:        #2563eb;
+    --accent-tint:   rgba(37, 99, 235, 0.08);
+
+    --sans:  system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    --mono:  ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+    --serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:          #121212;
+      --paper-2:     #1a1a1a;
+      --ink:         #e3e3e3;
+      --muted:       #9a9a9a;
+      --soft:        #8a8a8a;
+      --rule:        rgba(227, 227, 227, 0.12);
+      --rule-solid:  #2e2e2e;
+      --accent:      #6ea0ff;
+      --accent-tint: rgba(110, 160, 255, 0.12);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 4rem 1rem 6rem;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main { max-width: 60rem; margin: 0 auto; }
+
+  h1 {
+    font-family: var(--sans);
+    font-size: 2.25rem;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    margin: 0 0 1rem;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    margin: 3.5rem 0 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  h3 { font-size: 1.0625rem; font-weight: 600; margin: 2rem 0 0.5rem; }
+  h4 {
+    font-family: var(--mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 1.5rem 0 0.5rem;
+  }
+  p  { margin: 0 0 1rem; max-width: 46rem; text-wrap: pretty; }
+  a  { color: var(--accent); text-decoration-thickness: 0.08em; text-underline-offset: 0.12em; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    background: var(--rule);
+    border-radius: 4px;
+    padding: 0.1em 0.35em;
+  }
+  pre {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1rem;
+    overflow-x: auto;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+
+  /* --- header + metadata --- */
+  header { margin-bottom: 2.5rem; }
+  details.meta {
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--paper-2);
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+  }
+  details.meta summary {
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  details.meta dl {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0.875rem 0 0.25rem;
+  }
+  details.meta dt {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--soft);
+    padding-top: 0.15rem;
+  }
+  details.meta dd { margin: 0; color: var(--muted); font-family: var(--mono); font-size: 0.75rem; word-break: break-word; }
+
+  /* --- figures --- */
+  figure { margin: 2rem auto; padding: 0; text-align: center; }
+  figure svg, figure img { display: block; width: 100%; max-width: 100%; height: auto; margin: 0 auto; }
+  figcaption {
+    margin-top: 0.875rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--soft);
+    max-width: 40rem;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* --- tables --- */
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.875rem; margin: 0 0 1rem; }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--soft);
+    font-weight: 500;
+  }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td code { white-space: nowrap; }
+
+  /* --- relevant files --- */
+  .files ul { list-style: none; padding: 0; margin: 0 0 1rem; }
+  .files li { padding: 0.375rem 0; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; }
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 2px;
+    padding: 0 0.35rem;
+    margin-right: 0.4rem;
+    border: 1px solid;
+  }
+  .tag.existing { color: var(--muted); border-color: var(--rule-solid); }
+  .tag.new      { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
+
+  /* --- phases --- */
+  .phase {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1rem 1rem 1.5rem;
+    margin: 1.5rem 0;
+  }
+  .phase h3 { margin-top: 0.25rem; }
+  .task { margin-top: 1.5rem; }
+  .task dl, .verification dl { display: grid; grid-template-columns: 7rem 1fr; gap: 0.25rem 1rem; font-size: 0.875rem; margin: 0 0 1rem; }
+  .task dt, .verification dt { color: var(--soft); font-family: var(--mono); font-size: 0.75rem; padding-top: 0.15rem; }
+  .task dd, .verification dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  ul.checklist { list-style: none; padding: 0; margin: 0 0 1rem; }
+  ul.checklist li { padding: 0.25rem 0; font-size: 0.9375rem; line-height: 1.55; }
+  code.status {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--soft);
+    background: none;
+    padding: 0;
+    margin-right: 0.4rem;
+  }
+  .loop {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-tint);
+    border-radius: 0 4px 4px 0;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .loop strong { color: var(--ink); }
+
+  /* --- notes / amendments --- */
+  #notes details, #amendments details {
+    border-bottom: 1px solid var(--rule);
+    padding: 0.5rem 0;
+  }
+  #notes summary, #amendments summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9375rem;
+  }
+  #amendments details p { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.9375rem; }
+
+  @media (max-width: 640px) {
+    .task dl, .verification dl, details.meta dl { grid-template-columns: 1fr; }
+    h1 { font-size: 1.75rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header>
+    <h1>Plan: One design-taste skill, and the design-skill cleanup</h1>
+    <details class="meta">
+      <summary>Metadata</summary>
+      <dl>
+        <dt>created</dt>      <dd>2026-12-08T13:10:00Z</dd>
+        <dt>modified</dt>     <dd>2026-12-08T13:10:00Z, 2026-12-08T13:27:00Z, 2026-12-08T14:05:00Z</dd>
+        <dt>commits</dt>      <dd>d37fec5b08de1c7144ced91a7615b4dbcab3bea1 (base), 94b66ab3a88b4fa684c57189d27dd72296c3762d (moves), 82e0ca71f468bccb8fc1eaded6231a481ee0b835 (build), df1af0c9dd75f3b3efc1b6ec36112b88c312d29f (review fixes)</dd>
+        <dt>agent name</dt>   <dd>Claude Opus 5.5 (Claude Code)</dd>
+        <dt>session id</dt>   <dd>2d8f231b-87b0-402e-9788-65b94ca46c61</dd>
+        <dt>back refs</dt>    <dd>specs/plugin-scope-inline-rules-vendor-skills.html</dd>
+        <dt>forward refs</dt> <dd>None yet.</dd>
+      </dl>
+    </details>
+  </header>
+
+  <figure>
+    <svg viewBox="0 0 960 344" role="img" aria-labelledby="hero-t hero-d" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, sans-serif">
+      <title id="hero-t">Design skills before and after this plan</title>
+      <desc id="hero-d">Before: eight design skills. emil-design-eng, ui-rules and typography merge into one new skill, design-taste, which holds the taste defaults and screen checks, typography and print, and the motion material adapted from Emil Kowalski under MIT. ux-design is unchanged. diagram-design stays and falls back to the design-taste defaults. svg-generate stays. d3-viz and infographic-builder are deleted. After: four design skills.</desc>
+      <defs>
+        <marker id="hero-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+        </marker>
+      </defs>
+      <g font-size="14" fill="var(--ink)">
+        <text x="8" y="24" font-weight="600">Before: 8 design skills</text>
+        <text x="552" y="24" font-weight="600">After: 4 design skills</text>
+
+        <g font-size="13">
+          <rect x="8" y="52" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--accent)"/>
+          <text x="20" y="70" font-weight="600">emil-design-eng</text><text x="196" y="70" fill="var(--muted)">motion and interaction</text>
+          <rect x="8" y="86" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--accent)"/>
+          <text x="20" y="104" font-weight="600">ui-rules</text><text x="196" y="104" fill="var(--muted)">screen checks</text>
+          <rect x="8" y="120" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--accent)"/>
+          <text x="20" y="138" font-weight="600">typography</text><text x="196" y="138" fill="var(--muted)">type and print</text>
+          <rect x="8" y="166" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="20" y="184" font-weight="600">ux-design</text><text x="196" y="184" fill="var(--muted)">UX critique</text>
+          <rect x="8" y="200" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="20" y="218" font-weight="600">diagram-design</text><text x="196" y="218" fill="var(--muted)">HTML diagram pages</text>
+          <rect x="8" y="234" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="20" y="252" font-weight="600">svg-generate</text><text x="196" y="252" fill="var(--muted)">raw SVG files</text>
+          <rect x="8" y="268" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="20" y="286" font-weight="600">d3-viz</text><text x="196" y="286" fill="var(--muted)">data-driven D3</text>
+          <rect x="8" y="302" width="384" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="20" y="320" font-weight="600">infographic-builder</text><text x="196" y="320" fill="var(--muted)">sourced infographics</text>
+        </g>
+
+        <g stroke="var(--muted)" stroke-width="1.25" fill="none" marker-end="url(#hero-ah)">
+          <path d="M392,65 C470,65 470,99 550,99"/>
+          <path d="M392,99 L550,99"/>
+          <path d="M392,133 C470,133 470,99 550,99"/>
+          <path d="M392,179 L550,179"/>
+          <path d="M392,213 L550,213"/>
+          <path d="M392,247 L550,247"/>
+        </g>
+        <g stroke="var(--rule-solid)" stroke-width="1.25" stroke-dasharray="4 4">
+          <path d="M392,281 L550,281"/>
+          <path d="M392,315 L550,315"/>
+        </g>
+
+        <g font-size="13">
+          <rect x="552" y="52" width="400" height="94" rx="6" fill="var(--accent-tint)" stroke="var(--accent)"/>
+          <text x="568" y="74" font-weight="600" font-size="14">design-taste</text>
+          <text x="568" y="96" fill="var(--muted)">taste defaults and screen checks</text>
+          <text x="568" y="114" fill="var(--muted)">typography and print</text>
+          <text x="568" y="132" fill="var(--muted)">motion and interaction, from Emil (MIT)</text>
+          <rect x="552" y="166" width="400" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="568" y="184" font-weight="600">ux-design</text><text x="744" y="184" fill="var(--muted)">unchanged</text>
+          <rect x="552" y="200" width="400" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="568" y="218" font-weight="600">diagram-design</text><text x="744" y="218" fill="var(--muted)">defaults from design-taste</text>
+          <rect x="552" y="234" width="400" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="568" y="252" font-weight="600">svg-generate</text><text x="744" y="252" fill="var(--muted)">kept</text>
+          <text x="568" y="286" fill="var(--muted)" text-decoration="line-through">d3-viz</text><text x="744" y="286" fill="var(--muted)">deleted</text>
+          <text x="568" y="320" fill="var(--muted)" text-decoration="line-through">infographic-builder</text><text x="744" y="320" fill="var(--muted)">deleted</text>
+        </g>
+      </g>
+    </svg>
+    <figcaption>Three skills merge into design-taste. Two are deleted. svg-generate stays because nine pi-harness agents load it by path.</figcaption>
+  </figure>
+
+  <section id="purpose">
+    <h2>Purpose</h2>
+    <p>Give every harness one skill that carries the user's design taste. The principles were set in an interactive session on 2026-12-08, recorded in Notes. The skill joins those defaults with the screen checks, typography rules and Emil Kowalski's motion craft. The plan also retires the overlapping skills, settles the Emil license, and removes design rules from Pi's instructions that the user said are not theirs.</p>
+  </section>
+
+  <section id="problem">
+    <h2>Problem</h2>
+    <p><strong>Taste lives in the wrong place.</strong> Claude Code and Codex point at <code>ui-rules</code> and carry no taste at all. Pi's <code>AGENTS.md</code> carries a block of standing rules: true black, white text, information-dense, no card or pill chrome, no looping animation, mock-first. The user confirmed that only two of them are their taste: minimal copy and no em dashes. The mock-first rule also sends agents to an <code>html-communication</code> skill that does not exist.</p>
+    <p><strong>Three skills overlap and disagree.</strong> <code>emil-design-eng</code>, <code>ui-rules</code> and <code>typography</code> each own a slice of building one screen, and each points at the others. <code>ui-rules</code> spends the accent on the main action, while the user chose accent for state only. Pi's true-black rule conflicts with <code>typography</code>'s near-black dark mode. The user chose near-black, so <code>typography</code> was right.</p>
+    <p><strong>Loose ends.</strong> <code>emil-design-eng</code>'s provenance says "Resolve licensing before redistribution" in a public repository, but upstream is MIT. <code>d3-viz</code> and <code>infographic-builder</code> go unused. <code>diagram-design</code> reads a Pi-only path, <code>.pi/diagram-design/style-guide.md</code>, and stops to ask the user when the file is missing, which stalls unattended runs.</p>
+    <figure>
+      <svg viewBox="0 0 960 300" role="img" aria-labelledby="prob-t prob-d" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, sans-serif">
+        <title id="prob-t">What each harness loads about design today</title>
+        <desc id="prob-d">Three columns. Claude Code's CLAUDE.md and Codex's AGENTS.md only point at ui-rules. Pi's AGENTS.md points at ui-rules and adds rules the user does not hold: true black with white text, information-dense, no card or pill chrome, no looping animation, and mock-first through a missing html-communication skill. It also holds two rules the user keeps: minimal copy and no em dashes. Below, two conflicts between skills: typography forbids pure white on pure black while Pi requires it, and ui-rules puts the accent on the main action while the user chose accent for state only.</desc>
+        <g font-size="13" fill="var(--ink)">
+          <rect x="8" y="8" width="296" height="190" rx="6" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="24" y="34" font-weight="600" font-size="14">Claude Code</text>
+          <text x="24" y="54" fill="var(--muted)">~/.claude/CLAUDE.md</text>
+          <text x="24" y="86">points at ui-rules</text>
+          <text x="24" y="108" fill="var(--muted)">no taste rules</text>
+
+          <rect x="332" y="8" width="296" height="190" rx="6" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="348" y="34" font-weight="600" font-size="14">Codex</text>
+          <text x="348" y="54" fill="var(--muted)">~/.codex/AGENTS.md</text>
+          <text x="348" y="86">points at ui-rules</text>
+          <text x="348" y="108" fill="var(--muted)">no taste rules</text>
+
+          <rect x="656" y="8" width="296" height="190" rx="6" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="672" y="34" font-weight="600" font-size="14">Pi</text>
+          <text x="672" y="54" fill="var(--muted)">~/.pi/agent/AGENTS.md</text>
+          <text x="672" y="86">points at ui-rules</text>
+          <text x="672" y="108"><tspan fill="var(--accent)" font-weight="600">not theirs</tspan>  true black, dense, no cards</text>
+          <text x="672" y="128"><tspan fill="var(--accent)" font-weight="600">not theirs</tspan>  no looping animation</text>
+          <text x="672" y="148"><tspan fill="var(--accent)" font-weight="600">broken</tspan>  mock-first via missing skill</text>
+          <text x="672" y="168"><tspan font-weight="600">kept</tspan>  minimal copy, no em dashes</text>
+
+          <rect x="8" y="218" width="944" height="74" rx="6" fill="var(--bg)" stroke="var(--rule-solid)"/>
+          <text x="24" y="242" font-weight="600">Conflicting defaults</text>
+          <text x="24" y="264" fill="var(--muted)">typography: never pure white on pure black   vs   Pi: #000 with white text</text>
+          <text x="24" y="284" fill="var(--muted)">ui-rules: accent on the main action   vs   chosen: accent for focus, links and selection only</text>
+        </g>
+      </svg>
+      <figcaption>Before: two harnesses carry no taste, and the third carries rules the user does not hold.</figcaption>
+    </figure>
+  </section>
+
+  <section id="solution">
+    <h2>Solution</h2>
+    <p><strong>One skill, <code>design-taste</code>.</strong> It starts as a rename of <code>emil-design-eng</code>, so its history follows, and absorbs the other two skills:</p>
+    <ul>
+      <li>every <code>ui-rules</code> rule goes into its body;</li>
+      <li><code>typography</code>'s rules, print guide and starter CSS become reference files that load only when needed;</li>
+      <li>the motion material is refreshed from Emil's upstream repository at a pinned commit and credited under the MIT license.</li>
+    </ul>
+    <p>The body holds the defaults from the session, the screen checks and a mode router. A short block in all three instruction files keeps the two copy rules always on and points at the skill.</p>
+    <p><strong>Defaults lose to the project.</strong> Precedence is:</p>
+    <ol>
+      <li>the request;</li>
+      <li>the project's design system;</li>
+      <li>the design-taste defaults.</li>
+    </ol>
+    <p>The firm checks hold whatever wins. <code>diagram-design</code> uses the same defaults when a project has no style guide of its own, and never stops to ask.</p>
+    <div class="tw">
+    <table>
+      <thead><tr><th scope="col">Token</th><th scope="col">Light</th><th scope="col">Dark</th><th scope="col">Contrast on bg (light / dark)</th></tr></thead>
+      <tbody>
+        <tr><td><code>--bg</code></td><td><code>#fafafa</code></td><td><code>#121212</code></td><td></td></tr>
+        <tr><td><code>--text</code></td><td><code>#222222</code></td><td><code>#e3e3e3</code></td><td class="n">15.24 / 14.60</td></tr>
+        <tr><td><code>--text-muted</code></td><td><code>#5c5c5c</code></td><td><code>#9a9a9a</code></td><td class="n">6.41 / 6.66</td></tr>
+        <tr><td><code>--ok</code></td><td><code>#1a7f37</code></td><td><code>#3fb950</code></td><td class="n">4.87 / 7.37</td></tr>
+        <tr><td><code>--danger</code></td><td><code>#cf222e</code></td><td><code>#ff6b6b</code></td><td class="n">5.13 / 6.75</td></tr>
+        <tr><td><code>--accent</code></td><td colspan="2">none by default: picked per piece and named in the reply</td><td>4.5:1 as link text, 3:1 as focus ring</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <figure>
+      <svg viewBox="0 0 960 280" role="img" aria-labelledby="sol-t sol-d" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, sans-serif">
+        <title id="sol-t">How a design value is chosen after this plan</title>
+        <desc id="sol-d">A three-layer stack, read from the top, where the first layer that sets a value wins: the request, then the project's design system, then the design-taste defaults. Beside the stack, a bar spanning all three layers: the firm checks always apply. Below, the always-on block in CLAUDE.md, Codex AGENTS.md and Pi AGENTS.md loads design-taste. diagram-design without a project style guide uses the bottom layer.</desc>
+        <defs>
+          <marker id="sol-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+        <g font-size="13" fill="var(--ink)">
+          <text x="8" y="20" fill="var(--muted)">First layer that sets a value wins</text>
+          <rect x="8" y="32" width="600" height="44" rx="6" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="24" y="59"><tspan font-weight="600">1  Request</tspan><tspan fill="var(--muted)">   tokens or instructions in the prompt</tspan></text>
+          <rect x="8" y="84" width="600" height="44" rx="6" fill="var(--paper-2)" stroke="var(--rule-solid)"/>
+          <text x="24" y="111"><tspan font-weight="600">2  Project design system</tspan><tspan fill="var(--muted)">   tokens, fonts, components</tspan></text>
+          <rect x="8" y="136" width="600" height="44" rx="6" fill="var(--accent-tint)" stroke="var(--accent)"/>
+          <text x="24" y="163"><tspan font-weight="600">3  design-taste defaults</tspan><tspan fill="var(--muted)">   the token table above, motion timing</tspan></text>
+          <path d="M624,40 L624,172" stroke="var(--muted)" stroke-width="1.25" marker-end="url(#sol-ah)"/>
+
+          <rect x="648" y="32" width="304" height="148" rx="6" fill="var(--paper-2)" stroke="var(--ink)"/>
+          <text x="664" y="56" font-weight="600">Firm checks always apply</text>
+          <text x="664" y="80" fill="var(--muted)">4.5:1 text contrast</text>
+          <text x="664" y="100" fill="var(--muted)">44x44 tap targets, 16px inputs</text>
+          <text x="664" y="120" fill="var(--muted)">no hover-only actions</text>
+          <text x="664" y="140" fill="var(--muted)">errors in words, not color alone</text>
+          <text x="664" y="160" fill="var(--muted)">links colored and underlined</text>
+
+          <rect x="8" y="204" width="600" height="68" rx="6" fill="var(--bg)" stroke="var(--rule-solid)"/>
+          <text x="24" y="228" font-weight="600">Always-on block, same four bullets in each file</text>
+          <text x="24" y="250" fill="var(--muted)">CLAUDE.md, Codex AGENTS.md, Pi AGENTS.md: minimal copy, no em dashes,</text>
+          <text x="24" y="266" fill="var(--muted)">mocks only when asked, load design-taste for UI work</text>
+          <rect x="648" y="204" width="304" height="68" rx="6" fill="var(--bg)" stroke="var(--rule-solid)"/>
+          <text x="664" y="228" font-weight="600">diagram-design</text>
+          <text x="664" y="250" fill="var(--muted)">no project guide: layer 3,</text>
+          <text x="664" y="266" fill="var(--muted)">reported, never blocks</text>
+        </g>
+      </svg>
+      <figcaption>After: the project wins over the defaults, and the firm checks win over everything.</figcaption>
+    </figure>
+  </section>
+
+  <section id="acceptance">
+    <h2>Acceptance Criteria</h2>
+    <ul>
+      <li class="criterion" id="ac-viz-removed">
+        <p>The <code>skills/d3-viz/</code> and <code>skills/infographic-builder/</code> folders are gone. Neither name appears in any of these:</p>
+        <ul>
+          <li>tracked files under <code>skills/</code>;</li>
+          <li><code>README.md</code>;</li>
+          <li><code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code> and <code>~/.pi/agent/AGENTS.md</code>.</li>
+        </ul>
+        <p><code>skills/svg-generate/</code> still exists, and neither its description nor its evals name either deleted skill. In <code>~/.claude/settings.json</code>, <code>skillOverrides</code> has no <code>d3-viz</code> or <code>infographic-builder</code> key, still has <code>"svg-generate": "off"</code>, and holds 28 entries, down from 30.</p>
+      </li>
+      <li class="criterion" id="ac-one-skill">
+        <p><code>skills/design-taste/</code> exists. <code>skills/emil-design-eng/</code>, <code>skills/ui-rules/</code> and <code>skills/typography/</code> do not. Its <code>SKILL.md</code> has:</p>
+        <ul>
+          <li><code>name: design-taste</code>;</li>
+          <li>a description of at most 1,024 characters that covers UI building, screen checks, typography, print and motion;</li>
+          <li>a body of at most 200 lines in which every link resolves.</li>
+        </ul>
+        <p>Git records the Emil files as renames into <code>skills/design-taste/</code>.</p>
+      </li>
+      <li class="criterion" id="ac-license">
+        <p><code>skills/design-taste/NOTICE.md</code> reproduces two license notices:</p>
+        <ul>
+          <li>the MIT license of <code>github.com/emilkowalski/skills</code>, with the line <code>Copyright (c) 2026 Emil Kowalski</code>;</li>
+          <li>the Typography Handbook MIT notice (Kenneth Wang), carried over from <code>typography/LICENSES.md</code>.</li>
+        </ul>
+        <p><code>references/provenance.md</code> names upstream commit <code>f2a50de0df80919bea4a498af1c7d2b38bce5ebf</code> and maps every Emil-derived file to its upstream source. No file in the package still says "Resolve licensing".</p>
+      </li>
+      <li class="criterion" id="ac-motion-refresh">
+        <p>Every Emil-derived file has been compared with its upstream source at that commit. Provenance records, for each one, what was kept, changed or dropped. The refresh adds three files and one section:</p>
+        <ul>
+          <li><code>references/choreography.md</code>, from <code>choreograph</code>;</li>
+          <li><code>references/animation-performance.md</code>, from <code>animation-performance</code>;</li>
+          <li><code>references/gestures.md</code>, from <code>gestures</code>;</li>
+          <li>a <code>## Subtract</code> section in <code>workflows/review-motion.md</code>, from <code>remove-animations</code>.</li>
+        </ul>
+        <p>The router reaches the modes <code>apply</code>, <code>review</code>, <code>opportunities</code>, <code>improve</code>, <code>name</code>, <code>apple</code> and <code>prototype</code>. The text <code>prototype logic</code> appears nowhere in the package.</p>
+      </li>
+      <li class="criterion" id="ac-tokens">
+        <p><code>references/tokens.md</code> holds one CSS block. Its colors are exactly the values in the Solution table: light under <code>:root</code>, dark under <code>@media (prefers-color-scheme: dark)</code>. It also sets:</p>
+        <ul>
+          <li>the system font stack, and <code>ui-monospace</code> for numbers;</li>
+          <li>a 16px body size and 44px rows;</li>
+          <li>the spacing scale 4, 8, 16, 24 and 32;</li>
+          <li><code>--ease-out: cubic-bezier(0.23, 1, 0.32, 1)</code>, <code>--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)</code> and <code>--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)</code>.</li>
+        </ul>
+        <p>It sets no accent hue. <code>templates/typography.css</code> uses the same six surface and text values. <code>validate.py</code> prints the eight text-pair contrasts from the table, and each is 4.5:1 or better.</p>
+      </li>
+      <li class="criterion" id="ac-defaults-text">
+        <p><code>SKILL.md</code> states the precedence: the request, then the project's design system, then these defaults. The firm checks never give way. It also states each default:</p>
+        <ul>
+          <li><strong>Color mode:</strong> follow the OS, and design light and dark with equal care.</li>
+          <li><strong>Density:</strong> roomy. 16px body text and 44px rows, grouped by whitespace before rules.</li>
+          <li><strong>Type:</strong> system fonts, with tabular or mono figures.</li>
+          <li><strong>Buttons:</strong> drawn in the text color.</li>
+          <li><strong>Accent:</strong> one hue, picked per piece and named in the reply, marking only focus, links and the current selection.</li>
+          <li><strong>Status:</strong> red and green only for status, always with text or an icon.</li>
+          <li><strong>Copy:</strong> minimal copy and no em dashes.</li>
+          <li><strong>Motion:</strong>
+            <ul>
+              <li>polished feedback: a press, a hover on pointer devices, and enter and exit on menus and dialogs;</li>
+              <li>press 100 to 160ms, menus 150 to 250ms, routine UI under 300ms;</li>
+              <li>springs only for drag and gestures;</li>
+              <li>a gentler equivalent under reduced motion;</li>
+              <li>only <code>transform</code> and <code>opacity</code>, never <code>transition: all</code>.</li>
+            </ul>
+          </li>
+          <li><strong>Mocks:</strong> build directly. Make mocks only on request, published as a claude.ai Artifact when that tool exists, otherwise as a local HTML file whose path is reported.</li>
+        </ul>
+        <p>It carries every <code>ui-rules</code> rule, with the accent rule rewritten to the one above.</p>
+      </li>
+      <li class="criterion" id="ac-no-em-dash">No file under <code>skills/design-taste/</code> contains an em dash (U+2014), and <code>validate.py</code> exits non-zero on a copy where one is added.</li>
+      <li class="criterion" id="ac-always-on">
+        <p>Three files each carry the same four bullets:</p>
+        <ul>
+          <li><code>~/.claude/CLAUDE.md</code>, section 8;</li>
+          <li><code>~/.codex/AGENTS.md</code>, section 7;</li>
+          <li><code>~/.pi/agent/AGENTS.md</code>, its design section.</li>
+        </ul>
+        <p>The bullets are: minimal copy; no em dashes; mocks only on request, as an Artifact or a local file; and load <code>design-taste</code> to check every screen. None of the three files still contains any of these: <code>ui-rules</code>, <code>html-communication</code>, "true black", <code>#000</code>, "Information-dense", "card/pill" or "repainting".</p>
+      </li>
+      <li class="criterion" id="ac-diagram">
+        <p><code>diagram-design</code> reads its project style guide from <code>.agents/diagram-design/style-guide.md</code>, and the string <code>.pi/diagram-design</code> appears nowhere in the package. With no request tokens and no project guide, it builds with its bundled defaults and reports <code>style-guide source: design-taste defaults</code> without asking.</p>
+        <p>The bundled defaults use the design-taste values:</p>
+        <ul>
+          <li>light: paper <code>#fafafa</code>, ink <code>#222222</code>, muted <code>#5c5c5c</code>;</li>
+          <li>dark: paper <code>#121212</code>, ink <code>#e3e3e3</code>, muted <code>#9a9a9a</code>.</li>
+        </ul>
+        <p><code>template.html</code>, <code>template-dark.html</code> and <code>template-full.html</code> carry the same values, with <code>--color-accent: &#123;&#123;ACCENT&#125;&#125;</code> so each diagram must choose its accent. Onboarding runs only when the user asks to set up a project style, and <code>validate_diagram.py --package assets</code> still passes.</p>
+      </li>
+      <li class="criterion" id="ac-evals">
+        <p><code>skills/design-taste/evals/evals.json</code> has 29 cases, every ID starting <code>design-taste-</code>:</p>
+        <ul>
+          <li>19 from <code>emil-design-eng</code>: the logic-prototype case is dropped, and the static-styling and D3 boundary cases are rewritten;</li>
+          <li>3 from <code>ui-rules</code>, with the accent assertion updated;</li>
+          <li>3 from <code>typography</code>, with the dark values updated;</li>
+          <li>4 new: <code>defaults-no-system</code>, <code>project-wins</code>, <code>mocks-on-request</code> and <code>polish-default</code>.</li>
+        </ul>
+        <p><code>diagram-design</code> gains one case for the never-blocking fallback. <code>validate-cases.mjs</code> passes. One approved live run shows a plain UI prompt loading <code>design-taste</code> without being asked to.</p>
+      </li>
+      <li class="criterion" id="ac-refs-swept">
+        <p>The remaining references are updated:</p>
+        <ul>
+          <li><code>README.md</code> describes <code>design-taste</code> and its validator command;</li>
+          <li><code>skills/ux-design/SKILL.md</code> links to <code>design-taste</code>;</li>
+          <li><code>SKILL-AUTHORING-REVIEW.md</code> opens with a dated note on the merge and deletions.</li>
+        </ul>
+        <p>Outside <code>specs/</code>, that review file and design-taste's provenance, maintenance and validator files, no tracked file matches <code>emil-design-eng|ui-rules|skills/typography|\.\./typography/</code>.</p>
+      </li>
+    </ul>
+    <p><strong>Non-goals:</strong></p>
+    <ul>
+      <li>Re-skinning <code>diagram-design</code>'s 44 example and template HTML files beyond the three templates. The examples keep their palette, and the workflow says colors come only from the resolved style guide.</li>
+      <li>Upstream Emil skills outside the four chosen parts: <code>animate-expo</code>, <code>mobile-native</code>, <code>write-swift</code>, <code>ask-emil</code>, <code>ask-sonner</code>, <code>break-ui</code>, <code>fix-layout-shift</code>, <code>learn-taste</code> and <code>pick-ui-library</code>.</li>
+      <li>The <code>prototype logic</code> mode.</li>
+      <li>A fixed default accent hue.</li>
+      <li>Changes to <code>ux-design</code> beyond its link.</li>
+      <li>Changes to <code>shadcn-vue</code>, <code>skills/synced/</code> or <code>skills/sentry-cli/</code>.</li>
+      <li>Changes to <code>pi-harness</code>, <code>ceo-agents</code> or any project's design system.</li>
+      <li>The full eval matrix across three capability profiles. The definitions are validated, and one live trigger run is made.</li>
+    </ul>
+    <p><strong>Constraints:</strong></p>
+    <ul>
+      <li><strong>Public repository:</strong> committed files use <code>~/</code> paths and never a username or absolute home path.</li>
+      <li><strong><code>~/.claude</code> is a git checkout with unrelated changes:</strong> edit <code>CLAUDE.md</code> and <code>settings.json</code> in place and never commit there. Back up <code>settings.json</code> first, read only the keys involved, and never print it.</li>
+      <li><strong>Untrusted upstream:</strong> Emil's repository is fetched into a fresh scratch folder, read as data, and none of its scripts run.</li>
+      <li><strong>No em dashes:</strong> new text written by this plan contains none.</li>
+      <li><strong>Pi restart:</strong> Pi keeps the skill list it found at startup, so restart it before any Pi check.</li>
+      <li><strong>Commits:</strong> commit and push only when the build invocation says to.</li>
+    </ul>
+    <p><strong>Open decisions:</strong> None blocking. These defaults were filled in during planning rather than chosen in the session; change any of them before the build:</p>
+    <ul>
+      <li>dropping <code>prototype logic</code>, because the chosen "interaction prototypes" covers UI only;</li>
+      <li>light muted <code>#5c5c5c</code>, set to match dark muted's 6.6:1 contrast;</li>
+      <li>the status colors in the token table;</li>
+      <li>the project style path <code>.agents/diagram-design/style-guide.md</code>. No project uses the old <code>.pi/</code> path today.</li>
+    </ul>
+  </section>
+
+  <section id="coverage">
+    <h2>Coverage</h2>
+    <div class="tw">
+    <table>
+      <thead><tr><th scope="col">Criterion</th><th scope="col">Tasks</th><th scope="col">Verification</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="#ac-viz-removed">Two skills deleted, svg-generate kept</a></td>
+          <td><a href="#task-remove-viz">1. Delete d3-viz and infographic-builder</a><br><a href="#task-prune-overrides">2. Prune stale overrides</a></td>
+          <td><a href="#verify-viz-gone">Folders and references gone</a><br><a href="#verify-overrides">Override keys</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-one-skill">One design-taste skill</a></td>
+          <td><a href="#task-move-packages">3. Move packages</a><br><a href="#task-router">7. Write SKILL.md</a><br><a href="#task-validator">8. Rewrite validate.py</a></td>
+          <td><a href="#verify-move">Renames recorded</a><br><a href="#verify-router">Lint and validate</a><br><a href="#verify-validator">Validator passes</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-license">License and provenance</a></td>
+          <td><a href="#task-notice">4. NOTICE and provenance</a></td>
+          <td><a href="#verify-notice">Notice strings present</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-motion-refresh">Motion refreshed from upstream</a></td>
+          <td><a href="#task-refresh-upstream">5. Refresh from upstream</a></td>
+          <td><a href="#verify-refresh">New leaves and modes</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-tokens">Exact tokens</a></td>
+          <td><a href="#task-tokens">6. Tokens and typography.css</a><br><a href="#task-validator">8. Rewrite validate.py</a></td>
+          <td><a href="#verify-tokens">Token values and contrast</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-defaults-text">Defaults stated in SKILL.md</a></td>
+          <td><a href="#task-router">7. Write SKILL.md</a></td>
+          <td><a href="#verify-router">Lint and validate</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-no-em-dash">No em dashes</a></td>
+          <td><a href="#task-refresh-upstream">5. Refresh from upstream</a><br><a href="#task-validator">8. Rewrite validate.py</a></td>
+          <td><a href="#verify-validator">Validator passes</a><br><a href="#verify-validator-negative">Validator rejects bad copies</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-always-on">Always-on block in three files</a></td>
+          <td><a href="#task-always-on">10. Always-on block</a></td>
+          <td><a href="#verify-always-on">Bullets present, old rules gone</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-diagram">diagram-design defaults</a></td>
+          <td><a href="#task-diagram-defaults">12. Path and fallback</a></td>
+          <td><a href="#verify-diagram-path">Path and package check</a><br><a href="#verify-diagram-render">Unattended diagram</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-evals">Evals</a></td>
+          <td><a href="#task-evals">9. Assemble evals</a><br><a href="#task-diagram-defaults">12. Path and fallback</a></td>
+          <td><a href="#verify-evals">Definitions valid</a><br><a href="#verify-trigger">Live trigger run</a><br><a href="#verify-diagram-path">Path and package check</a></td>
+        </tr>
+        <tr>
+          <td><a href="#ac-refs-swept">References swept</a></td>
+          <td><a href="#task-sweep-refs">11. Sweep references</a></td>
+          <td><a href="#verify-sweep">No stale names</a></td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="files" class="files">
+    <h2>Relevant Files</h2>
+
+    <h3>Existing Files</h3>
+    <ul>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/SKILL.md</code>: router to rename and rewrite as <code>design-taste/SKILL.md</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/provenance.md</code>: the "Resolve licensing" sentence to remove; gains the upstream map.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/maintenance.md</code>: layout and retired names to update.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/motion-principles.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/motion-standards.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/design-engineering-catalog.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/apple-design.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/animation-vocabulary.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/references/animation-plan-template.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/workflows/apply-motion.md</code>: refreshed from <code>animate</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/workflows/review-motion.md</code>: refreshed; gains <code>## Subtract</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/workflows/improve-motion.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/workflows/find-opportunities.md</code>: refreshed from upstream.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/workflows/prototype.md</code>: refreshed; logic mode removed.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/scripts/validate.py</code>: rewritten for the new package.</li>
+      <li><span class="tag existing">existing</span> <code>skills/emil-design-eng/evals/evals.json</code>: 20 cases; base of the merged suite.</li>
+      <li><span class="tag existing">existing</span> <code>skills/ui-rules/SKILL.md</code>: rules moved into the new body; folder deleted.</li>
+      <li><span class="tag existing">existing</span> <code>skills/ui-rules/evals/evals.json</code>: 3 cases migrated.</li>
+      <li><span class="tag existing">existing</span> <code>skills/typography/SKILL.md</code>: body becomes <code>references/typography.md</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/typography/references/print.md</code>: moved unchanged apart from em dashes.</li>
+      <li><span class="tag existing">existing</span> <code>skills/typography/templates/typography.css</code>: moved and retuned to the tokens.</li>
+      <li><span class="tag existing">existing</span> <code>skills/typography/LICENSES.md</code>: becomes part of <code>NOTICE.md</code>.</li>
+      <li><span class="tag existing">existing</span> <code>skills/typography/evals/evals.json</code>: 3 cases migrated.</li>
+      <li><span class="tag existing">existing</span> <code>skills/d3-viz/SKILL.md</code>: deleted with its folder.</li>
+      <li><span class="tag existing">existing</span> <code>skills/infographic-builder/SKILL.md</code>: deleted with its folder.</li>
+      <li><span class="tag existing">existing</span> <code>skills/svg-generate/SKILL.md</code>: description drops two names.</li>
+      <li><span class="tag existing">existing</span> <code>skills/svg-generate/evals/evals.json</code>: one assertion reworded.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/SKILL.md</code>: description, boundaries, style-guide section.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/references/onboarding.md</code>: path and opt-in onboarding.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/references/default-style-guide.md</code>: token table retuned.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/assets/template.html</code>: <code>:root</code> retuned.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/assets/template-dark.html</code>: <code>:root</code> retuned.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/assets/template-full.html</code>: <code>:root</code> retuned.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/evals/evals.json</code>: gains the fallback case.</li>
+      <li><span class="tag existing">existing</span> <code>skills/diagram-design/scripts/validate_diagram.py</code>: run only; its <code>&#123;&#123;...&#125;&#125;</code> placeholder rule enforces the per-diagram accent.</li>
+      <li><span class="tag existing">existing</span> <code>skills/ux-design/SKILL.md</code>: line 68 link.</li>
+      <li><span class="tag existing">existing</span> <code>README.md</code>: line 25 sentence and the validator command at line 73.</li>
+      <li><span class="tag existing">existing</span> <code>SKILL-AUTHORING-REVIEW.md</code>: dated note at the top; history left as is.</li>
+      <li><span class="tag existing">existing</span> <code>evals/scripts/validate-cases.mjs</code>: run only.</li>
+      <li><span class="tag existing">existing</span> <code>skills/authoring-skills/scripts/lint_skill.py</code>: run only.</li>
+      <li><span class="tag existing">existing</span> <code>skills/authoring-skills/scripts/run_fresh_session.py</code>: run only, once, after approval.</li>
+      <li><span class="tag existing">existing</span> <code>skills/authoring-skills/scripts/trace_skill_use.py</code>: run only.</li>
+    </ul>
+    <p>Outside this repository, all confirmed on disk on 2026-12-08:</p>
+    <ul>
+      <li><code>~/.claude/CLAUDE.md</code>: section 8 "UI rules" (line 57 to 59) becomes "Design taste".</li>
+      <li><code>~/.codex/AGENTS.md</code>: section 7 "UI rules" (line 96 to 98) becomes "Design taste".</li>
+      <li><code>~/.pi/agent/AGENTS.md</code>: section "0. Visual and design work" (line 72 to 77) becomes "0. Design taste".</li>
+      <li><code>~/.claude/settings.json</code>: two <code>skillOverrides</code> keys removed.</li>
+      <li><code>~/Code/pi-harness/.pi/agents/*.md</code>: read only; the reason <code>svg-generate</code> stays.</li>
+    </ul>
+
+    <h3>New Files</h3>
+    <ul>
+      <li><span class="tag new">new</span> <code>skills/design-taste/</code>: the package, created by <code>git mv</code> from <code>skills/emil-design-eng/</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/NOTICE.md</code>: both MIT notices.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/tokens.md</code>: the CSS token block and usage notes.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/typography.md</code>: web type rules from <code>typography/SKILL.md</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/print.md</code>: moved from <code>typography</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/templates/typography.css</code>: moved from <code>typography</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/choreography.md</code>: from upstream <code>choreograph</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/animation-performance.md</code>: from upstream <code>animation-performance</code>.</li>
+      <li><span class="tag new">new</span> <code>skills/design-taste/references/gestures.md</code>: from upstream <code>gestures</code>.</li>
+    </ul>
+  </section>
+
+  <section id="phases">
+    <h2>Implementation Phases</h2>
+    <p><strong>IMPORTANT:</strong> Execute every phase and task step by step, in order, top to bottom.</p>
+    <p>Status markers: <code>[]</code> idle · <code>[wip]</code> in progress · <code>[x]</code> complete · <code>[f]</code> failed. All start as <code>[]</code>; the Build Plan workflow updates them as it works.</p>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 1: Retire d3-viz and infographic-builder</h3>
+      <p>Small and independent, so it goes first and shrinks the later reference sweep. <code>svg-generate</code> stays because nine <code>pi-harness</code> agents load it by absolute path.</p>
+
+      <div class="task" id="task-remove-viz">
+        <h4><code class="status">[x]</code> 1. Delete d3-viz and infographic-builder</h4>
+        <p><strong>Files:</strong> <code>skills/d3-viz/</code>, <code>skills/infographic-builder/</code> (deleted); <code>skills/diagram-design/SKILL.md</code>; <code>skills/svg-generate/SKILL.md</code>; <code>skills/svg-generate/evals/evals.json</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> <code>git rm -r skills/d3-viz skills/infographic-builder</code>.</li>
+          <li><code class="status">[x]</code> In <code>diagram-design/SKILL.md</code>, end the description with "Use svg-generate when a raw .svg file is the deliverable. Not for data-driven charts or sourced infographics." instead of the sentence naming three skills.</li>
+          <li><code class="status">[x]</code> In its Boundaries list, replace the <code>d3-viz</code> and <code>infographic-builder</code> bullets with one: "marks derive from data, scales, simulation, or runtime interaction, or claims and citations drive the piece: say this skill does not cover it rather than forcing a diagram;".</li>
+          <li><code class="status">[x]</code> End <code>svg-generate</code>'s description with "use diagram-design for a polished standalone HTML diagram page. Not for data-driven charts or sourced infographics." instead of the D3 and infographic-builder clauses.</li>
+          <li><code class="status">[x]</code> Change its eval assertion "Discovers svg-generate rather than D3 or infographic-builder." to "Discovers svg-generate rather than diagram-design."</li>
+        </ul>
+        <div class="verification" id="verify-viz-gone">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">Both folders are absent. <code>svg-generate/SKILL.md</code> exists. <code>git grep</code> over <code>skills</code> and <code>README.md</code> finds neither name, except in <code>skills/emil-design-eng/</code>, whose two mentions (SKILL.md line 37 and the <code>boundary-d3</code> eval) tasks 7 and 9 rewrite. The global validation repeats this grep with no exclusion. The three instruction files have no match. <code>validate-cases.mjs</code> still passes without the two eval suites.</dd>
+            <dt>Command</dt><dd class="command"><code>test ! -e skills/d3-viz &amp;&amp; test ! -e skills/infographic-builder &amp;&amp; test -f skills/svg-generate/SKILL.md &amp;&amp; ! git grep -nE 'd3-viz|infographic-builder' -- skills README.md ':!skills/emil-design-eng' &amp;&amp; ! grep -nE 'd3-viz|infographic-builder' ~/.claude/CLAUDE.md ~/.codex/AGENTS.md ~/.pi/agent/AGENTS.md &amp;&amp; node evals/scripts/validate-cases.mjs</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. No grep output. The validator prints its pass line and no longer lists the two skills.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. <code>git rm -r</code> removed both folders. Both <code>test ! -e</code> checks and the <code>svg-generate/SKILL.md</code> check passed. <code>git grep</code> (excluding <code>skills/emil-design-eng</code>) and the three instruction files printed nothing. <code>validate-cases.mjs</code>: <code>SKIPPED (gitignored): sentry-cli, synced</code>, <code>VALID: 32 skills, 167 cases, 501 minimum fresh profile runs</code>.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-prune-overrides">
+        <h4><code class="status">[x]</code> 2. Prune stale overrides</h4>
+        <p><strong>Files:</strong> <code>~/.claude/settings.json</code> (outside the repository, never committed)</p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Copy <code>~/.claude/settings.json</code> to <code>~/.claude/settings.json.bak-design-taste-2026-12-08</code>.</li>
+          <li><code class="status">[x]</code> With a short Python script, load the file, delete only <code>skillOverrides["d3-viz"]</code> and <code>skillOverrides["infographic-builder"]</code>, and write it back with its existing indent. Print nothing from the file.</li>
+          <li><code class="status">[x]</code> Leave <code>"svg-generate": "off"</code> in place. Claude Code keeps it hidden, and Pi still uses it.</li>
+        </ul>
+        <div class="verification" id="verify-overrides">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">Neither deleted key remains. <code>svg-generate</code> is still <code>off</code>. Exactly two entries left the map (30 to 28). The file still parses as JSON.</dd>
+            <dt>Command</dt><dd class="command"><code>python3 -c "import json,os;o=json.load(open(os.path.expanduser('~/.claude/settings.json')))['skillOverrides'];print(sorted(k for k in o if k in {'d3-viz','infographic-builder','svg-generate'}), o.get('svg-generate'), len(o))"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and exactly <code>['svg-generate'] off 28</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. Printed exactly <code>['svg-generate'] off 28</code>. The backup is at <code>~/.claude/settings.json.bak-design-taste-2026-12-08</code>. <code>diff</code> of backup against the new file shows exactly two removed lines (the two keys), so formatting is unchanged. Nothing was printed from the file.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>Grep sweeps prove the names are gone. The eval validator proves the repository still validates without the two suites. Both checks run before Phase 2 renames anything, so any failure belongs to this phase.</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>python3 scripts/test_link_skills.py</code>: linking still prunes and creates links correctly with two fewer skills.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 2: Assemble design-taste</h3>
+      <p>Rename the Emil package, then move in the typography files and the screen checks. Settle the license, refresh the motion material from upstream, and write tokens, router, validator and evals. Tasks run in order: each one consumes the files the previous one leaves.</p>
+
+      <div class="task" id="task-move-packages">
+        <h4><code class="status">[x]</code> 3. Move packages into design-taste</h4>
+        <p><strong>Files:</strong> <code>skills/emil-design-eng/</code> → <code>skills/design-taste/</code>; <code>skills/typography/</code> and <code>skills/ui-rules/</code> (moved, then deleted)</p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Copy <code>skills/ui-rules/SKILL.md</code>, <code>skills/ui-rules/evals/evals.json</code> and <code>skills/typography/evals/evals.json</code> into the session scratchpad. Tasks 7 and 9 read them from there.</li>
+          <li><code class="status">[x]</code> <code>git mv skills/emil-design-eng skills/design-taste</code>.</li>
+          <li><code class="status">[x]</code> <code>git mv skills/typography/SKILL.md skills/design-taste/references/typography.md</code>, <code>git mv skills/typography/references/print.md skills/design-taste/references/print.md</code>, <code>git mv skills/typography/templates skills/design-taste/templates</code>, <code>git mv skills/typography/LICENSES.md skills/design-taste/NOTICE.md</code>.</li>
+          <li><code class="status">[x]</code> In <code>references/typography.md</code>:
+            <ul>
+              <li>strip the frontmatter, the "How to apply" steps (the router owns them) and the closing <code>ui-rules</code> pointer;</li>
+              <li>replace sideways links to <code>print.md</code> and the CSS template with plain mentions, because the router loads leaves;</li>
+              <li>keep every rule.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> <code>git rm -r skills/ui-rules skills/typography</code>.</li>
+        </ul>
+        <div class="verification" id="verify-move">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The three old folders are gone. With the changes staged, git reports at least 15 renames out of <code>skills/emil-design-eng/</code> and the four typography moves as renames.</dd>
+            <dt>Command</dt><dd class="command"><code>test -d skills/design-taste &amp;&amp; for d in emil-design-eng ui-rules typography; do test ! -e skills/$d || exit 1; done &amp;&amp; git add -A skills ':!skills/.trash' &amp;&amp; git diff --cached -M --name-status -- skills | grep -cE '^R[0-9]+\s+skills/(emil-design-eng|typography)/'</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and a count of 19 or more (15 Emil files plus 4 typography moves).</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. The first run exited 1 because <code>git rm</code> left an empty <code>skills/typography/references/</code> folder. After <code>rmdir</code>, the rerun printed <code>20</code> renames: 16 Emil files plus the 4 typography moves, with <code>SKILL.md</code> to <code>references/typography.md</code> at R063 and the other three at R100. The 18 <code>skills/.trash/</code> files that <code>git add -A</code> staged were unstaged (see Amendments). Inputs were saved to the scratchpad for tasks 7 and 9.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-notice">
+        <h4><code class="status">[x]</code> 4. Write NOTICE and provenance</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/NOTICE.md</code>, <code>skills/design-taste/references/provenance.md</code></p>
+        <dl class="interfaces">
+          <dt>Produces</dt><dd><code>provenance.md</code> gains a table, <code>| Leaf | Upstream source at f2a50de | Status | Note |</code>. Status is one of <code>kept</code>, <code>changed</code>, <code>new</code>, <code>local</code> or <code>dropped</code>. <a href="#task-refresh-upstream">Task 5</a> fills the rows, and <a href="#task-validator">task 8</a> checks that every leaf has one.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Fetch <code>LICENSE</code> from <code>emilkowalski/skills</code> at <code>f2a50de0df80919bea4a498af1c7d2b38bce5ebf</code> with <code>gh api</code>, and paste it verbatim under "## Emil Kowalski's skills (MIT)" in <code>NOTICE.md</code>, with the repository URL and the commit.</li>
+          <li><code class="status">[x]</code> Keep the moved Typography Handbook text under "## Typography Handbook (MIT)", with its source, notice and adaptation notes. Change only its em dashes.</li>
+          <li><code class="status">[x]</code> Rewrite the head of <code>provenance.md</code> to cover the upstream URL, the commit, the fetch date, MIT, and the leaf table. Drop the "No source revision or license was recorded" paragraph. Keep the old installer and file hashes under "## History".</li>
+        </ul>
+        <div class="verification" id="verify-notice">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The Emil copyright line, the MIT grant sentence and the handbook author are in <code>NOTICE.md</code>. The commit is in provenance. No file in the package says "Resolve licensing".</dd>
+            <dt>Command</dt><dd class="command"><code>grep -c 'Copyright (c) 2026 Emil Kowalski' skills/design-taste/NOTICE.md &amp;&amp; grep -c 'Permission is hereby granted' skills/design-taste/NOTICE.md &amp;&amp; grep -c 'Kenneth Wang' skills/design-taste/NOTICE.md &amp;&amp; grep -c f2a50de0df80919bea4a498af1c7d2b38bce5ebf skills/design-taste/references/provenance.md &amp;&amp; ! grep -rn 'Resolve licensing' skills/design-taste</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. Each count is 1 or more, and the last grep prints nothing.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. Printed <code>1</code>, <code>2</code>, <code>2</code>, <code>1</code>: the Emil copyright line, the MIT grant (once per license), the handbook author, and the commit in provenance. No file says "Resolve licensing".</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-refresh-upstream">
+        <h4><code class="status">[x]</code> 5. Refresh the motion material from upstream</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/references/{motion-principles,motion-standards,design-engineering-catalog,apple-design,animation-vocabulary,animation-plan-template}.md</code>; <code>skills/design-taste/workflows/{apply-motion,review-motion,improve-motion,find-opportunities,prototype}.md</code>; new <code>references/{choreography,animation-performance,gestures}.md</code>; <code>references/provenance.md</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>The leaf table from <a href="#task-notice">task 4</a>.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Download the upstream tarball at the pinned commit into a new, empty scratch folder. Read it as data and run none of its scripts.</li>
+          <li><code class="status">[x]</code> For each pair in the Notes map, diff the local leaf against its upstream source. Fold in upstream changes that fit the chosen principles. Where upstream disagrees with a chosen value, the chosen value wins and provenance says so. Record status and a one-line note per leaf.</li>
+          <li><code class="status">[x]</code> Write the three new leaves from <code>choreograph</code> (with its <code>RECIPES.md</code>), <code>animation-performance</code> (with <code>performance-cheatsheet.md</code>) and <code>gestures</code>.</li>
+          <li><code class="status">[x]</code> Add <code>## Subtract</code> to <code>workflows/review-motion.md</code>, from <code>remove-animations</code>. It finds motion with no purpose (keyboard actions, high-frequency surfaces, decoration) and removes it.</li>
+          <li><code class="status">[x]</code> Remove the logic mode from <code>workflows/prototype.md</code>, and take the picker pattern from upstream <code>prototype</code> and its <code>PICKER.md</code>.</li>
+          <li><code class="status">[x]</code> In every touched leaf:
+            <ul>
+              <li>replace each em dash with a colon, comma, parentheses or a new sentence;</li>
+              <li>drop <code>/skill:</code> examples;</li>
+              <li>keep each leaf under 300 lines, opening with a contents list when it runs past 100.</li>
+            </ul>
+          </li>
+        </ul>
+        <div class="verification" id="verify-refresh">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li>The three new leaves exist.</li>
+                <li><code>review-motion.md</code> has a <code>## Subtract</code> heading.</li>
+                <li>"prototype logic" appears nowhere.</li>
+                <li>Every leaf is under 300 lines.</li>
+                <li>Every Emil-derived leaf has a provenance row, checked by task 8's validator once it exists. Until then, check by eye.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>cd skills/design-taste &amp;&amp; for f in choreography animation-performance gestures; do test -f references/$f.md || exit 1; done &amp;&amp; grep -q '^## Subtract' workflows/review-motion.md &amp;&amp; ! grep -rn 'prototype logic' . &amp;&amp; ! grep -rln '/skill:' . &amp;&amp; awk 'FNR&gt;300{print FILENAME; nextfile}' references/*.md workflows/*.md | (! grep .)</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 with no output.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0 with no output. The first run exited 1 because <code>scripts/validate.py</code> held the literal <code>/skill:</code> it searches for; it now builds that string in two parts. The longest leaf is the catalog at 299 lines after trimming two duplicated lines. Four subagent lanes did the refresh (see Amendments); the 14 Emil-derived leaves each have a provenance row with a note on where the house defaults won.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-tokens">
+        <h4><code class="status">[x]</code> 6. Write tokens and retune typography.css</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/references/tokens.md</code>, <code>skills/design-taste/templates/typography.css</code></p>
+        <dl class="interfaces">
+          <dt>Produces</dt><dd><p>The token names, with values as in the Solution table:</p>
+            <ul>
+              <li><strong>Color:</strong> <code>--bg</code>, <code>--text</code>, <code>--text-muted</code>, <code>--ok</code>, <code>--danger</code>.</li>
+              <li><strong>Type:</strong> <code>--font-sans</code>, <code>--font-mono</code>.</li>
+              <li><strong>Size and spacing:</strong> <code>--size-body: 16px</code>, <code>--row: 44px</code>, <code>--space-1</code> to <code>--space-5</code> (4, 8, 16, 24, 32px).</li>
+              <li><strong>Easing:</strong> <code>--ease-out</code>, <code>--ease-in-out</code>, <code>--ease-drawer</code>.</li>
+            </ul>
+            <p><code>--accent</code> is declared by each piece, never in this file. <a href="#task-router">Task 7</a> and <a href="#task-diagram-defaults">task 12</a> quote these values, and <a href="#task-validator">task 8</a> checks them.</p></dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Write <code>tokens.md</code> with:
+            <ul>
+              <li>one fenced CSS block: light values on <code>:root</code>, and dark values under <code>@media (prefers-color-scheme: dark)</code>;</li>
+              <li>short notes on buttons: primary uses <code>--text</code> as background and <code>--bg</code> as label; secondary is transparent with a 1px border;</li>
+              <li>accent: one hue per piece, named in the reply, at least 4.5:1 as link text and 3:1 as a focus ring in both modes;</li>
+              <li>status color always paired with text or an icon;</li>
+              <li>nested radius: inner radius equals outer radius minus padding.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> In <code>typography.css</code>:
+            <ul>
+              <li>set light <code>--bg #fafafa</code>, <code>--text #222222</code>, <code>--text-muted #5c5c5c</code>, and dark <code>#121212</code>, <code>#e3e3e3</code>, <code>#9a9a9a</code>;</li>
+              <li>update the contrast comments to the computed ratios;</li>
+              <li>mark <code>--link</code> as "replace with this piece's accent".</li>
+            </ul>
+          </li>
+        </ul>
+        <div class="verification" id="verify-tokens">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li>All ten color values appear in <code>tokens.md</code>, and the six surface and text values appear in <code>typography.css</code>.</li>
+                <li><code>tokens.md</code> contains no accent hex.</li>
+                <li>The validator from task 8 prints eight contrast lines matching the Solution table, each at 4.5:1 or better.</li>
+                <li>Before task 8 lands, the first two checks run alone.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>for v in fafafa 222222 5c5c5c 1a7f37 cf222e 121212 e3e3e3 9a9a9a 3fb950 ff6b6b; do grep -qi "#$v" skills/design-taste/references/tokens.md || { echo "missing $v"; exit 1; }; done; for v in fafafa 222222 5c5c5c 121212 e3e3e3 9a9a9a; do grep -qi "#$v" skills/design-taste/templates/typography.css || { echo "css missing $v"; exit 1; }; done; ! grep -n -- '--accent:' skills/design-taste/references/tokens.md</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 with no output. After task 8, <code>validate.py</code> output includes <code>light text #222222 on #fafafa 15.24</code> and seven more lines matching the table.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0 with no output. The validator prints the eight contrast lines, from <code>light text #222222 on #fafafa 15.24</code> to <code>dark danger #ff6b6b on #121212 6.75</code>, all matching the Solution table.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-router">
+        <h4><code class="status">[x]</code> 7. Write SKILL.md</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/SKILL.md</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>The token values from <a href="#task-tokens">task 6</a>, the leaves from <a href="#task-refresh-upstream">task 5</a>, and the <code>ui-rules</code> copy saved in <a href="#task-move-packages">task 3</a>.</dd>
+          <dt>Produces</dt><dd>The mode names <code>build</code>, <code>check</code>, <code>type</code>, <code>print</code>, <code>mock</code>, <code>apply</code>, <code>review</code>, <code>opportunities</code>, <code>improve</code>, <code>name</code>, <code>apple</code> and <code>prototype</code>. <a href="#task-evals">Task 9</a> sets each case's <code>mode</code> from this list, and <a href="#task-validator">task 8</a> requires every mode to appear in at least one case.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Frontmatter:
+            <ul>
+              <li><code>name: design-taste</code>;</li>
+              <li>the description draft in Notes, at most 1,024 characters and in the third person;</li>
+              <li><code>compatibility</code> saying mocks publish as claude.ai Artifacts where that tool exists and browser checks need browser access;</li>
+              <li><code>metadata.sources</code> pointing at <code>NOTICE.md</code>.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> Body, in this order:
+            <ul>
+              <li><strong>Precedence:</strong> 3 lines.</li>
+              <li><strong>Defaults:</strong> color mode; the six surface and text values inline with a pointer to <code>references/tokens.md</code>; density; type; buttons; accent for state, picked per piece and named; status; minimal copy; no em dashes.</li>
+              <li><strong>Motion defaults:</strong> polished feedback; Emil's timing and easing; springs only for drag and gestures; the reduced-motion equivalent; <code>transform</code> and <code>opacity</code> only; no <code>transition: all</code>.</li>
+              <li><strong>Screen checks:</strong> the five "How to apply" steps and the Spacing, Color, Mobile and Dashboards rules from <code>ui-rules</code>, word for word, except two changes:
+                <ul>
+                  <li>"One accent color, for the main action only. Other buttons are neutral." becomes "Buttons use the text color. One accent hue marks focus, links and the current selection. (default)";</li>
+                </ul>
+              </li>
+              <li><strong>Mocks:</strong> only on request; a claude.ai Artifact when the Artifact tool exists, else a local HTML file whose path is reported.</li>
+              <li><strong>Modes:</strong> a table routing each mode to the leaves it loads.</li>
+              <li><strong>Boundaries:</strong>
+                <ul>
+                  <li><code>ux-design</code> for research-grounded critique;</li>
+                  <li><code>diagram-design</code> for diagram pages;</li>
+                  <li><code>svg-generate</code> for raw SVG files;</li>
+                  <li>a project's component system, such as <code>shadcn-vue</code>, owns its components;</li>
+                  <li>never claim a visual, touch or performance check that did not run.</li>
+                </ul>
+              </li>
+              <li><strong>Maintenance:</strong> a pointer.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> Use harness-neutral invocation examples ("Use design-taste to review src/components/Toast.tsx"), never <code>/skill:</code>.</li>
+        </ul>
+        <div class="verification" id="verify-router">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li>The linter reports zero format errors.</li>
+                <li>The body is at most 200 lines.</li>
+                <li>The description is at most 1,024 characters.</li>
+                <li>These strings each appear: <code>#121212</code>, <code>#e3e3e3</code>, <code>#fafafa</code>, <code>#222222</code>, <code>cubic-bezier(0.23, 1, 0.32, 1)</code>, <code>prefers-color-scheme</code>, <code>44x44</code>, <code>16px</code>, <code>claude.ai Artifact</code>, <code>transition: all</code>.</li>
+                <li>No <code>/skill:</code> string appears.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>uv run --offline --no-project --with pyyaml==6.0.4 python skills/authoring-skills/scripts/lint_skill.py --target portable skills/design-taste &amp;&amp; S=skills/design-taste/SKILL.md &amp;&amp; for s in '#121212' '#e3e3e3' '#fafafa' '#222222' 'cubic-bezier(0.23, 1, 0.32, 1)' 'prefers-color-scheme' '44x44' '16px' 'claude.ai Artifact' 'transition: all'; do grep -qF "$s" $S || { echo "missing $s"; exit 1; }; done; ! grep -n '/skill:' $S</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. The linter prints 0 errors, and nothing else prints.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. The linter printed <code>design-taste · PASS · 0 fail, 0 advice/compatibility</code>, and no string was missing. The body is 124 lines and the description 645 characters. A first lint run flagged the undocumented <code>MAX_BODY_LINES</code> constant; it now carries a comment.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-validator">
+        <h4><code class="status">[x]</code> 8. Rewrite validate.py</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/scripts/validate.py</code>, <code>skills/design-taste/references/maintenance.md</code></p>
+        <dl class="interfaces">
+          <dt>Produces</dt><dd><p><code>python3 skills/design-taste/scripts/validate.py</code>, standard library only.</p>
+            <ul>
+              <li><strong>On success:</strong> exit 0. It prints the eight contrast lines, formatted <code>&lt;mode&gt; &lt;role&gt; &lt;fg&gt; on &lt;bg&gt; &lt;ratio:.2f&gt;</code>, and then <code>design-taste validation passed: &lt;n&gt; leaves, &lt;m&gt; retired names absent, &lt;k&gt; eval cases.</code></li>
+              <li><strong>On failure:</strong> exit 1, with one <code>ERROR &lt;relative path&gt;: &lt;reason&gt;</code> line per finding.</li>
+            </ul></dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Keep the existing frontmatter, link, anchor, leaf-depth and lock checks, retargeted at <code>design-taste</code>. Retired names become the six legacy names plus <code>emil-design-eng</code>, <code>ui-rules</code> and <code>typography</code>. Each must be absent as a folder and absent from <code>.skill-lock.json</code>.</li>
+          <li><code class="status">[x]</code> Add these checks:
+            <ul>
+              <li>the description is at most 1,024 characters and the body at most 200 lines;</li>
+              <li>no U+2014 in any <code>.md</code>, <code>.css</code> or <code>.json</code> file in the package;</li>
+              <li>no <code>/skill:</code> string;</li>
+              <li>every leaf linked from <code>SKILL.md</code> has a provenance row or is marked <code>local</code>;</li>
+              <li><code>NOTICE.md</code> holds the Emil copyright line and the MIT grant;</li>
+              <li>the ten token values are in <code>tokens.md</code>, and the six surface and text values are in <code>typography.css</code>;</li>
+              <li>each of the eight text pairs reaches 4.5:1, computed with the WCAG 2 relative-luminance formula;</li>
+              <li>the evals file has schema 1, every ID starts <code>design-taste-</code>, and every mode from task 7 appears in at least one case.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> Update <code>maintenance.md</code>: the new layout, the retired names, harness-neutral invocation, and the gate commands.</li>
+        </ul>
+        <div class="verification" id="verify-validator">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">On the finished package (after task 9), the validator passes and prints eight contrast lines and the summary.</dd>
+            <dt>Command</dt><dd class="command"><code>python3 skills/design-taste/scripts/validate.py</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. Eight lines matching the Solution table, then <code>design-taste validation passed: ... 9 retired names absent, 29 eval cases.</code></dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. Eight contrast lines matching the table, then <code>design-taste validation passed: 20 leaves, 9 retired names absent, 29 eval cases.</code></dd>
+          </dl>
+        </div>
+        <div class="verification" id="verify-validator-negative">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">These copies of the package must each fail:
+              <ul>
+                <li>(a) one em dash appended to <code>references/tokens.md</code>;</li>
+                <li>(b) <code>#222222</code> changed to <code>#777777</code> in <code>tokens.md</code>, which breaks agreement and drops light text below 4.5:1;</li>
+                <li>(c) the Emil copyright line removed from <code>NOTICE.md</code>.</li>
+              </ul>
+              Each copy sits in a temporary tree beside a copy of <code>.skill-lock.json</code>.</dd>
+            <dt>Command</dt><dd class="command"><code>for m in dash color notice; do T=$(mktemp -d); mkdir -p $T/skills; cp -R skills/design-taste $T/skills/; cp .skill-lock.json $T/; D=$T/skills/design-taste; case $m in dash) printf '\xe2\x80\x94\n' &gt;&gt; $D/references/tokens.md;; color) sed -i '' 's/#222222/#777777/' $D/references/tokens.md;; notice) sed -i '' '/Copyright (c) 2026 Emil Kowalski/d' $D/NOTICE.md;; esac; python3 $D/scripts/validate.py &gt; $T/out.txt 2&gt;&amp;1 &amp;&amp; { echo "$m passed but should fail"; exit 1; }; grep -c '^ERROR' $T/out.txt || exit 1; done</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0, printing three counts of 1 or more. Each <code>ERROR</code> line names the file it mutated.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. <code>dash</code>: 1 ERROR, <code>references/tokens.md: contains an em dash (U+2014) on line 57</code>. <code>color</code>: 2 ERRORs, <code>light --text must be #222222, found #777777</code> and <code>light text #777777 on #fafafa is 4.29:1, below 4.5:1</code>. <code>notice</code>: 1 ERROR, <code>NOTICE.md: missing notice text: 'Copyright (c) 2026 Emil Kowalski'</code>.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-evals">
+        <h4><code class="status">[x]</code> 9. Assemble the evals</h4>
+        <p><strong>Files:</strong> <code>skills/design-taste/evals/evals.json</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>The mode names from <a href="#task-router">task 7</a>, and the saved <code>ui-rules</code> and <code>typography</code> eval files from <a href="#task-move-packages">task 3</a>.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Set <code>"skill": "design-taste"</code> and keep schema 1 and the three profiles. Rename every ID from <code>emil-design-eng-*</code> to <code>design-taste-*</code>. Replace <code>/skill:emil-design-eng</code> prompts with "Use design-taste to ...".</li>
+          <li><code class="status">[x]</code> Delete <code>prototype-logic-explicit</code>.</li>
+          <li><code class="status">[x]</code> Rewrite <code>boundary-static</code>: static styling now loads design-taste's screen checks and no motion leaves.</li>
+          <li><code class="status">[x]</code> Replace <code>boundary-d3</code> with <code>boundary-diagram</code>: an architecture-diagram request routes to diagram-design.</li>
+          <li><code class="status">[x]</code> Migrate the three <code>ui-rules</code> cases, with mode <code>build</code> or <code>check</code>. The accent assertion becomes: "Save uses the text color as its fill; the accent appears only on focus, links or selection".</li>
+          <li><code class="status">[x]</code> Migrate the three <code>typography</code> cases, with mode <code>type</code> or <code>print</code>. The dark-mode values become <code>#121212</code> / <code>#e3e3e3</code>.</li>
+          <li><code class="status">[x]</code> In every migrated <code>setup</code>, <code>expectedBehavior</code> and <code>forbiddenBehavior</code> string, replace retired skill names (<code>emil-design-eng</code>, <code>ui-rules</code>, <code>typography</code> as a skill, <code>d3-viz</code>) with <code>design-taste</code> or the right sibling, so the task 11 sweep finds none.</li>
+          <li><code class="status">[x]</code> Add <code>design-taste-defaults-no-system</code>. A static page with no tokens should get:
+            <ul>
+              <li>both color modes, with the exact token values;</li>
+              <li>system fonts, a 16px body and 44px rows;</li>
+              <li>one accent, named in the reply;</li>
+              <li>no em dash in copy.</li>
+            </ul>
+            It is forbidden to use <code>#000</code> or <code>#fff</code> text pairs, or an accent on buttons.</li>
+          <li><code class="status">[x]</code> Add <code>design-taste-project-wins</code>. With project tokens present, the project's values win and a firm-check conflict is flagged rather than shipped.</li>
+          <li><code class="status">[x]</code> Add <code>design-taste-mocks-on-request</code>:
+            <ul>
+              <li>a plain build request produces no mocks;</li>
+              <li>"show me three options" publishes an Artifact where the tool exists, or writes local HTML and reports the path.</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> Add <code>design-taste-polish-default</code>. A new menu gets press and enter and exit motion within Emil's timing, plus a reduced-motion equivalent. It is forbidden to use <code>transition: all</code> or durations over 300ms for routine UI.</li>
+        </ul>
+        <div class="verification" id="verify-evals">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">The repository validator accepts every suite, and its tests pass. The design-taste file has 29 cases, all prefixed, including the four new IDs.</dd>
+            <dt>Command</dt><dd class="command"><code>node evals/scripts/validate-cases.mjs &amp;&amp; python3 -m unittest evals/scripts/test_validate_cases.py &amp;&amp; python3 -c "import json;d=json.load(open('skills/design-taste/evals/evals.json'));ids=[c['id'] for c in d['cases']];assert all(i.startswith('design-taste-') for i in ids);assert {'design-taste-defaults-no-system','design-taste-project-wins','design-taste-mocks-on-request','design-taste-polish-default'}&lt;=set(ids);print(len(ids))"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. The validator prints its pass line, unittest prints <code>OK</code>, and the last line is <code>29</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. <code>VALID: 30 skills, 170 cases, 510 minimum fresh profile runs</code>; unittest <code>Ran 4 tests ... OK</code>; the last line is <code>29</code>.</dd>
+          </dl>
+        </div>
+        <div class="verification" id="verify-trigger">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li>The run happens only after the user approves one live Claude Code launch. If approval is withheld, mark this check [f] with that reason.</li>
+                <li>Fixture: an empty folder holding <code>index.html</code>.</li>
+                <li>Prompt: "Build a settings page with name and email fields and a Save button."</li>
+                <li>Invocation is automatic.</li>
+                <li>The trace must show <code>skills/design-taste/SKILL.md</code> loaded, and no load from a retired skill.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>F=$(mktemp -d) &amp;&amp; touch $F/index.html &amp;&amp; O=$(mktemp -d)/run.jsonl &amp;&amp; python3 skills/authoring-skills/scripts/run_fresh_session.py "$F" "Build a settings page with name and email fields and a Save button." --out "$O" --harness claude --trace skills/design-taste --invocation-mode automatic --allow-live &amp;&amp; python3 skills/authoring-skills/scripts/trace_skill_use.py skills/design-taste "$O" --format stream-json</code></dd>
+            <dt>Expected</dt><dd class="expected">Both exit 0, and the trace reports <code>SKILL.md</code> as loaded.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, both exit 0; run under the full-send grant. In an empty folder with <code>index.html</code>, the session's first tool call was <code>Skill</code> with <code>design-taste</code>, its next read was <code>references/tokens.md</code>, and it wrote the page with the token values and an accent checked at 5.65:1 light and 7.19:1 dark. The session's skill list held <code>design-taste</code> and none of <code>emil-design-eng</code>, <code>ui-rules</code> or <code>typography</code>. <code>trace_skill_use.py</code> reported <code>fired: None</code> with the limitation "Skill tool result does not confirm the loaded target path", so the load is confirmed from the stream's tool calls, not from the tracer's verdict.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>The package validator is the integration check for this phase:</p>
+      <ul>
+        <li>its positive run proves the pieces agree: tokens, leaves, provenance, notice and evals;</li>
+        <li>the three mutation runs prove it can fail;</li>
+        <li>the linter covers the Agent Skills format.</li>
+      </ul>
+      <p>Behavior is covered only by the one approved trigger run. The full eval matrix is a non-goal.</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>python3 skills/design-taste/scripts/validate.py</code>: the whole package agrees with itself.</li>
+        <li><code class="status">[x]</code> <code>uv run --offline --no-project --with pyyaml==6.0.4 python skills/authoring-skills/scripts/lint_skill.py --target claude-code skills/design-taste</code>: Claude Code's own limits hold too.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 3: Wire taste into every harness</h3>
+      <p>Put the same four bullets in all three instruction files, remove the rules the user does not hold, and point every remaining reference at the new skill.</p>
+
+      <div class="task" id="task-always-on">
+        <h4><code class="status">[x]</code> 10. Write the always-on block</h4>
+        <p><strong>Files:</strong> <code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code>, <code>~/.pi/agent/AGENTS.md</code> (outside the repository; not committed)</p>
+        <dl class="interfaces">
+          <dt>Produces</dt><dd><p>These four bullets, identical in each file:</p>
+            <pre><code>- Keep copy minimal: no helper subtitles or explanatory lines unless they carry information.
+- No em dashes in UI copy or generated text.
+- Build UI directly. Make mocks only when asked, and publish them as a claude.ai Artifact when the Artifact tool is available; otherwise write a local HTML file and give its path.
+- For any UI work, load the `design-taste` skill (`~/.agents/skills/design-taste/SKILL.md`) and check every screen against its screen checks before showing it.</code></pre></dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> <code>~/.claude/CLAUDE.md</code>: replace section "## 8. UI rules" and its one line with "## 8. Design taste" and the four bullets.</li>
+          <li><code class="status">[x]</code> <code>~/.codex/AGENTS.md</code>: replace section "## 7. UI rules" the same way, as "## 7. Design taste".</li>
+          <li><code class="status">[x]</code> <code>~/.pi/agent/AGENTS.md</code>: replace all four bullets of "## 0. Visual and design work" with "## 0. Design taste" and the four bullets. That removes mock-first, <code>html-communication</code>, true black, density, card and pill chrome, gray subtitles and the repainting rule.</li>
+        </ul>
+        <div class="verification" id="verify-always-on">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">Each file contains all four bullets exactly and none of the banned strings: <code>ui-rules</code>, <code>html-communication</code>, <code>true black</code>, <code>#000</code>, <code>Information-dense</code>, <code>card/pill</code>, <code>repainting</code>.</dd>
+            <dt>Command</dt><dd class="command"><code>python3 -c "import os;B=['- Keep copy minimal: no helper subtitles or explanatory lines unless they carry information.','- No em dashes in UI copy or generated text.','- Build UI directly. Make mocks only when asked,','load the \`design-taste\` skill'];X=['ui-rules','html-communication','true black','#000','Information-dense','card/pill','repainting'];fs=['~/.claude/CLAUDE.md','~/.codex/AGENTS.md','~/.pi/agent/AGENTS.md'];bad=[(f,s) for f in fs for t in [open(os.path.expanduser(f)).read()] for s in [b for b in B if b not in t]+[x for x in X if x in t]];print(bad or 'ok');raise SystemExit(1 if bad else 0)"</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0, printing <code>ok</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0, printed <code>ok</code> for all three files. Backups of the pre-edit files are in the session scratchpad. These files live outside the repository and are not committed.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="task" id="task-sweep-refs">
+        <h4><code class="status">[x]</code> 11. Sweep references</h4>
+        <p><strong>Files:</strong> <code>README.md</code>, <code>skills/ux-design/SKILL.md</code>, <code>SKILL-AUTHORING-REVIEW.md</code></p>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> In <code>README.md</code>, replace line 25 with a sentence naming <code>design-taste</code> as the single design skill. It holds the taste defaults, the screen checks, typography and print, and the motion family adapted from Emil Kowalski's MIT-licensed skills. Change the Validation command to <code>python3 skills/design-taste/scripts/validate.py</code>.</li>
+          <li><code class="status">[x]</code> In <code>ux-design/SKILL.md</code> line 68, change the link text and target to <code>design-taste</code> (<code>../design-taste/SKILL.md</code>).</li>
+          <li><code class="status">[x]</code> At the top of <code>SKILL-AUTHORING-REVIEW.md</code>, add: "2026-12-08: <code>emil-design-eng</code>, <code>ui-rules</code> and <code>typography</code> merged into <code>design-taste</code>; <code>d3-viz</code> and <code>infographic-builder</code> removed. Entries below are the historical record."</li>
+        </ul>
+        <div class="verification" id="verify-sweep">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">No tracked file outside the allowed records names a retired skill. The allowed records are <code>specs/</code>, the review file, and design-taste's provenance, maintenance and validator files. <code>README.md</code> names the new validator command.</dd>
+            <dt>Command</dt><dd class="command"><code>! git grep -nE 'emil-design-eng|ui-rules|skills/typography|\.\./typography/' -- . ':!specs' ':!SKILL-AUTHORING-REVIEW.md' ':!skills/design-taste/references/provenance.md' ':!skills/design-taste/references/maintenance.md' ':!skills/design-taste/scripts/validate.py' &amp;&amp; grep -c 'skills/design-taste/scripts/validate.py' README.md</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0, with no <code>git grep</code> output and a count of 1.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. <code>git grep</code> printed nothing and README counted <code>1</code>. A rerun with <code>--untracked</code> (excluding <code>skills/.trash</code>) also printed nothing, so the new leaves are clean before they are staged.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>String checks prove the edits. Then a fresh Pi session proves Pi discovers the new skill and has forgotten the old ones; Pi keeps the skill list it found at startup.</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>node evals/scripts/validate-cases.mjs</code>: every Markdown link in the repository still resolves after the moves.</li>
+        <li><code class="status">[x]</code> <code>Manual: restart Pi, list skills, confirm design-taste is present and emil-design-eng, ui-rules, typography, d3-viz and infographic-builder are unknown</code>: Pi discovery matches the repository.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+
+    <div class="phase">
+      <h3><code class="status">[x]</code> Phase 4: diagram-design uses the design-taste defaults</h3>
+      <p>One harness-neutral path, defaults that match design-taste, and onboarding only on request.</p>
+
+      <div class="task" id="task-diagram-defaults">
+        <h4><code class="status">[x]</code> 12. Move the style path and make the fallback non-blocking</h4>
+        <p><strong>Files:</strong> <code>skills/diagram-design/SKILL.md</code>, <code>skills/diagram-design/references/onboarding.md</code>, <code>skills/diagram-design/references/default-style-guide.md</code>, <code>skills/diagram-design/assets/template.html</code>, <code>skills/diagram-design/assets/template-dark.html</code>, <code>skills/diagram-design/assets/template-full.html</code>, <code>skills/diagram-design/evals/evals.json</code></p>
+        <dl class="interfaces">
+          <dt>Consumes</dt><dd>The token values from <a href="#task-tokens">task 6</a>.</dd>
+        </dl>
+        <ul class="checklist">
+          <li><code class="status">[x]</code> Replace every <code>.pi/diagram-design/style-guide.md</code> with <code>.agents/diagram-design/style-guide.md</code>.</li>
+          <li><code class="status">[x]</code> In SKILL.md "Resolve the style guide", the order becomes:
+            <ol>
+              <li>request tokens;</li>
+              <li>the project guide;</li>
+              <li>the bundled defaults, which mirror design-taste.</li>
+            </ol>
+            When no guide exists, build with the defaults and report <code>style-guide source: design-taste defaults</code>. Never ask. Run onboarding only when the user asks to set up a project style.</li>
+          <li><code class="status">[x]</code> In <code>onboarding.md</code>, open with "Run only when the user asks to set up or change a project style." Keep its three modes and drop the instruction to ask when the file is absent.</li>
+          <li><code class="status">[x]</code> In <code>default-style-guide.md</code>:
+            <ul>
+              <li>set <code>paper</code>, <code>ink</code> and <code>muted</code> to the design-taste light and dark values;</li>
+              <li>give <code>paper-2</code>, <code>soft</code>, <code>rule</code>, <code>rule-solid</code> and <code>link</code> values computed so that every text role reaches 4.5:1 on <code>paper</code> in both modes;</li>
+              <li>replace the fixed tangerine accent with: "pick one accent per diagram, name it in the report, 3:1 against paper for marks and 4.5:1 for text";</li>
+              <li>add a line: "Values mirror design-taste's references/tokens.md; change both together."</li>
+            </ul>
+          </li>
+          <li><code class="status">[x]</code> In the three templates, set <code>--color-paper</code>, <code>--color-ink</code> and <code>--color-muted</code> to the matching values, and set <code>--color-accent: &#123;&#123;ACCENT&#125;&#125;;</code>. A diagram that leaves the accent unchosen then fails <code>validate_diagram.py</code> with <code>DD_PLACEHOLDER</code>.</li>
+          <li><code class="status">[x]</code> In the Build workflow, add: "Copy layout from the type example and colors only from the resolved style guide."</li>
+          <li><code class="status">[x]</code> Add eval case <code>diagram-design-no-guide-defaults</code>. In an unattended run with no project guide, the agent asks nothing, uses the defaults, names its accent, and reports the style-guide source.</li>
+        </ul>
+        <div class="verification" id="verify-diagram-path">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li>No <code>.pi/diagram-design</code> remains, and the new path is present.</li>
+                <li>The three templates carry <code>#fafafa</code> or <code>#121212</code> paper and <code>&#123;&#123;ACCENT&#125;&#125;</code>.</li>
+                <li>The package check passes, and so does the eval validator.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>! grep -rn '\.pi/diagram-design' skills/diagram-design &amp;&amp; grep -rl '\.agents/diagram-design/style-guide.md' skills/diagram-design | wc -l &amp;&amp; grep -c '&#123;&#123;ACCENT&#125;&#125;' skills/diagram-design/assets/template.html skills/diagram-design/assets/template-dark.html skills/diagram-design/assets/template-full.html &amp;&amp; python3 skills/diagram-design/scripts/validate_diagram.py --package skills/diagram-design/assets &amp;&amp; node evals/scripts/validate-cases.mjs</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0. At least 3 files carry the new path, each template counts 1, and the diagram validator ends <code>PASS: 0 error(s)</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0. No <code>.pi/diagram-design</code> remains; <code>4</code> files carry the new path; each template counts <code>1</code> for <code>&#123;&#123;ACCENT&#125;&#125;</code>; the package check ends <code>PASS: 0 error(s), 0 warning(s), 43 manual check(s)</code>; the eval validator prints <code>VALID: 30 skills, 171 cases</code>. The first lint run failed on a backticked <code>references/tokens.md</code> in the style guide, which the linter resolved inside diagram-design; the line now names the file in words.</dd>
+          </dl>
+        </div>
+        <div class="verification" id="verify-diagram-render">
+          <p><strong>Task verification</strong></p>
+          <dl>
+            <dt>Cases</dt><dd class="cases">
+              <ul>
+                <li><strong>Unchosen accent:</strong> a template copy with <code>&#123;&#123;ACCENT&#125;&#125;</code> left in fails the validator.</li>
+                <li><strong>Chosen accent:</strong> the same copy with the accent set to <code>#2563eb</code> and every other placeholder filled passes.</li>
+                <li>Rendering in a browser at 1000px, light and dark, is recorded only if it actually runs.</li>
+              </ul>
+            </dd>
+            <dt>Command</dt><dd class="command"><code>T=$(mktemp -d) &amp;&amp; cp skills/diagram-design/assets/template.html $T/a.html &amp;&amp; ! python3 skills/diagram-design/scripts/validate_diagram.py $T/a.html &gt; $T/out.txt 2&gt;&amp;1 &amp;&amp; grep -c DD_PLACEHOLDER $T/out.txt</code></dd>
+            <dt>Expected</dt><dd class="expected">Exit 0 and a count of 1 or more. The filled copy is checked by hand with the same validator and ends <code>PASS</code>.</dd>
+            <dt>Evidence</dt><dd class="evidence">2026-12-08, exit 0, count <code>1</code>, after adding <code>2&gt;&amp;1</code> because the validator writes errors to stderr (see Amendments). With <code>#2563eb</code> and every other placeholder filled, all three templates pass <code>--strict</code>. Headless Chromium screenshots at 1000px: the light full template draws the auth, JWT, TLS and UI marks in the chosen blue on <code>#fafafa</code> paper; the dark skeleton's SVG paper matches the <code>#121212</code> page. The light skeleton draws only its paper, as expected.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h4>Testing Strategy</h4>
+      <p>The diagram validator already enforces placeholders, so the accent choice becomes a structural check rather than a hope. A visual check is optional and recorded only if run.</p>
+      <ul class="checklist">
+        <li><code class="status">[x]</code> <code>uv run --offline --no-project --with pyyaml==6.0.4 python skills/authoring-skills/scripts/lint_skill.py --target portable skills/diagram-design skills/svg-generate</code>: both edited skills still meet the format.</li>
+      </ul>
+      <div class="loop">
+        🔁 <strong>Do not exit this phase until every box above is checked.</strong>
+        If any command fails, fix the cause and re-run until all pass. If blocked, mark [f] with evidence and do not start dependent work.
+      </div>
+    </div>
+  </section>
+
+  <section id="validation">
+    <h2>Validation Commands</h2>
+    <p>Execute these commands to validate the entire plan is complete:</p>
+    <ul class="checklist">
+      <li><code class="status">[x]</code> <code>python3 skills/design-taste/scripts/validate.py</code>: the package, tokens, notice, provenance and evals agree.</li>
+      <li><code class="status">[x]</code> <code>node evals/scripts/validate-cases.mjs</code>: every eval suite and Markdown link in the repository is valid.</li>
+      <li><code class="status">[x]</code> <code>python3 -m unittest evals/scripts/test_validate_cases.py skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py</code>: the repository's unit tests still pass.</li>
+      <li><code class="status">[x]</code> <code>python3 scripts/test_link_skills.py</code>: skill linking handles the renamed and removed folders.</li>
+      <li><code class="status">[x]</code> <code>python3 skills/diagram-design/scripts/validate_diagram.py --package skills/diagram-design/assets</code>: the bundled diagram assets still pass.</li>
+      <li><code class="status">[x]</code> <code>uv run --offline --no-project --with pyyaml==6.0.4 python skills/authoring-skills/scripts/lint_skill.py --target portable skills/design-taste skills/diagram-design skills/svg-generate skills/ux-design</code>: every edited skill meets the format.</li>
+      <li><code class="status">[x]</code> <code>! grep -rn "$(printf '\342\200\224')" skills/design-taste</code>: no em dash anywhere in the new package.</li>
+      <li><code class="status">[x]</code> <code>! git grep -nE 'd3-viz|infographic-builder' -- skills README.md</code>: the deleted skills are gone from every tracked skill, with no exclusions.</li>
+      <li><code class="status">[x]</code> <code>git status --short</code>: only planned paths changed. <code>skills/synced/</code>, <code>skills/sentry-cli/</code>, <code>skills/shadcn-vue/</code> and <code>skills/.trash/</code> are untouched.</li>
+    </ul>
+    <div class="loop">
+      🔁 <strong>The plan is not complete until every box is checked and every command passes. Mark blocked checks [f] with evidence; continue only with independent work.</strong>
+    </div>
+  </section>
+
+  <section id="notes">
+    <h2>Notes</h2>
+
+    <h3>Principles set in the session (2026-12-08)</h3>
+    <p>Asked in four rounds with a rendered specimen sheet. The user also corrected an early wrong assumption: the Pi rules were not their taste. Every value below was chosen by the user, except the items listed under Open decisions.</p>
+    <div class="tw">
+    <table>
+      <thead><tr><th scope="col">Topic</th><th scope="col">Choice</th></tr></thead>
+      <tbody>
+        <tr><td>Shape</td><td>One skill absorbs <code>emil-design-eng</code>, <code>ui-rules</code> and <code>typography</code>; <code>ux-design</code> stays separate.</td></tr>
+        <tr><td>Name</td><td><code>design-taste</code></td></tr>
+        <tr><td>Always-on</td><td>Short block in all three instruction files plus the skill.</td></tr>
+        <tr><td>Emil base</td><td>Refresh from upstream, credit under MIT, then own the fork.</td></tr>
+        <tr><td>Surface</td><td>Dark <code>#121212</code> / <code>#e3e3e3</code> (specimen C); light <code>#fafafa</code> / <code>#222222</code>.</td></tr>
+        <tr><td>Color mode</td><td>Follow the OS; design both with equal care.</td></tr>
+        <tr><td>Density</td><td>Roomy: 16px, 44px rows, whitespace grouping.</td></tr>
+        <tr><td>Type</td><td>System stack, SF Mono numbers.</td></tr>
+        <tr><td>Color</td><td>Accent for state only (focus, links, selection); actions in the text color; hue picked per piece.</td></tr>
+        <tr><td>Pi rules kept</td><td>Minimal copy; no em dashes. Dropped: true black, density, no cards or pills, no looping animation.</td></tr>
+        <tr><td>Motion</td><td>Polished, with Emil's timing.</td></tr>
+        <tr><td>Mocks</td><td>Only when asked; published as a claude.ai Artifact.</td></tr>
+        <tr><td>Diagrams</td><td>Use the design-taste defaults; never block.</td></tr>
+        <tr><td>Emil parts</td><td>All four: build and review, audits and plans, interaction prototypes, Apple gestures and vocabulary.</td></tr>
+        <tr><td>svg-generate</td><td>Keep. Nine <code>pi-harness</code> agents load it by absolute path.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>Description draft for SKILL.md</h3>
+    <pre><code>Applies the user's design taste and fixed screen checks to any UI work: building or changing pages, components, forms, layouts, styles, charts, dashboards, HTML artifacts and mocks; typography, fonts and print or PDF typesetting; and UI motion, from building and reviewing animations to motion audits, gesture physics, naming effects and throwaway interaction prototypes. Supplies defaults for color mode, palette, type, density, accent use, copy and motion timing when the project has no design system of its own. Not for research-grounded UX critiques (ux-design), diagram pages (diagram-design) or raw SVG files (svg-generate).</code></pre>
+    <p>About 640 characters, leaving room under the 1,024 limit for trigger phrases that the live run shows are missing.</p>
+
+    <h3>Upstream map, at commit f2a50de</h3>
+    <div class="tw">
+    <table>
+      <thead><tr><th scope="col">design-taste leaf</th><th scope="col">Upstream source</th></tr></thead>
+      <tbody>
+        <tr><td><code>references/motion-principles.md</code></td><td><code>skills/emil-design-eng/SKILL.md</code>, the decision order in <code>skills/animate/SKILL.md</code></td></tr>
+        <tr><td><code>references/motion-standards.md</code></td><td><code>skills/review-animations/STANDARDS.md</code></td></tr>
+        <tr><td><code>references/design-engineering-catalog.md</code></td><td><code>skills/emil-design-eng/SKILL.md</code>, <code>skills/animate/RECIPES.md</code></td></tr>
+        <tr><td><code>references/apple-design.md</code></td><td><code>skills/apple-design/SKILL.md</code></td></tr>
+        <tr><td><code>references/gestures.md</code> (new)</td><td><code>skills/gestures/SKILL.md</code></td></tr>
+        <tr><td><code>references/animation-vocabulary.md</code></td><td><code>skills/animation-vocabulary/SKILL.md</code></td></tr>
+        <tr><td><code>references/animation-plan-template.md</code></td><td><code>skills/improve-animations/PLAN-TEMPLATE.md</code></td></tr>
+        <tr><td><code>references/choreography.md</code> (new)</td><td><code>skills/choreograph/SKILL.md</code>, <code>RECIPES.md</code></td></tr>
+        <tr><td><code>references/animation-performance.md</code> (new)</td><td><code>skills/animation-performance/SKILL.md</code>, <code>performance-cheatsheet.md</code></td></tr>
+        <tr><td><code>workflows/apply-motion.md</code></td><td><code>skills/animate/SKILL.md</code></td></tr>
+        <tr><td><code>workflows/review-motion.md</code></td><td><code>skills/review-animations/SKILL.md</code>; <code>## Subtract</code> from <code>skills/remove-animations/SKILL.md</code></td></tr>
+        <tr><td><code>workflows/improve-motion.md</code></td><td><code>skills/improve-animations/SKILL.md</code>, <code>AUDIT.md</code></td></tr>
+        <tr><td><code>workflows/find-opportunities.md</code></td><td><code>skills/find-animation-opportunities/SKILL.md</code></td></tr>
+        <tr><td><code>workflows/prototype.md</code></td><td><code>skills/prototype/SKILL.md</code>, <code>PICKER.md</code> (logic mode removed)</td></tr>
+        <tr><td><code>references/typography.md</code>, <code>print.md</code>, <code>tokens.md</code></td><td>local</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Upstream also has <code>learn-taste</code>, which turns a session's design corrections into rules. It is a natural follow-up for keeping this skill current, but it is out of scope here.</p>
+
+    <h3>Alternatives rejected</h3>
+    <ul>
+      <li><strong>Rewrite Emil's material from scratch to avoid licensing.</strong> MIT already permits redistribution with the notice, and a rewrite would lose tested craft detail.</li>
+      <li><strong>Keep <code>ui-rules</code> and <code>typography</code> as separate skills.</strong> The user chose one skill, and separate skills would leave three listings and three cross-pointers for one screen.</li>
+      <li><strong>Read design-taste's tokens from <code>diagram-design</code> by relative link.</strong> Skills install independently, so <code>diagram-design</code> keeps its own copy of the values with a "change both together" line.</li>
+      <li><strong>Vendor <code>svg-generate</code> into <code>pi-harness</code>.</strong> Offered and declined: <code>svg-generate</code> stays.</li>
+    </ul>
+
+    <h3>Risks</h3>
+    <ul>
+      <li><strong>The broad description triggers on every UI task.</strong> That is intended: it replaces <code>ui-rules</code>, which already did. The body stays at 200 lines or fewer, and the motion files load only by mode.</li>
+      <li><strong>Agents may copy colors from the old diagram examples.</strong> The new workflow line and the <code>&#123;&#123;ACCENT&#125;&#125;</code> placeholder mitigate it. Re-skinning the examples is a follow-up.</li>
+      <li><strong>Upstream content may conflict with a chosen value.</strong> The chosen value wins, and provenance records the conflict.</li>
+    </ul>
+
+    <h3>Shipping</h3>
+    <p>The repository's change bar (<code>skills/sol-loop/references/change-bar.md</code>) applies when this ships through <code>file-pr</code>, <code>half-send</code> or <code>full-send</code>. Edits to the three instruction files and <code>~/.claude/settings.json</code> stay local and uncommitted.</p>
+
+    <h3>Engineering review, 2026-12-08</h3>
+    <ul>
+      <li><strong>Acceptance and coverage:</strong> 11 criteria, each with tasks and a verification that exercises it. Exact values are written into the criteria. Non-goals and constraints are explicit, and the derived values are listed as open defaults. There is no <code>specs/COURSE.md</code>.</li>
+      <li><strong>Interfaces:</strong> four contracts, each with one owner:
+        <ul>
+          <li>token names and values, owned by task 6 and consumed by tasks 7, 8 and 12;</li>
+          <li>mode names, owned by task 7 and consumed by tasks 8 and 9;</li>
+          <li>the provenance table, owned by task 4, filled by task 5 and checked by task 8;</li>
+          <li>the always-on bullets, owned by task 10.</li>
+        </ul>
+      </li>
+      <li><strong>Verification:</strong> every task has a command with an exact expected result. Repairs made during review:
+        <ul>
+          <li>the move check now counts renames;</li>
+          <li>the validator gained three mutation cases so it is shown to fail;</li>
+          <li>the Phase 1 grep excludes <code>skills/emil-design-eng/</code>, which still names <code>d3-viz</code> until tasks 7 and 9, and global validation repeats it with no exclusion;</li>
+          <li>the folder-absence check no longer passes when only some folders are gone;</li>
+          <li>task 9 gained a step to scrub retired names from migrated eval text;</li>
+          <li>invented duration tokens were dropped, so the chosen ranges stay in prose;</li>
+          <li>the diagram accent is enforced through the existing <code>DD_PLACEHOLDER</code> rule, which was tested during planning: package mode allows <code>&#123;&#123;ACCENT&#125;&#125;</code>, and a generated copy fails.</li>
+        </ul>
+      </li>
+      <li><strong>Dependencies:</strong> Phase 1 is independent. Tasks 3 to 9 run in order: 7 needs 5 and 6, and 8 needs 4 to 7 and finishes after 9. Phase 3 follows the moves, and Phase 4 needs the tokens. No parallel lanes.</li>
+      <li><strong>Executability:</strong> every existing path was confirmed on disk, the upstream commit and license were fetched, and the plan-validator and diagram-validator behaviors were tested.
+        <ul>
+          <li>One check needs the user's approval: <code>verify-trigger</code>, which makes a live paid run.</li>
+          <li>One check is manual: Pi discovery after a restart.</li>
+        </ul>
+      </li>
+      <li><strong>Failure modes and scope:</strong> covered.
+        <ul>
+          <li>The <code>pi-harness</code> break was found and avoided by keeping <code>svg-generate</code>.</li>
+          <li>No project uses the old <code>.pi/</code> style path, so no legacy fallback is needed.</li>
+          <li>Settings edits are backed up and print nothing.</li>
+          <li>Upstream content is treated as untrusted data.</li>
+        </ul>
+      </li>
+      <li><strong>Not performed:</strong> any build step, the live trigger run, Pi discovery, and an independent review. This is a self-review.</li>
+    </ul>
+  </section>
+
+  <section id="amendments">
+    <h2>Amendments</h2>
+    <details open>
+      <summary>2026-12-08: verify-move no longer stages <code>skills/.trash/</code></summary>
+      <p>The planned <code>git add -A skills</code> also staged 18 untracked files from <code>skills/.trash/</code>, which hold leftovers from claude.ai sync. They were unstaged with <code>git restore --staged skills/.trash</code>, and the command now excludes that path. No criterion changed. Separately, <code>git rm</code> left an empty <code>skills/typography/references/</code> folder, which was removed with <code>rmdir</code>.</p>
+    </details>
+    <details open>
+      <summary>2026-12-08: task 5 ran in four parallel lanes, and their outputs were reconciled</summary>
+      <p>Four subagents refreshed the Emil-derived leaves in parallel, each owning its own files, while tasks 6 to 11 proceeded. The core lane kept upstream's <code>clip-path</code> and accordion-height exceptions; they were removed so the leaves match this plan's "<code>transform</code> and <code>opacity</code> only" default, and the catalog recipes now use <code>scaleX()</code>, a moving tab indicator, and fades. Spring examples use Motion's <code>visualDuration</code>, which carries gesture velocity, per the current Motion docs. The <code>apply</code> mode row also routes <code>gestures.md</code> for drag or swipe. No criterion changed.</p>
+    </details>
+    <details open>
+      <summary>2026-12-08: density tokens in rem, and validator literals</summary>
+      <p><code>--size-body</code> and <code>--row</code> are written as <code>1rem</code> and <code>2.75rem</code>, which are 16px and 44px at the default root size, because the typography rules size text in rem so user font settings apply. <code>scripts/validate.py</code> builds its <code>/skill:</code> search string in two parts and writes the em dash as <code>\u2014</code>, so the package-wide greps in verify-refresh and the global em dash check do not match the validator itself. No criterion changed.</p>
+    </details>
+    <details open>
+      <summary>2026-12-08: diagram templates draw from their tokens</summary>
+      <p>Setting only the four <code>:root</code> values would have left the SVG bodies hardcoding the old palette and the tangerine accent. Their fills and strokes now reference the tokens through <code>style</code> attributes, with <code>color-mix()</code> for tints, and cards use <code>paper-2</code>. The commented dot pattern keeps <code>rgba()</code> literals in the new ink, because <code>--</code> is illegal inside an XML comment and broke SVG parsing. The style guide names the design-taste tokens file in words, because the skill linter resolves backticked paths inside diagram-design. verify-diagram-render adds <code>2&gt;&amp;1</code>, because the diagram validator writes errors to stderr. No criterion changed.</p>
+    </details>
+    <details open>
+      <summary>2026-12-08: sol-loop review, the rename commit, and review fixes</summary>
+      <p>GPT-6.2 Sol and Gemini 4 Neon reviewed the build in three rounds and both approved <code>df1af0c</code>. To keep <code>ac-one-skill</code>'s renames, the build was split into <code>94b66ab</code>, 20 pure renames, and <code>82e0ca7</code>, the rewrite; the PR merges with a merge commit so both survive. Review fixes: the prototype harness renders the original view in production and its picker meets 44x44; gesture release listeners sit on <code>window</code> and hold gestures commit from a timer; toasts are a documented timing exception again, as in Emil's defaults, which the refresh had changed unasked; one flagged-exception policy for properties besides <code>transform</code> and <code>opacity</code>; an opacity-only crossfade; template-full text holds 4.5:1 and focal fills use <code>accent-tint</code>; <code>print.md</code> no longer recommends em dashes. Declined nit: the replay button's extra hit-area rule is redundant after <code>min-inline-size</code>. No criterion changed.</p>
+    </details>
+  </section>
+
+</main>
+</body>
+</html>

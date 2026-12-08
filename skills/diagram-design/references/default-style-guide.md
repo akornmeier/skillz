@@ -1,6 +1,8 @@
 # Default Diagram Design Style Guide
 
-This is the immutable bundled fallback. Never edit it for a project. Put persistent project tokens in `.pi/diagram-design/style-guide.md` as described by `onboarding.md`.
+This is the immutable bundled fallback. Never edit it for a project. Put persistent project tokens in `.agents/diagram-design/style-guide.md` as described by `onboarding.md`.
+
+Values mirror the tokens file in the design-taste skill; change both together.
 
 ## Contents
 
@@ -15,18 +17,20 @@ This is the immutable bundled fallback. Never edit it for a project. Put persist
 
 | Role | Purpose | Light | Dark |
 |---|---|---|---|
-| `paper` | Page and default SVG background | `#f5f5f5` | `#2d3142` |
-| `paper-2` | Optional framed surface | `#ececec` | `#393e53` |
-| `ink` | Primary text and stroke | `#2d3142` | `#f5f5f5` |
-| `muted` | Secondary text and arrows | `#4f5d75` | `#bfc0c0` |
-| `soft` | Sublabels and boundaries | `#7a8399` | `#8e98ac` |
-| `rule` | Hairline borders | `rgba(45,49,66,0.12)` | `rgba(245,245,245,0.12)` |
-| `rule-solid` | Stronger borders | `#bfc0c0` | `rgba(191,192,192,0.25)` |
-| `accent` | One or two focal elements | `#eb6c36` | `#f08a59` |
-| `accent-tint` | Focal fill | `rgba(235,108,54,0.08)` | `rgba(240,138,89,0.10)` |
+| `paper` | Page and default SVG background | `#fafafa` | `#121212` |
+| `paper-2` | Optional framed surface | `#f0f0f0` | `#1c1c1c` |
+| `ink` | Primary text and stroke | `#222222` | `#e3e3e3` |
+| `muted` | Secondary text and arrows | `#5c5c5c` | `#9a9a9a` |
+| `soft` | Sublabels and boundaries | `#6b6b6b` | `#858585` |
+| `rule` | Hairline borders | `rgba(34,34,34,0.12)` | `rgba(227,227,227,0.12)` |
+| `rule-solid` | Stronger borders | `#d4d4d4` | `#3a3a3a` |
+| `accent` | One or two focal elements | Picked per diagram | Picked per diagram |
+| `accent-tint` | Focal fill | `accent` at 8% | `accent` at 10% |
 | `link` | HTTP, API, or external flow | `#2e5aa8` | `#6a95d8` |
 
-Use semantic roles rather than copying hex values into instructions. One accent establishes hierarchy; multiple competing accents erase it.
+Every text role reaches 4.5:1 on `paper` (WCAG 2): light `ink` 15.24, `muted` 6.41, `soft` 5.11, `link` 6.40; dark `ink` 14.60, `muted` 6.66, `soft` 5.08, `link` 6.16. They stay above 4.5:1 on `paper-2`.
+
+Pick one accent per diagram, name it in the report, 3:1 against paper for marks and 4.5:1 for text on paper and on `accent-tint`. Write tints as `color-mix(in srgb, var(--color-accent) 8%, transparent)`. Use semantic roles rather than copying hex values into instructions. One accent establishes hierarchy; multiple competing accents erase it.
 
 ## Typography
 
