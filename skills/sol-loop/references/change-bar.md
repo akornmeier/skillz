@@ -92,4 +92,9 @@ Before the first round and before each push, check the change's paths in
    fix). Reject tests that mock the unit under test, assert implementation
    details instead of behavior, snapshot non-contract output, duplicate a
    case, or only raise coverage. Never weaken, skip or delete a test to get
-   green.
+   green; an intentional behavior change may update tests, noted in the report.
+4. **Two attempts:** stop after 2 consecutive failed fix attempts for the
+   same diagnosed failure (same check and failing test or error signature),
+   and report both attempts with their logs instead of trying a third. The
+   initial failure, infrastructure flakes, duplicate wakes, and different
+   failures do not count.

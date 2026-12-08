@@ -124,7 +124,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 
 ## Phase 3: Switch planf3 to Markdown (PR 2)
 
-### [ ] task-skill: Rewrite the skill and workflows
+### [x] task-skill: Rewrite the skill and workflows
 
 - Serves: ac-format, ac-next, ac-tags, ac-review-view, ac-skill-size
 - Files: `skills/planf3/SKILL.md`, `skills/planf3/workflows/create-plan.md`, `skills/planf3/workflows/update-plan.md`, `skills/planf3/workflows/build-plan.md`, `skills/planf3/templates/plan.md` (new)
@@ -134,66 +134,66 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Fold Questionables into Open decisions and drop the `--questionable` flag.
 - Check (agent): `cat skills/planf3/SKILL.md skills/planf3/workflows/create-plan.md skills/planf3/templates/plan.md | wc -c`
 - Expect: at most 12000.
-- Evidence: Not run.
+- Evidence: 2026-12-08 (after review round 1): cat of SKILL.md, workflows/create-plan.md and templates/plan.md | wc -c printed 8616 (at most 12000). The template validates; create, update and build workflows use plan.py; the --questionable flag is gone.
 
-### [ ] task-remove: Remove the HTML tooling
+### [x] task-remove: Remove the HTML tooling
 
 - Serves: ac-removed
 - Files: `skills/planf3/templates/plan.html`, `skills/planf3/workflows/image-generation.md`, `skills/planf3/workflows/update-references.md`, `skills/planf3/references/engineering-review.md`, `skills/planf3/scripts/generate_gpt_image.py`, `skills/planf3/scripts/edit_gpt_image.py`, `skills/planf3/scripts/validate_plan.py`, `skills/planf3/scripts/legacy_html.py` (new), `skills/planf3/evals/test_validate_plan.py`, `skills/planf3/evals/test_legacy_html.py` (new)
 - Delete the template, image workflow and scripts, update-references workflow and engineering-review reference. Reduce `validate_plan.py` to read-only extraction as `legacy_html.py` for `convert`, spec_guard and check_drift, with its tests cut to extraction tests in `test_legacy_html.py`. Update the SKILL.md compatibility line.
 - Check (agent): `grep -rnE 'validate_plan|plan\.html|image-generation|update-references|engineering-review|gpt_image' skills README.md --include='*.md' --include='*.py' --include='*.json'`
 - Expect: no matches (exit 1).
-- Evidence: Not run.
+- Evidence: 2026-12-08: the grep over skills and README.md (md, py, json) found no matches, exit 1. validate_plan.py became read-only legacy_html.py (parser, task status, criteria and amendment readers); its 7 extraction tests in test_legacy_html.py pass on both legacy_html.py and the old validate_plan.py. Template, image workflow and scripts, update-references and engineering-review are deleted.
 
-### [ ] task-convert-repo: Convert this repo's specs
+### [x] task-convert-repo: Convert this repo's specs
 
 - Serves: ac-convert, ac-consumers
 - Files: `specs/*.html`, `specs/*.plan.md` (new)
 - Run `plan.py convert` on the 7 HTML plans.
 - Check (agent): `for f in specs/*.plan.md; do python3 skills/planf3/scripts/plan.py validate "$f" || exit 1; done; ls specs/*.html`
 - Expect: every plan validates; `ls` finds no HTML plan.
-- Evidence: Not run.
+- Evidence: 2026-12-08 (after review round 1): reconverted the 7 HTML specs from 12ab5c7 with the fixed legacy_html.py; only line 1 (the title, which had SVG figure titles appended) differs from the first conversion. The loop validated all 8 specs/*.plan.md, and specs/*.html matches nothing (exit 1).
 
-### [ ] task-consumer-docs: Point other skills at plan.py
+### [x] task-consumer-docs: Point other skills at plan.py
 
 - Serves: ac-consumers
 - Files: `skills/finish-line/SKILL.md`, `skills/babysit-pr/SKILL.md`, `skills/planf3/references/linked-spec-guard.md`, `skills/project-course/SKILL.md`, `skills/project-course/workflows/*.md`, `skills/project-course/templates/COURSE.md`, `README.md`, `skills/planf3/evals/evals.json`, `skills/finish-line/evals/evals.json`, `skills/project-course/evals/evals.json`
 - finish-line reads `plan.py status` and records results with `plan.py set`; spec sync uses `reset --stale` and `validate` instead of snapshots; COURSE.md Spec cells list `.plan.md` plans; evals expect Markdown plans.
 - Check (agent): `node evals/scripts/validate-cases.mjs && python3 -m unittest evals/scripts/test_validate_cases.py`
 - Expect: exit 0.
-- Evidence: Not run.
+- Evidence: 2026-12-08: validate-cases.mjs printed VALID: 30 skills, 171 cases; test_validate_cases.py ran 4 tests, OK (exit 0). finish-line, babysit-pr, linked-spec-guard, project-course (SKILL.md, workflows, COURSE.md template) and README use plan.py and .plan.md; planf3, finish-line, project-course and babysit-pr evals expect Markdown plans.
 
-### [ ] task-dedupe: One owner per repeated rule
+### [x] task-dedupe: One owner per repeated rule
 
 - Serves: ac-dedupe
 - Files: `skills/sol-loop/references/change-bar.md`, `skills/planf3/SKILL.md`, `skills/planf3/workflows/build-plan.md`, `skills/full-send/SKILL.md`, `skills/babysit-pr/SKILL.md`, `skills/finish-line/SKILL.md`, `skills/project-course/SKILL.md`
 - Move the two-attempt stop rule into the change bar. Replace restated simplicity, test-integrity and two-attempt text in planf3, full-send and babysit-pr with links to it; finish-line links to planf3 for evidence; planf3 links to project-course for course rules.
 - Check (agent): `grep -rlE 'weaken, skip,? or delete|consecutive failed fix attempts' skills --include='*.md'`
 - Expect: only `skills/sol-loop/references/change-bar.md`.
-- Evidence: Not run.
+- Evidence: 2026-12-08: grep -rlE over skills/*.md printed only skills/sol-loop/references/change-bar.md. The change bar gained the two-attempt stop; full-send, babysit-pr and planf3 link to its rules; finish-line links planf3 for evidence; planf3 links project-course for course rules.
 
-### [ ] task-council: Cap plan-review rounds
+### [x] task-council: Cap plan-review rounds
 
 - Serves: ac-council
 - Files: `skills/council/SKILL.md`
 - A plan or spec review stops after 3 rounds unless the user set another cap, and reports what remains. After round 1, findings that add criteria, deliverables or files are follow-ups unless the user approves them. hillclimb keeps its own stop rules.
 - Check (agent): `grep -nE '3 rounds|follow-ups' skills/council/SKILL.md`
 - Expect: both rules present, and hillclimb's text unchanged.
-- Evidence: Not run.
+- Evidence: 2026-12-08: grep -nE printed lines 72 (3 rounds) and 74 (follow-ups) of skills/council/SKILL.md; git diff origin/main -- skills/hillclimb is empty (exit 0).
 - Check (owner): Watch the next council review of a plan.
 - Expect: no round 4 without your approval.
 - Evidence: Not run.
 
 ## Phase 4: Stop hook rollout (PR 2)
 
-### [ ] task-hook: Register the gate
+### [x] task-hook: Register the gate
 
 - Serves: ac-gate
 - Files: `README.md`, `~/.claude/settings.json` (outside the repo, with your approval)
 - Register `python3 ~/.agents/skills/planf3/scripts/plan.py gate` as a Stop hook and document it in the README; Pi and Codex builds run `plan.py status --built` before reporting.
 - Check (agent): Pipe a fixture Stop payload for an active build, then one without a build, into the registered command.
 - Expect: exit 2 listing the open tasks, then exit 0.
-- Evidence: Not run.
+- Evidence: 2026-12-08: registered python3 ~/.agents/skills/planf3/scripts/plan.py gate as a Stop hook in ~/.claude/settings.json (with your approval) and documented it in README. Piping a Stop payload whose transcript holds a plan.py start for a plan with open tasks into the registered command exited 2 listing task-parser, task-docs; a payload with no build exited 0.
 - Check (owner): Your next real build session.
 - Expect: it keeps working until every task is `[x]` or `[f]`.
 - Evidence: Not run.
@@ -202,10 +202,10 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py skills/planf3/evals/test_legacy_html.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py`
 - Expect: exit 0.
-- Evidence: Not run.
+- Evidence: 2026-12-08: ran 137 tests, OK (skipped=1: test_repo_html_specs_convert skips now that specs/ has no HTML plan; it passed on all 7 before task-convert-repo), exit 0.
 - Check (agent): `node evals/scripts/validate-cases.mjs && python3 -m unittest evals/scripts/test_validate_cases.py && python3 skills/project-course/scripts/check_drift.py --repo-root .`
 - Expect: exit 0.
-- Evidence: Not run.
+- Evidence: 2026-12-08: validate-cases.mjs printed VALID: 30 skills, 171 cases; test_validate_cases.py OK; check_drift --repo-root . PASS: 0 failures, 2 warnings (retired plans), exit 0.
 - Check (post-merge): The next planf3 Create on a real project.
 - Expect: well under the current medians of 20 active minutes and 111K output tokens for a similar feature.
 - Evidence: Not run.
@@ -239,3 +239,5 @@ PR 1 (phases 1 and 2) only adds code, so the repo stays valid with HTML plans. P
 - 2026-12-08: ac-review-view: show the view inline in T3 Code (`html_preview` and `html_render`) before falling back to an artifact, at your request; task-render gains a `--target` option.
 - 2026-12-08: task-convert: the Expect said keel's output would be at most half its HTML bytes. It is 66% (227,662 of 342,769 bytes) because notes and amendments are prose that carries over word for word, so the Expect now asks only that each output be smaller than its HTML. No criterion changes.
 - 2026-12-08: task-render: task cards collapse one at a time or all at once, and done tasks start collapsed, at your request, to cut scrolling. No criterion changes.
+- 2026-12-08: task-remove: with the HTML validator gone, spec_guard strictly validates only `.plan.md` specs and gives a non-legacy HTML spec a `legacy-html` warning while still guarding its criteria, amendments and survival; check_drift classifies HTML plans without validating them. Guard tests 03 and 04 asserted HTML validator output: test 04 now stages a broken Markdown spec, and test 03 no longer expects a rejection for an image the guard never reads and also covers a symlinked `.plan.md`. Six check_drift tests moved to Markdown fixtures or to the new HTML behavior. The guard keeps its 30 tests. `course_parser.py` loses a `my_plan.html` docstring example that the removal check matched. No criterion changes.
+- 2026-12-08: task-consumer-docs: `skills/babysit-pr/evals/evals.json` also named an HTML spec fixture and now names `specs/search.plan.md`. No criterion changes.

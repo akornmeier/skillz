@@ -8,7 +8,7 @@ filter runs, and every ref change is one conditional `git update-ref --stdin` tr
 Exit 0: mechanically clean or "guard: n/a" (still review non-empty judgment fields such as
 changed_paths, spec_course_adr_diffs, and base_constraints). Exit 1: deterministic guard violation
 (unapproved accepted_criteria_changed, governed_course_changes, protected_path_hits, survival
-drops/rewrites, or bound-spec deletion; strict validator error; symlink_rejected /
+drops/rewrites, or bound-spec deletion; plan.py validation error; symlink_rejected /
 unsupported_tree_entry; remote_head_diverged). Exit 2: bad input, unreachable remote or fetch, OID
 mismatch, pending pre-rebase checkpoint, missing or mismatched --guard-prefix/--invocation-id, or a
 ref-transaction conflict (Ask). Standard library only.
@@ -28,12 +28,11 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import course_parser  # noqa: E402  (sibling: single owner of COURSE.md parsing)
 import plan  # noqa: E402  (sibling: Markdown plans, specs/*.plan.md)
-import validate_plan  # noqa: E402  (sibling: PlanParser and validate for HTML plans)
+import legacy_html  # noqa: E402  (sibling: read-only extraction from legacy HTML plans)
 
 COURSE = "specs/COURSE.md"
 SPEC_PATHSPECS = ("specs/*.html", "specs/*" + plan.SUFFIX)
@@ -45,7 +44,6 @@ REJECTION_KIND = {"120000": "symlink_rejected", "160000": "unsupported_tree_entr
 ENTRY = re.compile(r"(?:100644|100755|120000|160000):(?:[0-9a-f]{40}|[0-9a-f]{64})")
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PREFIX = re.compile(r"refs/spec-guard/(?:branch/[^/]+|pr/[^/]+/[0-9]+)/[^/]+")
-SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 ABSENT = "absent"
 NETWORK_TIMEOUT = 60
 LOCAL_TIMEOUT = 300
@@ -320,23 +318,21 @@ class PlanFacts:
     amendments: list = field(default_factory=list)
     metadata: dict = field(default_factory=dict)
     legacy: bool = False
-    resources: list = field(default_factory=list)
 
 
 def plan_facts(text: str, path: str = "") -> PlanFacts:
     if path.endswith(plan.SUFFIX):
         parsed = plan.parse(text)
-        return PlanFacts({key: validate_plan.normalize_text(value) for key, value in parsed.criteria.items()},
-                         [validate_plan.normalize_text(entry) for entry, _ in parsed.amendments],
+        return PlanFacts({key: legacy_html.normalize_text(value) for key, value in parsed.criteria.items()},
+                         [legacy_html.normalize_text(entry) for entry, _ in parsed.amendments],
                          {key: value for key, (value, _) in parsed.header.items()})
-    parser = validate_plan.PlanParser()
+    parser = legacy_html.PlanParser()
     parser.feed(text)
     parser.close()
     markers = any({"criterion", "task"} & element.classes for element in parser.elements)
     legacy = "acceptance" not in parser.ids and "coverage" not in parser.ids and not markers
-    resources = [resource for resource, _, _ in parser.resources] + [figure.image_src for figure in parser.figures]
-    return PlanFacts(validate_plan.criteria_text(parser), [entry[0] for entry in validate_plan.amendment_entries(parser)],
-                     dict(parser.metadata), legacy, resources)
+    return PlanFacts(legacy_html.criteria_text(parser), [entry[0] for entry in legacy_html.amendment_entries(parser)],
+                     dict(parser.metadata), legacy)
 
 
 def facts_at(snapshot: Snapshot, path: str, findings: Findings | None,
@@ -648,7 +644,7 @@ def upstream_match(upstream: PlanFacts | None, fork: PlanFacts | None, criterion
 
 def metadata_delta(old: str, new: str) -> list[str]:
     delta = new.replace(old, " ", 1) if old and old in new else new
-    return [part for part in (validate_plan.normalize_text(piece) for piece in re.split(r"[;,]", delta))
+    return [part for part in (legacy_html.normalize_text(piece) for piece in re.split(r"[;,]", delta))
             if part.strip(" .")]
 
 
@@ -714,50 +710,10 @@ def survival_failures(git: Git, run: Run, target: Snapshot, upstream: Snapshot, 
 
 # ---------------------------------------------------------------- validation
 
-def local_reference(spec: str, reference: str) -> str | None:
-    value = reference.strip()
-    if not value or value.startswith(("#", "//")) or SCHEME.match(value) or validate_plan.is_remote(value):
-        return None
-    path = posixpath.normpath(posixpath.join(posixpath.dirname(spec), unquote(value)))
-    return None if path.startswith("../") or path in (".", "..") or path.startswith("/") else path
-
-
-def write_inside(root: Path, path: str, data: bytes) -> Path:
-    target = (root / path).resolve()
-    target.relative_to(root.resolve())  # raises ValueError on ../ escapes
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    return target
-
-
-def validate_spec(spec: str, text: str, facts: PlanFacts, previous: str | None, candidate: Snapshot,
-                  findings: Findings) -> list[dict]:
-    """Strict validation: plan.py for Markdown specs; for HTML, validate_plan on verified regular blobs
-    materialized in an isolated temp dir."""
-    if spec.endswith(plan.SUFFIX):
-        diagnostics = plan.validate(plan.parse(text), plan.parse(previous) if previous is not None else None)
-        return [dict(asdict(item), column=1) for item in diagnostics]
-    with tempfile.TemporaryDirectory(prefix="spec-guard-") as folder:
-        root = Path(folder) / "tree"
-        path = write_inside(root, spec, text.encode("utf-8", "surrogateescape"))
-        for reference in facts.resources:
-            asset = local_reference(spec, reference)
-            data = candidate.read(asset, findings) if asset else None
-            if asset and data is not None:
-                try:
-                    write_inside(root, asset, data)
-                except (ValueError, OSError):
-                    continue
-        previous_path = None
-        if previous is not None:
-            previous_path = Path(folder) / "previous.html"
-            previous_path.write_text(previous, encoding="utf-8", errors="surrogateescape")
-        try:
-            diagnostics = validate_plan.validate(path, text, previous_path, None)
-        except ValueError as exc:
-            return [{"code": "PF3_PREVIOUS_UNREADABLE", "message": str(exc), "severity": "error", "line": 1,
-                     "column": 1}]
-    return [asdict(item) for item in diagnostics]
+def validate_spec(text: str, previous: str | None) -> list[dict]:
+    """Strict validation of a Markdown spec with plan.py, against the previous version when there is one."""
+    diagnostics = plan.validate(plan.parse(text), plan.parse(previous) if previous is not None else None)
+    return [dict(asdict(item), column=1) for item in diagnostics]
 
 
 # ---------------------------------------------------------------- subcommands
@@ -1047,10 +1003,15 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
                              "message": "pre-engineering spec (no #acceptance/#coverage, no contract markers); "
                                         "validation skipped"})
             continue
+        if not spec.endswith(plan.SUFFIX):
+            warnings.append({"spec": spec, "code": "legacy-html",
+                             "message": "HTML spec: criteria are guarded but strict validation needs a .plan.md spec; "
+                                        f"convert it with: python3 {Path(plan.__file__)} convert {spec}"})
+            continue
         previous_label = "base_cmp" if base_facts else "run_start" if start_facts else None
         previous = base_cmp_snapshot.text(spec, findings) if base_facts else run_start.text(spec, findings) \
             if start_facts else None
-        diagnostics = validate_spec(spec, text, now, previous, cand, findings)
+        diagnostics = validate_spec(text, previous)
         if diagnostics:
             validation.append({"spec": spec, "previous": previous_label, "diagnostics": diagnostics})
 
@@ -1133,12 +1094,12 @@ def approval_record(args) -> dict:
     if args.from_text is None:
         raise GuardError("--from-text is required")
     record.update(spec=repo_path(spec, "criterion spec"), criterion=criterion,
-                  from_text=validate_plan.normalize_text(args.from_text))
+                  from_text=legacy_html.normalize_text(args.from_text))
     if kind == "delete_criterion":
         return dict(record, kind="delete-criterion")
     if args.to_text is None:
         raise GuardError("--amend-criterion needs --to-text")
-    return dict(record, kind="amend-criterion", to_text=validate_plan.normalize_text(args.to_text))
+    return dict(record, kind="amend-criterion", to_text=legacy_html.normalize_text(args.to_text))
 
 
 def cmd_approve(git: Git, args) -> tuple[int, dict]:

@@ -649,7 +649,7 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
 def convert_html(source: str) -> str:
     """Markdown for a legacy HTML plan; criterion text, task markers and evidence carry over verbatim."""
     sys.path.insert(0, str(HERE))
-    import validate_plan as legacy  # noqa: E402  (sibling HTML reader)
+    import legacy_html as legacy  # noqa: E402  (sibling HTML reader)
 
     parser = legacy.PlanParser()
     parser.feed(source)

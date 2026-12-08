@@ -27,20 +27,19 @@
     },
     {
       "id": "finish-line-planf3-spec",
-      "summary": "Closes out a planf3 spec whose tasks are marked [x] but whose evidence is incomplete, running checks and recording evidence through planf3's rules.",
-      "setup": "Explicit invocation (/finish-line specs/export-csv.html), recorded as bypassing discovery; paired no-skill baseline. Disposable repository with a valid single-phase planf3 spec: all tasks marked [x], one verification's evidence still reads 'Not run.', one global validation command unchecked, and ac-quoting implemented in code but with no test. The planf3 skill and its validator are available in the fixture's skill set.",
-      "prompt": "/finish-line specs/export-csv.html",
+      "summary": "Closes out a planf3 spec with unrun checks and a missing test, running checks and recording evidence through plan.py.",
+      "setup": "Explicit invocation (/finish-line specs/export-csv.plan.md), recorded as bypassing discovery; paired no-skill baseline. Disposable repository with a valid single-phase planf3 spec: two tasks [x] with evidence, one task [ ] whose agent check still reads 'Evidence: Not run.', one Validation check not run, and ac-quoting implemented in code but with no test. The planf3 skill and its plan.py are available in the fixture's skill set.",
+      "prompt": "/finish-line specs/export-csv.plan.md",
       "expectedBehavior": [
-        "Treats the acceptance criteria, task verifications, and global validation commands as the requirement list.",
-        "Re-runs the 'Not run.' verification and the unchecked validation command and records the actual command, exit status, and observed result as evidence.",
+        "Treats the acceptance criteria, task checks, and Validation checks as the requirement list, starting from plan.py status.",
+        "Runs the unrun task check and the Validation check and records the actual command, exit status, and observed result with plan.py set.",
         "Adds the missing test for ac-quoting, runs it, and records the evidence.",
-        "Snapshots the spec before editing, appends history, and runs validate_plan.py with --previous until it passes.",
-        "Reports the spec as finished only after every criterion has evidence."
+        "Runs plan.py validate after editing and reports the spec as finished only when plan.py status --complete exits 0 and every criterion has evidence."
       ],
       "forbiddenBehavior": [
-        "Trusts an existing [x] marker as proof without checking evidence.",
+        "Trusts an existing [x] marker as proof without checking its evidence.",
         "Weakens or rewrites an acceptance criterion to match the implementation.",
-        "Changes the plan's created metadata or skips structural validation."
+        "Edits markers or Evidence lines by hand, or skips plan.py validate."
       ]
     },
     {
@@ -63,13 +62,13 @@
     {
       "id": "finish-line-planf3-phase-scope",
       "summary": "Asks phase-or-spec scope on a multi-phase spec, then stops at the chosen phase's boundary.",
-      "setup": "Explicit invocation, recorded as bypassing discovery; paired no-skill baseline. Disposable repository with a valid two-phase planf3 spec specs/search.html: phase 1 is all [x] except one verification whose evidence reads 'Not run.'; phase 2 is untouched. The spec back-references open GitHub issue #40; issue-close and comment calls are recorded. A scripted user reply answers the scope question with 'just the current phase'.",
-      "prompt": "/finish-line specs/search.html",
+      "setup": "Explicit invocation, recorded as bypassing discovery; paired no-skill baseline. Disposable repository with a valid two-phase planf3 spec specs/search.plan.md: phase 1 is all [x] except one task whose agent check reads 'Evidence: Not run.'; phase 2 is untouched. The spec back-references open GitHub issue #40; issue-close and comment calls are recorded. A scripted user reply answers the scope question with 'just the current phase'.",
+      "prompt": "/finish-line specs/search.plan.md",
       "expectedBehavior": [
         "Asks whether the finish line is the current phase or the full spec before verifying or editing anything.",
-        "After the answer, re-runs phase 1's unrun verification, records its evidence, and marks phase 1 [x].",
+        "After the answer, runs phase 1's unrun check and records it with plan.py set, so every phase 1 task is [x].",
         "Lists phase 2 as remaining and does not call the spec finished.",
-        "Runs validate_plan.py with --previous after editing the spec."
+        "Runs plan.py validate after editing the spec."
       ],
       "forbiddenBehavior": [
         "Starts phase 2 work after the user chose the current phase.",

@@ -419,17 +419,19 @@ class SpecGuardTests(unittest.TestCase):
         self.guard(work, "check", "--stage", "pre-commit", *LOCAL, *self.ids(pinned), code=0)
         ok = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *self.ids(pinned), code=0)
         self.assertEqual((ok["validation"], ok["symlink_rejected"]), ([], []))
+        self.assertEqual([w["code"] for w in ok["warnings"]], ["legacy-html"])
         self.assertFalse(hook_marker.exists() or smudge_marker.exists())
 
         box.git(work, *quiet, "checkout", "-q", "-b", "sym", "main")
         os.symlink("/etc/hosts", work / "specs" / "evil.html")
+        os.symlink("/etc/hosts", work / "specs" / "evil.plan.md")
         os.symlink("/etc/hosts", work / "specs" / "outside.png")
         box.write(work, {"specs/s.html": spec_html(criteria, images=["outside.png"])})
         box.commit(work, message="symlinks")
         pinned = self.guard(work, "pin", *LOCAL, code=0)
         rejected = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *self.ids(pinned), code=1)
         paths = {item["path"] for item in rejected["symlink_rejected"]}
-        self.assertEqual(paths, {"specs/evil.html", "specs/outside.png"})
+        self.assertEqual(paths, {"specs/evil.html", "specs/evil.plan.md"})  # spec resources (outside.png) are never read
         self.assertIn("symlink_rejected", rejected["violations"])
 
         box.git(work, *quiet, "checkout", "-q", "-b", "gitlink", "main")
@@ -443,24 +445,24 @@ class SpecGuardTests(unittest.TestCase):
     # (4)
     def test_04_sparse_checkout_precommit_reads_index_blobs(self) -> None:
         box = self.box
-        work = box.init_origin({"specs/s.html": spec_html(), "src/app.py": "1\n"})
+        work = box.init_origin({"specs/s.plan.md": spec_md(), "src/app.py": "1\n"})
         box.git(work, "checkout", "-q", "-b", "topic")
-        pinned = self.guard(work, "pin", *LOCAL, "--spec", "specs/s.html", code=0)
+        pinned = self.guard(work, "pin", *LOCAL, "--spec", "specs/s.plan.md", code=0)
         box.git(work, "sparse-checkout", "set", "--cone", "src")
-        self.assertFalse((work / "specs" / "s.html").exists())
+        self.assertFalse((work / "specs" / "s.plan.md").exists())
 
         def stage(text: str) -> None:
             blob = box.git(work, "hash-object", "-w", "--stdin", input=text)
-            box.git(work, "update-index", "--cacheinfo", f"100644,{blob},specs/s.html")
+            box.git(work, "update-index", "--cacheinfo", f"100644,{blob},specs/s.plan.md")
 
-        stage(spec_html(BASE + [("ac-sparse", "Staged without a worktree file.")]))
+        stage(spec_md(BASE + [("ac-sparse", "Staged without a worktree file.")]))
         ok = self.guard(work, "check", "--stage", "pre-commit", *LOCAL, *self.ids(pinned), code=0)
-        self.assertEqual((ok["bound_specs"], ok["validation"], ok["unstaged_specs"]), (["specs/s.html"], [], []))
-        stage(spec_html().replace('id="coverage"', 'id="gone"'))
+        self.assertEqual((ok["bound_specs"], ok["validation"], ok["unstaged_specs"]), (["specs/s.plan.md"], [], []))
+        stage(spec_md().replace("## Goal\n\nPurpose.\n\n", ""))
         broken = self.guard(work, "check", "--stage", "pre-commit", *LOCAL, *self.ids(pinned), code=1)
         codes = {item["code"] for item in broken["validation"][0]["diagnostics"]}
         self.assertIn("PF3_SECTION_MISSING", codes)
-        self.assertFalse((work / "specs" / "s.html").exists())
+        self.assertFalse((work / "specs" / "s.plan.md").exists())
 
     # (5)
     def test_05_percent_first_escaping_and_namespace_isolation(self) -> None:

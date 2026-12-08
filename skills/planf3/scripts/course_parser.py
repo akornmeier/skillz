@@ -80,7 +80,7 @@ def is_separator(cells: list[str]) -> bool:
 
 
 def plain(cell: str) -> str:
-    """Strip code ticks and edge-of-word emphasis from a table cell, keeping literal paths like my_plan.html."""
+    """Strip code ticks and edge-of-word emphasis from a table cell, keeping literal paths like my_spec.html."""
     return normalize(re.sub(r"(?<![\w/.-])[*_]+|[*_]+(?![\w/.-])", "", cell.replace("`", "")))
 
 

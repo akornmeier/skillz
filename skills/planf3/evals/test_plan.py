@@ -454,7 +454,7 @@ x()
 class ConvertTests(Workspace):
     def legacy(self, source: str) -> tuple:
         sys.path.insert(0, str(SCRIPT.parent))
-        import validate_plan as legacy  # noqa: E402
+        import legacy_html as legacy  # noqa: E402
 
         parser = legacy.PlanParser()
         parser.feed(source)

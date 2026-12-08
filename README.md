@@ -43,6 +43,18 @@ evals/
 
 `project-course` keeps a repository on course across sessions with one opt-in file, `specs/COURSE.md`: a North Star, milestones linked to `planf3` specs, non-goals, protected boundaries, an area and verification map, and an append-only decision log. Only accepted entries carry authority; agents propose changes instead of editing them. `planf3` reads the course when planning, links each plan to its milestone, and marks the milestone done after a build. `full-send`, `half-send`, and `babysit-pr` run `planf3`'s `scripts/spec_guard.py` (see `skills/planf3/references/linked-spec-guard.md`) so a PR cannot silently change accepted criteria, course text, or protected paths. `finish-line` closes one ticket; a `project-course` drift audit checks the whole project read-only and reports certain, evidence, and inference findings separately.
 
+## Plan build gate
+
+`planf3` plans are Markdown files at `specs/<name>.plan.md`, kept by `skills/planf3/scripts/plan.py`. In Claude Code, a Stop hook keeps a build working until its plan is done. Register it once in `~/.claude/settings.json`:
+
+```json
+"hooks": {
+  "Stop": [{ "hooks": [{ "type": "command", "command": "python3 ~/.agents/skills/planf3/scripts/plan.py gate", "timeout": 10 }] }]
+}
+```
+
+The gate acts only in a session that ran `plan.py start <plan>`: while that plan has open tasks it blocks the stop and lists them, until `plan.py finish <plan>`. Every other session, and any error, lets the stop through. Pi and Codex have no Stop hook, so their builds run `plan.py status <plan> --built` before reporting.
+
 ## Validation
 
 Check skill linking and generated hooks in temporary directories:
@@ -63,7 +75,7 @@ python3 -m unittest evals/scripts/test_validate_cases.py
 Run the plan, guard, drift, and PR-watcher unit tests, then the drift check on this repository:
 
 ```bash
-python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py
+python3 -m unittest skills/planf3/evals/test_plan.py skills/planf3/evals/test_legacy_html.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py
 python3 skills/project-course/scripts/check_drift.py --repo-root .
 ```
 

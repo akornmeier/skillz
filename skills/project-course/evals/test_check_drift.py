@@ -172,12 +172,12 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan", "legacy-format"])
         self.assertEqual(result["certain"]["skipped"][0]["classification"], "legacy")
 
-    def test_modern_plan_missing_only_coverage_fails(self) -> None:
+    def test_html_plan_is_classified_not_validated(self) -> None:
         self.repo.spec("broken.html", plan(drop="coverage"))
         code, result = self.run_check()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(self.classification(result, "broken.html"), "active")
-        self.assertIn("PF3_SECTION_MISSING", self.codes(result, "failures"))
+        self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan"])
         self.assertEqual(result["certain"]["skipped"], [])
 
     def test_completed_plan_with_moved_files_passes(self) -> None:
@@ -190,12 +190,12 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(self.classification(result, "done.html"), "completed")
         self.assertEqual(self.codes(result, "warnings"), ["legacy-html-plan", "legacy-html-plan"])
 
-    def test_completed_plan_missing_coverage_fails(self) -> None:
-        self.repo.spec("done.html", plan(tasks=("x",), drop="coverage"))
+    def test_completed_plan_missing_criteria_fails(self) -> None:
+        self.repo.spec("done.plan.md", md_plan(markers=("x",), criteria=False))
         code, result = self.run_check()
         self.assertEqual(code, 1)
-        self.assertEqual(self.classification(result, "done.html"), "completed")
-        self.assertIn("PF3_SECTION_MISSING", self.codes(result, "failures"))
+        self.assertEqual(self.classification(result, "done.plan.md"), "completed")
+        self.assertIn("PF3_CRITERIA_MISSING", self.codes(result, "failures"))
 
     def test_retired_plan_via_appended_forward_refs(self) -> None:
         self.repo.spec("old.html", plan(forward="None; Retired: replaced by the new flow",
@@ -206,7 +206,6 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.classification(result, "old.html"), "retired")
         self.assertIn("retired-plan", self.codes(result, "warnings"))
-        self.assertIn("PF3_SECTION_MISSING", self.codes(result, "warnings"))
         self.assertNotIn("unlinked-active-spec", self.codes(result, "warnings"))
 
     def test_retired_plan_shaped_like_file_pr_haiku(self) -> None:
@@ -255,16 +254,16 @@ class CheckDriftTests(unittest.TestCase):
                 self.assertEqual(self.classification(self.run_check()[1], "active.html"), "active")
 
     def test_unstarted_plan_with_missing_existing_file_fails(self) -> None:
-        self.repo.spec("active.html", plan(files="src/missing.py"))
+        self.repo.spec("active.plan.md", md_plan(files="src/missing.py"))
         code, result = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("PF3_EXISTING_FILE_MISSING", self.codes(result, "failures"))
 
-    def test_in_progress_plan_with_missing_existing_file_warns(self) -> None:
-        self.repo.spec("active.html", plan(tasks=("wip", ""), files="src/missing.py"))
+    def test_started_plan_stops_checking_existing_files(self) -> None:
+        self.repo.spec("active.plan.md", md_plan(markers=("x", " "), files="src/missing.py"))
         code, result = self.run_check()
         self.assertEqual(code, 0)
-        self.assertIn("PF3_EXISTING_FILE_MISSING", self.codes(result, "warnings"))
+        self.assertNotIn("PF3_EXISTING_FILE_MISSING", self.codes(result, "failures") + self.codes(result, "warnings"))
 
     def test_milestone_multi_spec_missing_path_fails(self) -> None:
         self.repo.spec("active.html", plan())
@@ -506,7 +505,7 @@ class CliTests(unittest.TestCase):
     def test_json_and_text_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Repo(directory)
-            repo.spec("broken.html", plan(drop="coverage"))
+            repo.spec("broken.plan.md", md_plan(criteria=False))
             result = self.cli("--repo-root", directory, "--json")
             self.assertEqual(result.returncode, 1)
             payload = json.loads(result.stdout)

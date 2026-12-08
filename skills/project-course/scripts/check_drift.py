@@ -2,9 +2,9 @@
 """Report Certain drift between specs/COURSE.md, specs/*.plan.md and specs/*.html plans, and the repository.
 
 Checks only deterministic facts: COURSE.md Milestone specs, Area Map paths, and Decision Log links
-exist; Milestone statuses agree with linked task markers; each plan validates under the sibling
-plan.py (Markdown) or validate_plan.py (HTML) contract for its class (legacy, retired, completed, or
-active), and each HTML plan gets a legacy-html-plan warning with its convert command. Exit 0 when there are
+exist; Milestone statuses agree with linked task markers; each Markdown plan validates under the sibling
+plan.py contract for its class (retired, completed, or active); each HTML plan is classified through
+legacy_html.py, not validated, and gets a legacy-html-plan warning with its convert command. Exit 0 when there are
 no Certain failures (warnings allowed), 1 on any Certain failure, 2 on bad input. Read-only and
 standard library only; it runs no git or shell commands.
 """
@@ -28,8 +28,8 @@ class InputError(Exception):
 
 
 def load_siblings(directory: Path = SIBLINGS):
-    """Import validate_plan.py, course_parser.py and plan.py from the planf3 scripts directory."""
-    missing = [name for name in ("validate_plan.py", "course_parser.py", "plan.py") if not (directory / name).is_file()]
+    """Import legacy_html.py, course_parser.py and plan.py from the planf3 scripts directory."""
+    missing = [name for name in ("legacy_html.py", "course_parser.py", "plan.py") if not (directory / name).is_file()]
     if missing:
         raise InputError(f"missing sibling script(s) {', '.join(missing)} in {directory}; "
                          "install the planf3 skill next to project-course")
@@ -37,8 +37,8 @@ def load_siblings(directory: Path = SIBLINGS):
         sys.path.insert(0, str(directory))
     import course_parser  # noqa: E402
     import plan  # noqa: E402
-    import validate_plan  # noqa: E402
-    return validate_plan, course_parser, plan
+    import legacy_html  # noqa: E402
+    return legacy_html, course_parser, plan
 
 
 class Report:
@@ -78,18 +78,18 @@ def resolve(token: str, root: Path, doc_dir: Path) -> Path | None:
     return None
 
 
-def parse_plan(validate_plan, source: str):
-    parser = validate_plan.PlanParser()
+def parse_plan(legacy_html, source: str):
+    parser = legacy_html.PlanParser()
     parser.feed(source)
     parser.close()
     return parser
 
 
-def task_statuses(validate_plan, parser) -> list[str]:
-    return [validate_plan.task_status(parser, element) for element in parser.elements if "task" in element.classes]
+def task_statuses(legacy_html, parser) -> list[str]:
+    return [legacy_html.task_status(parser, element) for element in parser.elements if "task" in element.classes]
 
 
-def classify(validate_plan, parser) -> str:
+def classify(legacy_html, parser) -> str:
     """Return 'legacy', 'retired', 'completed', or 'active' for a parsed plan."""
     has_sections = "acceptance" in parser.ids or "coverage" in parser.ids
     has_markers = any({"criterion", "task"} & element.classes for element in parser.elements)
@@ -98,7 +98,7 @@ def classify(validate_plan, parser) -> str:
     segments = parser.metadata.get("forward refs", "").split(";")
     if any(RETIRED_SEGMENT.match(segment.strip()) for segment in segments):
         return "retired"
-    statuses = task_statuses(validate_plan, parser)
+    statuses = task_statuses(legacy_html, parser)
     if statuses and all(status == "x" for status in statuses):
         return "completed"
     return "active"
@@ -117,7 +117,7 @@ def classify_markdown(parsed) -> str:
     return "active"
 
 
-def linked_statuses(path: Path, validate_plan, plan_md, plan_cache: dict) -> list[str] | None:
+def linked_statuses(path: Path, legacy_html, plan_md, plan_cache: dict) -> list[str] | None:
     """Task markers ('', 'x', 'f', ...) of a linked plan file, or None when it is not a readable plan."""
     markdown = is_markdown(plan_md, path)
     if not path.is_file() or not (markdown or path.suffix.lower() == ".html"):
@@ -128,14 +128,14 @@ def linked_statuses(path: Path, validate_plan, plan_md, plan_cache: dict) -> lis
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             return None
-        parsed = plan_md.parse(source) if markdown else parse_plan(validate_plan, source)
+        parsed = plan_md.parse(source) if markdown else parse_plan(legacy_html, source)
         plan_cache[path] = parsed
     if markdown:
         return [task.marker.strip() for task in parsed.tasks]
-    return task_statuses(validate_plan, parsed)
+    return task_statuses(legacy_html, parsed)
 
 
-def check_course(report: Report, course, course_file: Path, validate_plan, plan_md, plan_cache: dict) -> set[Path]:
+def check_course(report: Report, course, course_file: Path, legacy_html, plan_md, plan_cache: dict) -> set[Path]:
     """Run the COURSE.md Certain checks and return the resolved spec paths Milestones link to."""
     root, doc_dir, name = report.root, course_file.parent, report.rel(course_file)
     linked: set[Path] = set()
@@ -154,7 +154,7 @@ def check_course(report: Report, course, course_file: Path, validate_plan, plan_
                             f"milestone {row['milestone']!r} links spec {spec!r}, which does not exist", row["line"])
                 continue
             linked.add(path)
-            statuses = linked_statuses(path, validate_plan, plan_md, plan_cache)
+            statuses = linked_statuses(path, legacy_html, plan_md, plan_cache)
             if statuses is not None:
                 spec_statuses.append((spec, statuses))
         lowered = status.lower()
@@ -204,7 +204,7 @@ def check_course(report: Report, course, course_file: Path, validate_plan, plan_
     return linked
 
 
-def check_plans(report: Report, validate_plan, course_parser, plan_md, course_present: bool, linked: set[Path],
+def check_plans(report: Report, legacy_html, course_parser, plan_md, course_present: bool, linked: set[Path],
                 plan_cache: dict) -> None:
     specs = report.root / "specs"
     if not specs.is_dir():
@@ -222,8 +222,8 @@ def check_plans(report: Report, validate_plan, course_parser, plan_md, course_pr
             parsed = plan_cache.get(path) or plan_md.parse(source)
             kind = classify_markdown(parsed)
         else:
-            parser = plan_cache.get(path) or parse_plan(validate_plan, source)
-            kind = classify(validate_plan, parser)
+            parser = plan_cache.get(path) or parse_plan(legacy_html, source)
+            kind = classify(legacy_html, parser)
         entry = {"file": name, "classification": kind, "errors": 0, "warnings": 0}
         report.plans.append(entry)
         if not markdown:
@@ -237,10 +237,7 @@ def check_plans(report: Report, validate_plan, course_parser, plan_md, course_pr
             continue
 
         repo_root = report.root if kind == "active" else None
-        if markdown:
-            diagnostics = plan_md.validate(parsed, None, repo_root)
-        else:
-            diagnostics = validate_plan.validate(path, source, None, repo_root)
+        diagnostics = plan_md.validate(parsed, None, repo_root) if markdown else []
         if kind == "retired":
             where = "Status marks" if markdown else "forward refs mark"
             report.skipped.append({"file": name, "classification": kind,
@@ -275,7 +272,7 @@ def check_plans(report: Report, validate_plan, course_parser, plan_md, course_pr
 
 def run(root: Path, siblings: Path = SIBLINGS) -> tuple[int, dict]:
     """Audit the repository at root and return (exit code, JSON-ready result)."""
-    validate_plan, course_parser, plan_md = load_siblings(siblings)
+    legacy_html, course_parser, plan_md = load_siblings(siblings)
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise InputError(f"repo root is not a readable directory: {root}")
@@ -290,8 +287,8 @@ def run(root: Path, siblings: Path = SIBLINGS) -> tuple[int, dict]:
         except (OSError, UnicodeError) as exc:
             raise InputError(f"cannot read {course_file}: {exc}") from exc
         course = course_parser.parse_course(text, repo_root=root)
-        linked = check_course(report, course, course_file, validate_plan, plan_md, plan_cache)
-    check_plans(report, validate_plan, course_parser, plan_md, course_present, linked, plan_cache)
+        linked = check_course(report, course, course_file, legacy_html, plan_md, plan_cache)
+    check_plans(report, legacy_html, course_parser, plan_md, course_present, linked, plan_cache)
 
     counts: dict[str, int] = {}
     for plan in report.plans:

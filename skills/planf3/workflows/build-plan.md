@@ -1,40 +1,25 @@
 # Build Plan
 
-Task markers: `[]` idle · `[wip]` in progress · `[x]` complete · `[f]` failed.
-
-1. **Resolve, validate, and snapshot the plan.** Infer the target only when unambiguous; otherwise ask. Run `validate_plan.py <plan> --repo-root .` before executing work (only here, never at step 8) and stop on structural failures or unresolved build blockers. A missing existing file is an error before any task starts and a warning on a resumed build. Note any protected boundaries in `specs/COURSE.md` or `AGENTS.md` the tasks touch. Preserve a temporary pre-edit snapshot before changing any task states or evidence.
-2. **Select the range.** Build all unfinished phases unless the request sets a next-N limit. A limit is a stopping boundary, not permission to skip dependencies.
-3. **Absorb context.** Read the full plan, its local figures, metadata, and depth-one back references.
-4. **Execute phases in order.** For each selected phase:
-   - mark the phase and current task `[wip]`;
-   - implement each action as **Implementing a task** below describes, and run the task's verification cases and commands;
-   - record actual evidence in each verification's evidence field: command/procedure, exit status where applicable, observed assertions/results, and any retained output path. Replace a `Not run.` placeholder or a leading `Stale:` or `Deferred:` entry with the observed result. Leave unexecuted checks `Not run` with a reason; use `Deferred: <reason>` only for checks outside completed `[x]` tasks;
-   - compare observed results with expected outcomes, repair failures, and rerun; mark blocked tasks `[f]` with evidence and do not start dependent work;
-   - stop and mark the task `[f]` after 2 consecutive failed fix attempts for the same diagnosed failure (same check name and failing test or error signature; infrastructure flakes do not count), and report the attempts instead of trying a third;
-   - update docs and Area Map paths that the task directly changes in the same run; for human-owned `specs/COURSE.md` sections, append a `> PROPOSED` block instead;
-   - mark a task `[x]` only after all its verification passes; run the phase's integration checks and mark the phase `[x]` only when all tasks and integration checks pass, before advancing to dependent phases;
-   - if the plan must change, record what changed and why in Amendments, preserve criterion IDs and coverage, and update affected interfaces, consumers, and verification together. Do not weaken acceptance criteria to fit the implementation; ask before changing required behavior. Read `references/engineering-review.md`, repair and recheck affected gates, and rerun structural validation before continuing. Mark superseded evidence stale, reset affected completion markers, and rerun affected checks before marking them complete again.
-5. **Use parallel lanes only when safe.** Tasks must be independent, have exclusive file ownership, and run in isolated workspaces. One integrator is the sole plan writer and validates merged results. Use one lane whenever independence is uncertain.
-6. **Run global validation.** For a bounded run, execute every currently applicable global command and identify checks deferred to later phases.
-7. **Update plan history.** Append modified timestamp, agent/session identity, relevant commit SHAs, and final task states. Record deviations and their coverage impact; keep the snapshot from step 1 until final validation passes.
-8. **Re-read and revalidate the plan.** Re-read `#acceptance` and `#coverage` against the final diff and repair any gap. Then run `validate_plan.py <plan> --previous <snapshot> --strict`, repair every failure (an `[x]` task without current evidence or a phase ticked early fails here), and remove the snapshot.
-9. **Update the course and report.** When every task in all specs linked to a `specs/COURSE.md` milestone is `[x]`, set that milestone's `Status` to `Done` (bookkeeping, no approval needed). Summarize each selected phase, commands and observed results, final task states, deviations and affected criteria, deferred work, `[f]` failures, milestone progress, and the next unstarted milestone spec. A structurally valid plan is not proof that acceptance criteria passed.
+1. **Resolve the plan.** Infer it only when unambiguous; otherwise ask. If it is a legacy HTML plan, run `plan.py convert <legacy>.html` first and build the `.plan.md` it writes.
+2. **Start.** Run `plan.py validate <plan> --repo-root .` and stop on errors or open decisions that block the build. Then run `plan.py start <plan>`. Note protected boundaries in `specs/COURSE.md` or `AGENTS.md` that the tasks touch.
+3. **Read the header once:** the title through Acceptance criteria, plus Notes. Skip the phases; `next` gives each task with its criteria.
+4. **Loop until no task is open.** Build every open task in every phase unless the request sets a limit, and keep going across phases without waiting for the user.
+   1. Run `plan.py next <plan>` for the next task and the criteria it serves.
+   2. Implement it as **Implementing a task** says.
+   3. Run each of its agent checks, and compare what you observe with Expect.
+   4. Record the result: `plan.py set <plan> <task> x --evidence "<command, exit status, what you observed>"`, one `--evidence` per agent check in order. When a check fails, fix and rerun. When the task cannot be done, run `set <plan> <task> f --reason "<why>"` and start no task that depends on it.
+   5. Follow the change bar's [two-attempt stop](../../sol-loop/references/change-bar.md#scope-simplicity-tests) for a failure that keeps coming back.
+5. **Record deviations.** When the plan must change, append `- YYYY-MM-DD: <task or ac id>: what changed and why` under Amendments, keep criterion IDs and coverage, and run `plan.py reset <plan> <task> --stale` for done tasks whose code, contract or check changed. Never weaken a criterion to fit the code; ask before changing required behavior.
+6. **Validate the whole.** Run the Validation agent checks and record them with `plan.py set <plan> validation x --evidence "<observed>"`, one `--evidence` per agent check in order; to rerun a check that already has evidence, pass `--check N`. Then reread Acceptance criteria against the final diff and fix any gap.
+7. **Finish.** `plan.py status <plan> --built` must exit 0; if it cannot, report what remains. Then run `plan.py finish <plan>`. Other harnesses have no Stop hook, so this step is what keeps a build from stopping early.
+8. **Course and report.** When every plan linked to a `specs/COURSE.md` milestone is built, mark the milestone `Done` as project-course describes. Report each phase, the commands and results, `[f]` tasks with reasons, amendments, and the handoff list from `plan.py status`. A valid plan is not proof that its criteria pass.
 
 ## Implementing a task
 
-The plan's tasks and acceptance criteria are the request. Skipping a planned action, adding unplanned behavior, or editing outside the task's files or lane is a plan change: record it in Amendments as step 4 requires.
+The plan's tasks and criteria are the request. Skipping a planned action, adding unplanned behavior, or editing outside the task's files is a plan change: record it as step 5 says.
 
-Take the first option that fully works: reuse a helper, component or pattern already in this codebase the way surrounding code does; else the standard library or a platform feature (a house component beats a native widget); else an installed dependency (never add one for a few lines); else the minimum code that works.
+Write code by the change bar's [scope, simplicity and test rules](../../sol-loop/references/change-bar.md#scope-simplicity-tests). The task's checks are the floor; new non-trivial logic also gets a small test.
 
-- Finish every part the task needs, including the callers, tests and fixtures your change breaks.
-- No abstraction, wrapper, type conversion, option, config or "for later" code the plan does not call for. Keep values in the form the platform gives you and the codebase's existing layers, interfaces and conventions. Deletion beats addition.
-- The shortest working diff wins once you know everything it must touch; a one-liner that needs decoding is not short. Between options of equal size, take the one correct on edge cases.
-- Comment only the why the code cannot show, in one line. A shortcut with a known limit gets `shortcut: <the limit>, <when to upgrade>`.
-- Bug fix: grep every caller of the function you touch, then fix the root cause once in the shared code; if that code is outside the task's files or lane, amend the plan first.
-- Code you move or merge keeps its error handling and validation.
-- The task's verification is the floor, never optional. New non-trivial logic (a branch, loop, parser, money or security) also gets a small test or assert-based self-check.
+**Deliberate blockers stop the task.** A protected path, withheld access or credentials, or a conflict with an accepted decision or project rule is intentional. Mark the task `[f]` with the reason and report it; never route around it.
 
-Never cut validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything the plan or user requires.
-
-- **Deliberate blockers stop the task.** A protected path, withheld access or credentials, or a conflict with an accepted decision or project rule is intentional. Stop and report it; never route around it.
-- **Test integrity.** Never weaken, skip, or delete an existing test to make a failure go away. Intentional behavior changes may update tests; say so in the report.
+Use parallel lanes only for independent tasks with separate files and workspaces. One integrator records results in the plan.
