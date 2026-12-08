@@ -42,4 +42,4 @@ Only after explicit approval, or when the user's request already names that prot
 
 ## 5. Spec sync
 
-Refresh a bound spec's evidence after the last behavior change or rebase: while proof is pending, run `plan.py reset <spec> <task> --stale`; once proven, record it with `plan.py set`. Then run `plan.py validate <spec>`, which compares criteria and amendments with git HEAD. Convert a legacy HTML spec with `plan.py convert` before editing it; the guard treats a same-name conversion with unchanged criteria as neither a deletion nor a criteria change.
+Refresh a bound spec's evidence after the last behavior change or rebase: while proof is pending, run `plan.py reset <spec> <task> --stale`; once proven, record it with `plan.py set`. Then run `plan.py validate <spec>`, which compares criteria and amendments with git HEAD. Convert a legacy HTML spec before editing it, as [Convert legacy plans](../SKILL.md#convert-legacy-plans) says; the guard treats a same-name conversion with unchanged criteria as neither a deletion nor a criteria change.

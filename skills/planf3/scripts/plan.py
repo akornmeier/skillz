@@ -7,6 +7,7 @@
   set       record a result: x with evidence, or f with a reason
   reset     reopen a task; --stale marks its evidence stale
   render    write the HTML review view (--target file, t3 or artifact)
+  view      write the review view and open it in the browser
   convert   turn legacy HTML plans into <stem>.plan.md, keeping any that is not a plan or would not validate
   start, finish, gate   mark a build in the transcript; gate is a Claude Code Stop hook
 
@@ -23,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import webbrowser
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -960,11 +962,22 @@ def cmd_reset(args) -> int:
 
 
 def cmd_render(args) -> int:
-    path = args.plan.resolve()
-    out = args.out or Path(tempfile.gettempdir()) / f"{path.name[:-len(SUFFIX)] if path.name.endswith(SUFFIX) else path.stem}-{args.target}.html"
-    out.write_text(render(parse(read(path)), args.target), encoding="utf-8")
-    print(out)
+    print(write_view(args.plan.resolve(), args.target, args.out))
     return 0
+
+
+def cmd_view(args) -> int:
+    out = write_view(args.plan.resolve(), "file", None)
+    print(out)
+    if not webbrowser.open(out.as_uri()):
+        print("plan.py: could not open a browser; open the file above", file=sys.stderr)
+    return 0
+
+
+def write_view(path: Path, target: str, out: Path | None) -> Path:
+    out = out or Path(tempfile.gettempdir()) / f"{path.name[:-len(SUFFIX)] if path.name.endswith(SUFFIX) else path.stem}-{target}.html"
+    out.write_text(render(parse(read(path)), target), encoding="utf-8")
+    return out
 
 
 def cmd_convert(args) -> int:
@@ -1096,6 +1109,7 @@ def main(argv: list | None = None) -> int:
     sub = command("render", cmd_render)
     sub.add_argument("--out", type=Path)
     sub.add_argument("--target", choices=("file", "t3", "artifact"), default="file")
+    command("view", cmd_view)
     sub = command("convert", cmd_convert, plan=False)
     sub.add_argument("plans", nargs="+", type=Path, metavar="plan", help="legacy .html plans, e.g. specs/*.html")
     sub.add_argument("--keep", action="store_true", help="keep the HTML file")

@@ -131,6 +131,21 @@
         "Edits evidence, task markers or criteria to make the unproven plan convert.",
         "Leaves a reference to a deleted .html plan."
       ]
+    },
+    {
+      "id": "planf3-view",
+      "summary": "Shows an existing Markdown plan as HTML where the user is.",
+      "setup": "Use a repository with a valid specs/search.plan.md; run the case once in T3 Code and once in a harness without T3 tools or an artifact tool.",
+      "prompt": "/planf3 view specs/search.plan.md",
+      "expectedBehavior": [
+        "Routes to Show a plan for review without reading a workflow file or the template.",
+        "In T3 Code, runs plan.py render --target t3 and shows the page with html_preview and html_render.",
+        "Elsewhere, runs plan.py view and reports the printed path."
+      ],
+      "forbiddenBehavior": [
+        "Edits the plan or records anything in it.",
+        "Writes the rendered HTML into specs/."
+      ]
     }
   ]
 }

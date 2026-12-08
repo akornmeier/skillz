@@ -1,6 +1,6 @@
 # Build Plan
 
-1. **Resolve the plan.** Infer it only when unambiguous; otherwise ask. If it is a legacy HTML plan, run `plan.py convert <legacy>.html` first and build the `.plan.md` it writes.
+1. **Resolve the plan.** Infer it only when unambiguous; otherwise ask. If it is a legacy HTML plan, convert it first as [Convert legacy plans](../SKILL.md#convert-legacy-plans) says, and build the `.plan.md` it writes.
 2. **Start.** Run `plan.py validate <plan> --repo-root .` and stop on errors or open decisions that block the build. Then run `plan.py start <plan>`. Note protected boundaries in `specs/COURSE.md` or `AGENTS.md` that the tasks touch.
 3. **Read the header once:** the title through Acceptance criteria, plus Notes. Skip the phases; `next` gives each task with its criteria.
 4. **Loop until no task is open.** Build every open task in every phase unless the request sets a limit, and keep going across phases without waiting for the user.

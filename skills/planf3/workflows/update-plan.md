@@ -1,6 +1,6 @@
 # Update Plan
 
-1. **Identify the plan and the smallest change.** If it is a legacy HTML plan, run `plan.py convert <legacy>.html` first and edit the `.plan.md` it writes.
+1. **Identify the plan and the smallest change.** If it is a legacy HTML plan, convert it first as [Convert legacy plans](../SKILL.md#convert-legacy-plans) says, and edit the `.plan.md` it writes.
 2. **Edit surgically.** Keep criterion and task IDs. Update coverage, files, checks and Expect together with the change.
    - **Reset what the change invalidates.** For each done task whose code, contract or check changed, run `plan.py reset <plan> <task> --stale`.
    - **Accepted criteria are human-owned.** Change or remove an `ac-*` criterion only with explicit approval, and name the ID and why in the amendment.

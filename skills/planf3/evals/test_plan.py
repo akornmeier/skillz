@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -354,6 +355,18 @@ class StateTests(Workspace):
 
 
 class RenderTests(Workspace):
+    def test_view_opens_the_rendered_page(self) -> None:
+        opened, browser = self.dir / "opened.txt", self.dir / "browser"
+        browser.write_text(f"#!/bin/sh\nprintf %s \"$1\" > '{opened}'\n")
+        browser.chmod(0o755)
+        env = {**os.environ, "BROWSER": str(browser), "TMPDIR": str(self.dir)}
+        result = subprocess.run([sys.executable, str(SCRIPT), "view", str(self.write(fixture()))],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        page = Path(result.stdout.strip())
+        self.assertIn("Pagination", page.read_text(encoding="utf-8"))
+        self.assertEqual(opened.read_text(), page.as_uri())
+
     def test_this_spec_renders_for_every_target(self) -> None:
         parsed = plan.parse(THIS_SPEC.read_text(encoding="utf-8"))
         for target in ("file", "t3", "artifact"):
