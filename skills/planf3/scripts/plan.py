@@ -654,6 +654,8 @@ def convert_html(source: str) -> str:
     parser = legacy.PlanParser()
     parser.feed(source)
     parser.close()
+    if not parser.metadata:
+        raise ValueError("it is not a planf3 HTML plan (no <details class=\"meta\"> metadata)")
     elements = parser.elements
     by_id = {element.attrs["id"]: element for element in elements if element.attrs.get("id")}
     text = legacy.normalize_text
@@ -975,10 +977,12 @@ def convert_one(path: Path, keep: bool) -> int:
     target = path.with_name(path.stem + SUFFIX)
     if target.exists():
         return fail(f"{target} already exists")
-    source = read(path)
-    if 'class="meta"' not in source:
-        return fail(f"{path} kept; it is not a planf3 HTML plan (no metadata block)")
-    markdown = convert_html(source)
+    try:
+        markdown = convert_html(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as exc:
+        return fail(f"{path} kept; cannot read it: {exc}")
+    except ValueError as exc:
+        return fail(f"{path} kept; {exc}")
     diagnostics = validate(parse(markdown))
     if any(item.severity == "error" for item in diagnostics):
         report(target, diagnostics, False)

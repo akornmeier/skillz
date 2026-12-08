@@ -524,13 +524,19 @@ class ConvertTests(Workspace):
     def test_cli_converts_several_and_keeps_non_plans(self) -> None:
         good = self.write(HTML_PLAN.replace("{forward}", "None"), "good.html")
         unproven = self.write(HTML_PLAN.replace("{forward}", "None").replace("12 passed.", "Not run."), "unproven.html")
-        notes = self.write("<!doctype html><html><head><title>Notes</title></head><body><p>Keep me.</p></body></html>",
-                           "notes.html")
-        result = run("convert", str(good), str(unproven), str(notes))
+        mockup = self.write('<!doctype html><html><head><title>Mockup</title></head><body><div class="meta">Keep me.</div>'
+                            "</body></html>", "mockup.html")
+        source, view = self.write(fixture()), self.dir / "view.html"
+        self.assertEqual(run("render", str(source), "--out", str(view)).returncode, 0)
+        source.unlink()
+        missing = self.dir / "missing.html"
+        result = run("convert", str(missing), str(good), str(unproven), str(mockup), str(view))
         self.assertEqual(result.returncode, 2, "the worst exit code wins")
-        self.assertIn("CONVERTED: good.html", result.stdout)
-        self.assertIn("not a planf3 HTML plan", result.stderr)
-        self.assertEqual([p.name for p in sorted(self.dir.iterdir())], ["good.plan.md", "notes.html", "unproven.html"])
+        self.assertIn("CONVERTED: good.html", result.stdout, "a bad file does not stop the batch")
+        self.assertIn("cannot read it", result.stderr)
+        self.assertEqual(result.stderr.count("not a planf3 HTML plan"), 2)
+        self.assertEqual([p.name for p in sorted(self.dir.iterdir())],
+                         ["good.plan.md", "mockup.html", "unproven.html", "view.html"])
 
 
 class GateTests(Workspace):
