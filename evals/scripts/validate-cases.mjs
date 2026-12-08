@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { spawnSync } from "node:child_process";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,6 +79,23 @@ function validateProfiles(actual, label) {
   );
 }
 
+function gitIgnoredSkillDirs(dirNames) {
+  if (dirNames.length === 0) return new Set();
+  const result = spawnSync(
+    "git",
+    ["-C", repoRoot, "check-ignore", "--stdin", "-z"],
+    { encoding: "utf8", input: `${dirNames.map((name) => `skills/${name}`).join("\0")}\0` },
+  );
+  if (result.error || result.status !== 0) return new Set();
+  const ignored = new Set();
+  for (const entry of result.stdout.split("\0")) {
+    if (!entry) continue;
+    const normalized = entry.replace(/\/+$/, "");
+    if (normalized.startsWith("skills/")) ignored.add(normalized.slice("skills/".length));
+  }
+  return ignored;
+}
+
 async function main() {
   const profiles = await readJson(resolve(evalRoot, "profiles.example.json"));
   await readJson(resolve(evalRoot, "run-record.schema.json"));
@@ -92,9 +110,16 @@ async function main() {
     assert(nonEmpty(entry.thinking), `profiles.example.json: ${profile} has no thinking mapping`);
   }
 
+  const skillEntries = await readdir(skillsRoot, { withFileTypes: true });
+  const ignoredSkills = gitIgnoredSkillDirs(
+    skillEntries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+      .map((entry) => entry.name),
+  );
+
   const skillNames = [];
-  for (const entry of await readdir(skillsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+  for (const entry of skillEntries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || ignoredSkills.has(entry.name)) continue;
     const skillDir = resolve(skillsRoot, entry.name);
     const skillFile = resolve(skillDir, "SKILL.md");
     if (!(await exists(skillFile))) continue;
@@ -147,14 +172,17 @@ async function main() {
     }
   }
 
-  for (const entry of await readdir(skillsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
+  for (const entry of skillEntries) {
+    if (!entry.isDirectory() || ignoredSkills.has(entry.name)) continue;
     const evalPath = resolve(skillsRoot, entry.name, "evals", "evals.json");
     if (await exists(evalPath)) {
       assert(skillNames.includes(entry.name), `${evalPath}: eval suite has no matching skill package`);
     }
   }
 
+  if (ignoredSkills.size > 0) {
+    console.log(`SKIPPED (gitignored): ${[...ignoredSkills].sort().join(", ")}`);
+  }
   console.log(
     `VALID: ${skillNames.length} skills, ${caseCount} cases, ${caseCount * expectedProfiles.length} minimum fresh profile runs`,
   );

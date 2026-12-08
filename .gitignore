@@ -6,4 +6,5 @@
 **/.venv/
 .playwright-cli/
 skills/synced/
+skills/sentry-cli/
 /evals/runs/
