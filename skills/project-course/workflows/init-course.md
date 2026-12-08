@@ -3,7 +3,7 @@
 Draft `specs/COURSE.md` from what the repository already shows. Change no code, and never overwrite an existing doc.
 
 1. **Check for an existing course.** If `specs/COURSE.md` exists, stop here and follow [update-course.md](update-course.md).
-2. **Inspect the repository, read-only.** Read `AGENTS.md`, `CLAUDE.md`, `README.md`, and `docs/` when present. Note ADRs under `docs/decisions/` and any `mental-model` expertise files to link rather than copy. List `specs/*.html` plans by title and `#acceptance` only. Find code entry points and the test, lint, and build commands the repo or its CI already runs.
+2. **Inspect the repository, read-only.** Read `AGENTS.md`, `CLAUDE.md`, `README.md`, and `docs/` when present. Note ADRs under `docs/decisions/` and any `mental-model` expertise files to link rather than copy. List `specs/*.plan.md` plans (and any legacy `specs/*.html` plans) by title and acceptance criteria only. Find code entry points and the test, lint, and build commands the repo or its CI already runs.
 3. **Ask only the gaps.** Use the interactive question tool for at most 1–3 questions the repository cannot answer: the project's goal, its non-goals, and the paths that must not change without asking. Skip any question the docs already settle. Without a question tool, leave those sections inferred.
 4. **Draft the course.** Copy [../templates/COURSE.md](../templates/COURSE.md) to `specs/COURSE.md` and fill it in:
    - Answers the developer gave in step 3 are accepted; write them without the mark.

@@ -43,9 +43,9 @@ one appears.
 
 ## Steps
 
-1. **Finish the change.** Complete the goal from the user's request with the
-   smallest change that works. Fix the case that happened, not every case
-   that could. If you are on the default branch, create a branch first. On the
+1. **Finish the change.** Complete the goal from the user's request by the
+   change bar's [scope and simplicity rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
+   If you are on the default branch, create a branch first. On the
    branch, run `spec_guard.py pin` per [linked-spec-guard.md](../planf3/references/linked-spec-guard.md).
    On `guard: n/a` (no `prior_runs`), re-run `pin --run-start-head` at later
    gates. Otherwise carry `guard_prefix` and `invocation_id`, read protected
@@ -99,9 +99,8 @@ reproduction, a screenshot. Use the most direct proof the change allows:
   tests do not prove that the user experience works. Attach screenshots to the
   PR when they help and you have a way to upload them.
 
-Never weaken, skip, or delete an existing test to make a failure go away;
-intentional behavior changes may update tests, noted in the report. If you
-cannot find a way to prove a change, you lack full confidence. Ask the user.
+Follow the change bar's [test rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
+If you cannot find a way to prove a change, you lack full confidence. Ask the user.
 
 ## Merge gate
 
@@ -144,7 +143,7 @@ Ask only when you cannot continue alone:
 - A deliberate blocker: protected code paths, withheld access, a guard takeover
   or merge-queue Ask, or an unrequested change to accepted criteria, course, or
   ADRs, never overriding Testing Permission for test methods.
-- One diagnosed failure, not a flake, survives 2 consecutive failed fix attempts.
+- A failure reaches the change bar's [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests).
 
 Decide everything else yourself with sensible defaults, and list those decisions
 in the report.

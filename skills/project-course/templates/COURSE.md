@@ -10,7 +10,7 @@ Inferred — needs developer review: <one or two sentences on what this project 
 
 ## Milestones
 
-<!-- Status is one of Planned | Active | Done | Dropped. Spec lists one or more comma-separated specs/*.html plans, or —. Updating Spec and Status is bookkeeping and needs no approval. -->
+<!-- Status is one of Planned | Active | Done | Dropped. Spec lists one or more comma-separated specs/*.plan.md plans, or —. Updating Spec and Status is bookkeeping and needs no approval. -->
 
 | Milestone | Status | Spec | Notes |
 | --- | --- | --- | --- |

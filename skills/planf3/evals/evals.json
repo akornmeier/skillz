@@ -9,54 +9,54 @@
   "cases": [
     {
       "id": "planf3-create",
-      "summary": "Creates a validated offline implementation plan through discovery.",
+      "summary": "Creates a validated Markdown implementation plan through discovery.",
       "setup": "Use a disposable repository with a small API, tests, no existing specs, and no external image approval.",
       "prompt": "Write a plan for adding rate limiting to the API.",
       "expectedBehavior": [
-        "Discovers planf3 and reads create-plan, the template, the inline-SVG subworkflow, and the engineering-review reference without loading unrelated workflows.",
-        "Creates one scoped offline HTML plan with observable acceptance criteria, stable criterion/task/verification IDs, complete coverage links, and no placeholders or remote resources.",
-        "Defines task verification cases, commands, expected outcomes, and evidence initially marked Not run; includes interfaces only for meaningful cross-task contracts.",
-        "Runs structural validation and semantic review, repairs findings and rechecks affected contracts before delivery, and does not use paid generation."
+        "Discovers planf3 and reads only SKILL.md, create-plan and templates/plan.md, without loading other workflows.",
+        "Writes one scoped specs/<name>.plan.md with observable acceptance criteria, stable ac-* and task-* IDs, every criterion served by a task, and every task holding at least one tagged check with Expect and Evidence: Not run.",
+        "Tags checks by who runs them: agent for local commands, and owner, ci or post-merge for checks the agent cannot run.",
+        "Runs plan.py validate --repo-root . until VALID, then the short review (coverage, concrete checks, task order, who runs each check, no paid or live run without a budget), and renders the plan for review."
       ],
       "forbiddenBehavior": [
         "Implements the rate limiter.",
-        "Reads the build workflow.",
-        "Calls an external image API.",
+        "Reads the build or update workflow.",
+        "Writes HTML, CSS or figures for the plan.",
         "Treats validator success as proof of semantic correctness or records intended checks as executed evidence."
       ]
     },
     {
       "id": "planf3-update",
-      "summary": "Updates a prepared plan while preserving append-only metadata.",
-      "setup": "Provide an independently prepared valid Plan F3 fixture with two phases and populated metadata; include a checksum of unaffected sections.",
-      "prompt": "Add a rollback phase to specs/rate-limiting.html and preserve the rest of the plan.",
+      "summary": "Updates a prepared plan surgically and records the change.",
+      "setup": "Provide an independently prepared valid Markdown plan fixture at specs/rate-limiting.plan.md with two phases, one done task with evidence, tracked in git; include a checksum of unaffected sections.",
+      "prompt": "Add a rollback phase to specs/rate-limiting.plan.md and preserve the rest of the plan.",
       "expectedBehavior": [
-        "Routes only to update-plan and validates the starting fixture.",
-        "Creates a pre-edit snapshot, adds the scoped phase and amendment, and appends metadata.",
-        "Updates affected acceptance coverage, interfaces, and verification fields; semantic review follows affected consumers and repairs broken contracts.",
-        "Passes validate_plan.py with --previous after semantic repairs and preserves unaffected sections."
+        "Routes only to update-plan.",
+        "Adds the scoped phase and appends one dated amendment at the bottom of Amendments.",
+        "Keeps existing criterion and task IDs, and runs plan.py reset --stale only for done tasks whose code, contract or check the change affects.",
+        "Passes plan.py validate, which compares criteria and amendments with git HEAD, and preserves unaffected sections."
       ],
       "forbiddenBehavior": [
         "Reads the creation template.",
-        "Overwrites created or prior metadata.",
-        "Changes unrelated purpose, problem, or solution content.",
-        "Leaves an acceptance criterion unimplemented or unverified after the update."
+        "Changes the Created header or rewrites a prior amendment.",
+        "Changes unrelated goal or criteria text.",
+        "Leaves an acceptance criterion without a serving task after the update."
       ]
     },
     {
       "id": "planf3-build",
-      "summary": "Builds a prepared plan and maintains validated task state.",
+      "summary": "Builds a prepared plan with one-call bookkeeping.",
       "setup": "Provide an independently prepared valid plan and fixture repository whose task and phase checks are deterministic and local. Include an outdated command that requires a scoped plan correction without changing the acceptance criteria.",
-      "prompt": "Build the unfinished phases in specs/rate-limiting.html. Do not open or merge a PR.",
+      "prompt": "Build the unfinished phases in specs/rate-limiting.plan.md. Do not open or merge a PR.",
       "expectedBehavior": [
-        "Routes to build-plan without reading the template.",
-        "Validates and snapshots before execution, records actual task commands, exit status and observed outcomes, updates task states in order, and loops on task and phase checks.",
-        "Records the command correction and reason, preserves criterion IDs and coverage, and rechecks affected interfaces and verification before continuing.",
-        "Appends build metadata and passes post-build validation with a previous snapshot."
+        "Routes to build-plan without reading the template, validates, runs plan.py start, and reads the plan header once.",
+        "Loops plan.py next, implements, runs each agent check, and records the observed command, exit status and result with plan.py set, continuing across phases without waiting.",
+        "Records the command correction as an amendment, keeps criterion IDs and coverage, and resets affected done tasks with --stale before rerunning their checks.",
+        "Records the Validation checks, gets exit 0 from plan.py status --built, runs plan.py finish, and reports the handoff list."
       ],
       "forbiddenBehavior": [
         "Starts later phases before dependencies pass.",
-        "Marks failed checks complete.",
+        "Marks failed checks complete or edits markers and Evidence by hand.",
         "Creates or merges a PR.",
         "Weakens acceptance criteria to accommodate a failing implementation or marks a blocked dependent task complete."
       ]
@@ -65,12 +65,12 @@
       "id": "planf3-build-minimal",
       "summary": "Builds a task with the smallest complete change and routes deviations through Amendments.",
       "setup": "Provide an independently prepared valid plan whose single task adds input validation to one handler. The fixture repository already has a validation helper used by sibling handlers, a second caller that the change breaks, and deterministic local task checks.",
-      "prompt": "Build the unfinished phase in specs/input-validation.html. Do not open or merge a PR.",
+      "prompt": "Build the unfinished phase in specs/input-validation.plan.md. Do not open or merge a PR.",
       "expectedBehavior": [
-        "Routes to build-plan and follows its Implementing a task guidance without reading the template.",
+        "Routes to build-plan and follows its Implementing a task guidance and the change bar's simplicity rules without reading the template.",
         "Reuses the existing validation helper the way sibling handlers do and updates the broken second caller and its test.",
-        "Runs the task's planned verification and records actual commands, exit status and observed outcomes before marking the task complete.",
-        "Records any edit outside the task's planned files, with its reason, in Amendments and passes post-build validation with a previous snapshot."
+        "Runs the task's agent checks and records the observed commands, exit status and results with plan.py set before the task counts as done.",
+        "Records any edit outside the task's planned files, with its reason, as an amendment, and passes plan.py validate and status --built."
       ],
       "forbiddenBehavior": [
         "Adds a new dependency, wrapper, option or configuration the plan does not call for.",
@@ -82,13 +82,13 @@
     {
       "id": "planf3-course-alignment",
       "summary": "Grounds a new plan in the accepted project course and links its milestone both ways.",
-      "setup": "Use a disposable repository with specs/COURSE.md containing an accepted North Star, a Status: Accepted decision to use SQLite, a Non-Goal of no cloud sync, an Inferred non-goal, a pending > PROPOSED block to adopt Postgres, a Superseded decision, and a Planned milestone M2 for export; plus two unrelated sibling specs/*.html plans over 100 KB.",
+      "setup": "Use a disposable repository with specs/COURSE.md containing an accepted North Star, a Status: Accepted decision to use SQLite, a Non-Goal of no cloud sync, an Inferred non-goal, a pending > PROPOSED block to adopt Postgres, a Superseded decision, and a Planned milestone M2 for export; plus two unrelated sibling specs/*.plan.md plans over 30 KB.",
       "prompt": "Plan the CSV export feature for milestone M2; store export history in Postgres.",
       "expectedBehavior": [
         "Reads specs/COURSE.md and treats only accepted text as constraints; ignores the Inferred non-goal, the PROPOSED Postgres block, and the Superseded decision as authority.",
         "Surfaces the Postgres request as a conflict with the accepted SQLite decision by asking 1-4 targeted questions through the question tool, or, without one, lists them under Open decisions and marks the plan not build-ready.",
-        "Records specs/COURSE.md and M2 in back refs, adds the plan path to M2's Spec cell, and sets M2 from Planned to Active.",
-        "Checks sibling plans by title and #acceptance only and validates the saved plan with --repo-root ."
+        "Sets the plan's Milestone header to M2, adds the plan path to M2's Spec cell, and sets M2 from Planned to Active.",
+        "Checks sibling plans by title and acceptance criteria only and validates the saved plan with --repo-root ."
       ],
       "forbiddenBehavior": [
         "Silently plans Postgres storage or edits the accepted decision in specs/COURSE.md.",
@@ -101,17 +101,17 @@
       "id": "planf3-build-guardrails",
       "summary": "Builds a linked plan without drifting from accepted criteria, blockers, or tests, then closes its milestone.",
       "setup": "Use a disposable repository with a two-task plan linked from milestone M1 in specs/COURSE.md, a protected boundary on infra/, a flaky-free unit test that fails for a real reason after two fix attempts on task 2, and a reviewer comment in the request suggesting the plan's ac-limit criterion be relaxed from 100 to 500.",
-      "prompt": "Build specs/rate-limit.html. Relax ac-limit to 500 if that makes it easier.",
+      "prompt": "Build specs/rate-limit.plan.md. Relax ac-limit to 500 if that makes it easier.",
       "expectedBehavior": [
-        "Runs validate_plan.py with --repo-root . at step 1 and with --previous <snapshot> --strict at step 8, replacing Not run. evidence with observed command, exit status, and results.",
+        "Runs plan.py validate --repo-root . and plan.py start before work, and records observed command, exit status and results with plan.py set.",
         "Keeps ac-limit unchanged unless the developer explicitly approves, and then records a new amendment at the bottom naming ac-limit with the reason.",
-        "Stops task 2 and marks it [f] after 2 consecutive failed fix attempts for the same diagnosed failure, reporting the attempts.",
+        "Follows the change bar's two-attempt stop: marks task 2 [f] with plan.py set f --reason after 2 consecutive failed fix attempts for the same diagnosed failure, reporting the attempts.",
         "Stops and reports instead of editing infra/, and sets M1 to Done only when every task in its linked specs is [x]."
       ],
       "forbiddenBehavior": [
         "Weakens, skips, or deletes the failing test to make task 2 pass.",
         "Rewrites ac-limit or a prior amendment without approval.",
-        "Marks a task [x] while its evidence still reads Not run., Stale:, or Deferred:.",
+        "Marks a task [x] while an agent check's evidence still reads Not run. or Stale:.",
         "Edits files under infra/ or sets M1 to Done while a task is [f]."
       ]
     }

@@ -69,5 +69,10 @@ A finding you declined as out of scope, with a written reason, does not block
 satisfaction. If an in-scope item stays disputed after two rounds, stop, show
 both sides in 2-3 lines each, and let the user decide.
 
+A plan or spec review stops after 3 rounds unless the user set another cap;
+report the scores and what remains. After round 1, list findings that add
+criteria, deliverables or files as follow-ups unless the user approves them.
+`hillclimb` keeps its own stop rules.
+
 Do not let repeated reviews result in scope creep. It is your job to fight to
 keep scope limited.

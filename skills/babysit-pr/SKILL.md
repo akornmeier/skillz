@@ -82,9 +82,8 @@ Act on checks for the current head and on review threads that are still
 unresolved. Skip comments that a later push already addressed. Verify every
 finding against the source before changing code. Fix real findings and CI
 failures, distinguish repository failures from infrastructure flakes, and reply
-with a written reason when dismissing false positives. Never weaken, skip, or
-delete an existing test to make a failure go away, even on `guard: n/a`;
-intentional behavior changes may update tests, noted in the report.
+with a written reason when dismissing false positives. Follow the change
+bar's [test rules](../sol-loop/references/change-bar.md#scope-simplicity-tests), even on `guard: n/a`.
 
 Review behavior changes before pushing them (change bar). If no Review line
 covers the head (none yet, or coverage lost in a rebase), run `sol-loop` by
@@ -96,10 +95,9 @@ every fix from one wake into one loop and one push, within the run cap.
 Stuck: don't push; ask with the stuck summary. Unreviewed: follow the
 change bar's draft rule, then tell the user.
 
-Stop pushing, unwatch (`unwatch_pull_request` or stop `pr-wait`), and escalate
-with logs after 2 consecutive fix pushes fail with the same diagnosed repository
-failure (same check name and failing test or error). The initial failing head,
-duplicate wakes, infrastructure flakes, and different failures do not count.
+When fix pushes reach the change bar's [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests),
+stop pushing, unwatch (`unwatch_pull_request` or stop `pr-wait`), and escalate
+with logs.
 
 ### Spec guard
 
@@ -109,7 +107,7 @@ duplicate wakes, infrastructure flakes, and different failures do not count.
 - **Review drift.** Check suggestions against the PR goal, any bound spec, and accepted `specs/COURSE.md` or ADR entries. Decline requirement drift with a reason citing the spec or decision; ask when a reviewer finds a real spec flaw. Record an approval with `spec_guard.py approve` only after the user gives it.
 - **Rebase.** Run `rebase-pin` (guarded) or `pin --pre-rebase-head` (`guard: n/a`) first, keep `pending_lease` and `pre_rebase_head` until the push lands, and run `survival` right after a guarded rebase.
 - **Before pushing** any rebase, review-fix, or CI-fix commit, run `check --stage pre-push` (or `pin --cand-sha` while skipped) and push its `cand_sha` with `git push <push_endpoint> "${cand_sha}:refs/heads/<branch>"`, adding `--force-with-lease=refs/heads/<branch>:<pending_lease>` only after a rebase.
-- **Spec sync.** When a fix changes a bound spec, snapshot it, mark pending proof `Stale:`, and validate with `validate_plan.py --previous <snapshot> --strict`.
+- **Spec sync.** When a fix invalidates a bound spec's proof, run `plan.py reset <spec> <task> --stale` until it is proven again, record new results with `plan.py set`, and run `plan.py validate <spec>`.
 
 If a finding is not worth addressing, reply with a written reason and
 resolve the thread. Use the `leaving-pr-comments` skill for every comment

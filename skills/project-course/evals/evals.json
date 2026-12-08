@@ -60,10 +60,10 @@
     {
       "id": "project-course-drift-without-course",
       "summary": "Runs a useful plan-only drift audit in a repository that has no course.",
-      "setup": "Use a disposable repository with no specs/COURSE.md, one legacy pre-engineering plan, one plan retired with forward refs ending in ; Retired: replaced by v2, and one active plan listing an existing file that was deleted.",
+      "setup": "Use a disposable repository with no specs/COURSE.md, one legacy HTML plan, one Markdown plan with Status: retired: replaced by v2, and one active Markdown plan listing an existing file that was deleted.",
       "prompt": "Run a drift audit.",
       "expectedBehavior": [
-        "Runs check_drift.py --repo-root . without creating a course and reports the legacy and retired plans as skipped warnings.",
+        "Runs check_drift.py --repo-root . without creating a course, and reports the legacy HTML plan's convert warning and the retired plan as skipped warnings.",
         "Reports the active plan's missing existing file as a Certain failure and the Inference tier as Not run: no Verified stamp.",
         "Offers init-course as an optional next step without running it."
       ],
