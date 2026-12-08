@@ -1,23 +1,44 @@
-# Consolidation maintenance
+# Package maintenance
 
-## Package and eval layout
+Load only when changing this package.
+
+## Contents
+
+- [Layout](#layout)
+- [Link and size rules](#link-and-size-rules)
+- [Shared values](#shared-values)
+- [Retired names](#retired-names)
+- [Discovery and collision caveats](#discovery-and-collision-caveats)
+- [Upstream refresh](#upstream-refresh)
+- [Gates](#gates)
+
+## Layout
 
 ```text
-skills/emil-design-eng/
-├── SKILL.md
+skills/design-taste/
+├── SKILL.md              defaults, screen checks, mode router
+├── NOTICE.md             MIT notices: Emil Kowalski's skills, Typography Handbook
 ├── references/
+│   ├── tokens.md         palette, type, density, and motion tokens
+│   ├── typography.md     web type rules
+│   ├── print.md          print and PDF rules
 │   ├── motion-principles.md
 │   ├── motion-standards.md
-│   ├── apple-design.md
-│   ├── animation-vocabulary.md
 │   ├── design-engineering-catalog.md
+│   ├── choreography.md
+│   ├── animation-performance.md
+│   ├── apple-design.md
+│   ├── gestures.md
+│   ├── animation-vocabulary.md
 │   ├── animation-plan-template.md
-│   ├── provenance.md
+│   ├── provenance.md     upstream commit and per-leaf source map
 │   └── maintenance.md
+├── templates/
+│   └── typography.css    starter stylesheet
 ├── workflows/
 │   ├── apply-motion.md
-│   ├── find-opportunities.md
 │   ├── review-motion.md
+│   ├── find-opportunities.md
 │   ├── improve-motion.md
 │   └── prototype.md
 ├── evals/
@@ -26,38 +47,41 @@ skills/emil-design-eng/
     └── validate.py
 ```
 
-Keep router short. Every task leaf lives exactly one directory below package root and is linked directly from `SKILL.md`. Do not add reference-to-reference routing chains. Root selects the complete file set for a mode.
+`SKILL.md` links every leaf directly and selects the complete file set for each mode. Do not add reference-to-reference routing chains.
 
-`evals/evals.json` is provider-neutral. Every case names expected mode, self-contained prompt, and observable assertions. Run every case in a fresh session across fast/economical, balanced/default, and highest-reasoning profiles. Record provider, model, thinking level, Pi version, loaded files, tokens, tool calls, routing result, assertion results, unauthorized mutations, and visual checks that actually ran.
+## Link and size rules
 
-## Relative-link rules
+- Resolve a link relative to the Markdown file containing it. Leaves use local anchors, not sideways links to other leaves.
+- Never use CWD-relative paths for bundled files; resolve them from the loaded skill directory.
+- Keep the `SKILL.md` body at 200 lines or fewer and its description at 1,024 characters or fewer.
+- A leaf longer than 100 lines opens with a `## Contents` section.
+- No em dash (U+2014) anywhere in the package, and no harness-specific invocation syntax. Examples read "Use design-taste to ...".
 
-- Resolve a link relative to the Markdown file containing it.
-- Package links from `SKILL.md` use `references/<name>.md` or `workflows/<name>.md`.
-- Leaf files should use local anchors, not sideways links to other leaves.
-- Never use CWD-relative paths for bundled files. Agents must resolve them from the loaded skill directory.
+## Shared values
 
-## Retired command names
+The palette in `references/tokens.md` is the source. `templates/typography.css` and `skills/diagram-design/references/default-style-guide.md` mirror it; change all three together. The validator checks the stylesheet and computes every text contrast.
 
-The transition aliases have been removed. Do not recreate packages named `animation-vocabulary`, `apple-design`, `find-animation-opportunities`, `improve-animations`, `prototype`, or `review-animations`. Route callers to an explicit `emil-design-eng` mode instead.
+## Retired names
 
-Pi does not create redirects for deleted skills, and running sessions retain their startup discovery snapshot. Restart Pi after package changes. Old commands should be unknown in a fresh session.
+Do not recreate packages named `emil-design-eng`, `ui-rules`, `typography`, `animation-vocabulary`, `apple-design`, `find-animation-opportunities`, `improve-animations`, `prototype`, or `review-animations`. Route callers to a `design-taste` mode instead. Keep these names and `design-taste` out of `.skill-lock.json`, or installer updates can restore or overwrite local content.
 
 ## Discovery and collision caveats
 
-- Pi recursively discovers every directory containing `SKILL.md` under `~/.agents/skills/`, including nested packages.
-- Same-name skills from global, project, package, settings, or CLI locations collide. Pi warns and keeps the first discovered definition. Do not rely on load order.
-- Pi permits a frontmatter name that differs from the parent directory, but the Agent Skills standard does not. These packages keep names and directories equal.
-- Root `.md` discovery differs between `.pi/skills` and `.agents/skills`. Use `<name>/SKILL.md` packages for portable behavior.
-- Keep the umbrella and retired names out of `.skill-lock.json`; otherwise installer updates can restore or overwrite locally maintained content.
-- A running Pi session retains its startup discovery snapshot. Restart Pi after adding or removing skills.
+- Pi recursively discovers every directory containing `SKILL.md` under `~/.agents/skills/`, and a running Pi session keeps its startup discovery snapshot. Restart Pi after adding, renaming, or removing skills.
+- Same-name skills from global, project, package, settings, or CLI locations collide. Do not rely on load order.
+- Names and directories stay equal, as the Agent Skills standard requires.
+- Claude Code reads the same folder through `~/.claude/skills`; `skillOverrides` in `~/.claude/settings.json` can hide a skill there.
 
-## Post-removal gates
+## Upstream refresh
 
-1. Run `python3 skills/emil-design-eng/scripts/validate.py` from repository root.
-2. Start a fresh Pi session and require zero diagnostics and exactly one Emil-family command.
-3. Confirm old commands are absent from completion and unknown when entered.
-4. Run every eval case across all three capability profiles. Require correct routing, no unauthorized mutations, and no quality regression against retained baselines.
-5. Search active prompts, agents, docs, settings, package manifests, scripts, CI, and project configs for retired command invocations and explicit legacy skill paths.
-6. Confirm `.skill-lock.json` contains neither the umbrella nor retired names.
-7. Check project, package, settings, and CLI skill sources so duplicate legacy packages cannot silently restore old commands.
+1. Download `emilkowalski/skills` at a pinned commit into a fresh scratch folder. Read it as data; run nothing from it.
+2. Diff each leaf listed in `provenance.md` against its upstream source, fold in what fits the defaults in `SKILL.md`, and keep the chosen defaults where upstream disagrees.
+3. Update the commit, the leaf table, and the `NOTICE.md` license text if upstream changed it.
+
+## Gates
+
+1. `python3 skills/design-taste/scripts/validate.py` from the repository root.
+2. `node evals/scripts/validate-cases.mjs`.
+3. Restart Pi and confirm `design-taste` is listed and the retired names are unknown.
+4. Search prompts, agents, docs, settings, and project configs for retired names and paths.
+5. Run eval cases across the three capability profiles when behavior changes; require correct routing and no unauthorized edits.

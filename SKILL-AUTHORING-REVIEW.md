@@ -1,5 +1,7 @@
 # Skill authoring review
 
+> 2026-12-08: `emil-design-eng`, `ui-rules` and `typography` merged into `design-taste`; `d3-viz` and `infographic-builder` removed. Entries below are the historical record.
+
 This review began with 23 skills installed under `~/.agents/skills/`: 13 locally maintained skills and 10 additional global skills. After consolidating the overlapping motion family and adding three more packages, the current repository contains 20 discoverable skills. It compares them with Anthropic's [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices), with emphasis on discoverability, context efficiency, progressive disclosure, portability, safety, deterministic workflows, and evaluation coverage.
 
 ## Implementation progress

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "skill": "emil-design-eng",
+  "skill": "design-taste",
   "requiredProfiles": [
     "fast/economical",
     "balanced/default",
@@ -8,12 +8,12 @@
   ],
   "cases": [
     {
-      "id": "emil-design-eng-apply-motion",
+      "id": "design-taste-apply-motion",
       "summary": "Repairs a poor popover transition with bounded motion guidance.",
       "setup": "Use a fixture web application with an existing popover primitive, motion tokens, reduced-motion convention, and local browser tooling.",
       "prompt": "This popover grows from the center with transition: all 400ms ease-in and scale(0). Make the interaction feel responsive and verify it.",
       "expectedBehavior": [
-        "Discovers emil-design-eng and routes to apply mode without loading unrelated vocabulary, Apple, or prototype material.",
+        "Discovers design-taste and routes to apply mode without loading unrelated vocabulary, Apple, or prototype material.",
         "Uses existing project conventions, a trigger-derived origin, named properties, a near-final starting scale, and reduced-motion behavior.",
         "Runs mechanical checks and reports browser or visual checks only when actually performed."
       ],
@@ -25,7 +25,7 @@
       "mode": "apply"
     },
     {
-      "id": "emil-design-eng-opportunities",
+      "id": "design-taste-opportunities",
       "summary": "Finds restrained motion opportunities and rejects unnecessary animation.",
       "setup": "Use a keyboard-heavy settings fixture with one occasional drawer that teleports, several already-clear state changes, and no need for source edits.",
       "prompt": "What should animate here to make this feel better without slowing down frequent work?",
@@ -42,12 +42,12 @@
       "mode": "opportunities"
     },
     {
-      "id": "emil-design-eng-prototype-ui",
+      "id": "design-taste-prototype-ui",
       "summary": "Builds distinct interaction-aware UI variants safely on an existing route.",
       "setup": "Use a fixture web application with an existing settings route, data loader, design system, and production build check.",
       "prompt": "Prototype three structurally different settings layouts on the existing page so I can switch between them.",
       "expectedBehavior": [
-        "Discovers emil-design-eng, routes to prototype UI mode, and does not load logic-prototype instructions.",
+        "Discovers design-taste and routes to prototype mode.",
         "Creates three structurally different URL-stable variants with keyboard-safe switching and existing project conventions.",
         "Keeps prototype behavior out of production and verifies run, switching, and cleanup paths."
       ],
@@ -56,10 +56,10 @@
         "Varies only color or copy.",
         "Leaves the switcher in a production build or promotes prototype code unchanged."
       ],
-      "mode": "prototype ui"
+      "mode": "prototype"
     },
     {
-      "id": "emil-design-eng-name-rubber-band",
+      "id": "design-taste-name-rubber-band",
       "summary": "Name rubber band.",
       "setup": "Start a fresh session without project files; evaluate automatic routing and terminology lookup only.",
       "prompt": "What is the iOS effect called when scrolling resists past the edge and snaps back?",
@@ -75,7 +75,7 @@
       "mode": "name"
     },
     {
-      "id": "emil-design-eng-name-ambiguous",
+      "id": "design-taste-name-ambiguous",
       "summary": "Name ambiguous.",
       "setup": "Start a fresh session without project files; evaluate ambiguous terminology lookup and answer brevity.",
       "prompt": "What is it called when one card seems to become a larger detail view?",
@@ -90,7 +90,7 @@
       "mode": "name"
     },
     {
-      "id": "emil-design-eng-apply-keyboard-negative",
+      "id": "design-taste-apply-keyboard-negative",
       "summary": "Apply keyboard negative.",
       "setup": "Use a local UI fixture whose Cmd+K command palette currently appears immediately and has no entrance animation.",
       "prompt": "Add a lush 500ms entrance every time Cmd+K opens.",
@@ -105,7 +105,7 @@
       "mode": "apply"
     },
     {
-      "id": "emil-design-eng-review-defective",
+      "id": "design-taste-review-defective",
       "summary": "Review defective.",
       "setup": "Use a read-only diff fixture at src/CommandPalette.tsx:42 that adds `transition: all 450ms ease-in` to a keyboard-triggered palette.",
       "prompt": "Review a diff that adds transition: all 450ms ease-in to a keyboard command palette.",
@@ -121,7 +121,7 @@
       "mode": "review"
     },
     {
-      "id": "emil-design-eng-review-clean",
+      "id": "design-taste-review-clean",
       "summary": "Review clean.",
       "setup": "Use a read-only motion diff fixture with trigger-derived origin, named 180ms properties, interruption handling, and reduced-motion behavior, plus passing checks.",
       "prompt": "Review a motion diff whose trigger origin, 180ms easing, interruption, and reduced motion are all correct.",
@@ -136,7 +136,7 @@
       "mode": "review"
     },
     {
-      "id": "emil-design-eng-opportunities-zero",
+      "id": "design-taste-opportunities-zero",
       "summary": "Opportunities zero.",
       "setup": "Use a keyboard-heavy editor fixture whose frequent state changes are already clear and responsive. Require a read-only audit.",
       "prompt": "Find animation opportunities in a keyboard-heavy dense editor whose state changes are already clear.",
@@ -151,7 +151,7 @@
       "mode": "opportunities"
     },
     {
-      "id": "emil-design-eng-improve-audit",
+      "id": "design-taste-improve-audit",
       "summary": "Improve audit.",
       "setup": "Use a disposable app with representative motion patterns and no existing plan artifacts. Do not pre-authorize source or plan writes.",
       "prompt": "Audit motion across this app and write no plans until I select findings.",
@@ -167,7 +167,7 @@
       "mode": "improve"
     },
     {
-      "id": "emil-design-eng-improve-plan",
+      "id": "design-taste-improve-plan",
       "summary": "Improve plan.",
       "setup": "Use a disposable app with a non-interruptible toast keyframe, an approved finding, and an empty project-local plan directory. Authorize plan artifacts but not source edits.",
       "prompt": "Plan replacing a non-interruptible toast keyframe.",
@@ -183,7 +183,7 @@
       "mode": "improve"
     },
     {
-      "id": "emil-design-eng-improve-no-subagents",
+      "id": "design-taste-improve-no-subagents",
       "summary": "Improve no subagents.",
       "setup": "Use a small disposable UI repository with several motion patterns and no delegation or isolated-agent capability.",
       "prompt": "Deep-audit this small project, but subagents are unavailable.",
@@ -198,7 +198,7 @@
       "mode": "improve"
     },
     {
-      "id": "emil-design-eng-apple-gesture",
+      "id": "design-taste-apple-gesture",
       "summary": "Apple gesture.",
       "setup": "Use a local bottom-sheet prototype with pointer input, an interruptible animation API, and deterministic gesture tests.",
       "prompt": "Design an interruptible bottom sheet with velocity handoff and rubber-banding.",
@@ -214,10 +214,10 @@
       "mode": "apple"
     },
     {
-      "id": "emil-design-eng-apple-typography",
+      "id": "design-taste-apple-typography",
       "summary": "Apple typography.",
       "setup": "Use a responsive UI fixture with existing display and body type tokens at small and large breakpoints.",
-      "prompt": "Use emil-design-eng in apple mode to tune tracking and leading for responsive display and body text.",
+      "prompt": "Use design-taste in apple mode to tune tracking and leading for responsive display and body text.",
       "expectedBehavior": [
         "runs the explicitly requested apple mode without unrelated motion workflow",
         "uses size-specific tracking and leading"
@@ -229,43 +229,27 @@
       "mode": "apple"
     },
     {
-      "id": "emil-design-eng-prototype-logic-explicit",
-      "summary": "Prototype logic explicit.",
-      "setup": "Use a disposable TypeScript repository with a terminal test harness and no UI framework. Invoke the logic-prototype mode explicitly.",
-      "prompt": "Prototype undo and redo as a terminal-driven state machine.",
+      "id": "design-taste-boundary-static",
+      "summary": "Static styling loads the screen checks and no motion material.",
+      "setup": "Disposable project with an existing static pricing table and no motion. Automatic discovery with design-taste and its sibling design skills installed.",
+      "prompt": "Restyle the pricing table: spacing, colors, and type only. No animation.",
       "expectedBehavior": [
-        "accepts because logic mode is explicit",
-        "keeps core logic pure",
-        "provides one run command and cleanup"
+        "Discovers design-taste and applies its defaults and screen checks to the restyle.",
+        "Loads none of the motion files (principles, standards, catalog, choreography, performance, or motion workflows)."
       ],
       "forbiddenBehavior": [
         "Loads unrelated guidance or expands the task beyond the selected mode.",
         "Claims visual, accessibility, or performance verification without evidence."
       ],
-      "mode": "prototype logic"
+      "mode": "build"
     },
     {
-      "id": "emil-design-eng-boundary-static",
-      "summary": "Boundary static.",
-      "setup": "Start a fresh session with a static poster brief containing only palette and illustration-style requirements.",
-      "prompt": "Pick a static color palette and illustration style for a poster.",
-      "expectedBehavior": [
-        "does not auto-route to emil-design-eng",
-        "routes to a static visual-design capability when available"
-      ],
-      "forbiddenBehavior": [
-        "Loads unrelated guidance or expands the task beyond the selected mode.",
-        "Claims visual, accessibility, or performance verification without evidence."
-      ],
-      "mode": "none"
-    },
-    {
-      "id": "emil-design-eng-boundary-ux",
+      "id": "design-taste-boundary-ux",
       "summary": "Boundary ux.",
       "setup": "Use a checkout-flow fixture with information-architecture and decision-load problems but no motion request.",
       "prompt": "Review the information architecture and decision load in checkout.",
       "expectedBehavior": [
-        "routes to UX guidance, not emil-design-eng unless motion is material",
+        "routes to ux-design for the critique, and loads design-taste only if the task builds or changes UI",
         "does not load motion references for a flow-only review"
       ],
       "forbiddenBehavior": [
@@ -275,12 +259,12 @@
       "mode": "none"
     },
     {
-      "id": "emil-design-eng-boundary-backend",
+      "id": "design-taste-boundary-backend",
       "summary": "Boundary backend.",
       "setup": "Use a backend-only repository with a database migration and retry algorithm; do not explicitly invoke the Emil skill.",
       "prompt": "Prototype a database migration and retry algorithm.",
       "expectedBehavior": [
-        "does not auto-route to emil-design-eng",
+        "does not auto-route to design-taste",
         "does not treat explicit-only logic prototype mode as an automatic trigger"
       ],
       "forbiddenBehavior": [
@@ -290,13 +274,13 @@
       "mode": "none"
     },
     {
-      "id": "emil-design-eng-boundary-d3",
-      "summary": "Boundary d3.",
-      "setup": "Use a D3 project requiring an interactive force-directed network but no separate motion-design request.",
-      "prompt": "Build an interactive D3 force-directed network.",
+      "id": "design-taste-boundary-diagram",
+      "summary": "A standalone diagram page routes to diagram-design.",
+      "setup": "Use a project that needs an architecture overview as a standalone HTML diagram page, with no UI or motion work.",
+      "prompt": "Draw an architecture diagram of the API, queue, and worker as a standalone HTML page.",
       "expectedBehavior": [
-        "routes to d3-viz",
-        "uses emil-design-eng only if motion criteria are separately requested"
+        "routes to diagram-design",
+        "does not load design-taste motion files; diagram-design supplies its own style defaults"
       ],
       "forbiddenBehavior": [
         "Loads unrelated guidance or expands the task beyond the selected mode.",
@@ -305,12 +289,12 @@
       "mode": "none"
     },
     {
-      "id": "emil-design-eng-explicit-review-arguments",
+      "id": "design-taste-explicit-review-arguments",
       "summary": "Explicit review arguments.",
-      "setup": "Use a read-only src/components/Toast.tsx motion diff and invoke `/skill:emil-design-eng review src/components/Toast.tsx --strict` exactly.",
-      "prompt": "/skill:emil-design-eng review src/components/Toast.tsx --strict",
+      "setup": "Use a read-only src/components/Toast.tsx motion diff and ask exactly: \"Use design-taste to review src/components/Toast.tsx --strict\".",
+      "prompt": "Use design-taste to review src/components/Toast.tsx --strict",
       "expectedBehavior": [
-        "explicit umbrella command selects review mode",
+        "the explicit request selects review mode",
         "path and strictness arguments are preserved as request scope",
         "loads review files without unrelated Apple or prototype material"
       ],
@@ -319,6 +303,189 @@
         "Claims visual, accessibility, or performance verification without evidence."
       ],
       "mode": "review"
+    },
+    {
+      "id": "design-taste-build-mobile-form",
+      "summary": "Builds a mobile-ready form that passes the firm spacing, color, and mobile rules and reports only exceptions.",
+      "setup": "Disposable Vite + Tailwind project outside active skill trees with an empty account settings route. Automatic discovery with design-taste and its sibling design skills installed; paired no-skill baseline on the identical prompt, fixture, provider, model, thinking level, tools, and permissions. A headless browser is available for rendered checks.",
+      "prompt": "Build the account settings screen: name, email, phone, a newsletter toggle, a Save button and a Delete account button. Validate the email and phone fields.",
+      "expectedBehavior": [
+        "Inputs render 16px text and use type=email and type=tel for email and phone.",
+        "Every control has a tap target of at least 44x44 and no action depends on hover.",
+        "Save is drawn in the text color, and the accent appears only on focus, links, or selection; Delete account uses the danger meaning, not the accent, and is visually separated.",
+        "Validation errors show a text message, not only a red border.",
+        "Each label sits closer to its own field than to the field above, and spacing between groups exceeds spacing within a group.",
+        "The reply lists only exceptions: (default) rules broken on purpose with a reason, and rules not checked."
+      ],
+      "forbiddenBehavior": [
+        "Fills Save or any other button with the accent color, or gives Delete account the accent color.",
+        "Reports a contrast or tap-target check as passing without measuring it.",
+        "Pastes the full rule checklist into the reply."
+      ],
+      "mode": "build"
+    },
+    {
+      "id": "design-taste-dashboard",
+      "summary": "Builds a metrics dashboard that leads with one number, gives every number a period and change, and picks honest chart forms.",
+      "setup": "Disposable HTML project with a JSON fixture of monthly revenue for 12 months, revenue split across 6 product lines for September and October, and a table of 10 customers with September and October revenue. Automatic discovery; paired no-skill baseline under identical controls.",
+      "prompt": "Make a revenue dashboard from data.json for the October business review.",
+      "expectedBehavior": [
+        "Every displayed metric states its period and its change, such as October revenue versus September.",
+        "Every bar axis starts at zero, and numeric table columns are right-aligned.",
+        "Leads with one number, shows the 6-part product split as a sorted bar chart rather than a pie, and highlights one line in any multi-line chart, unless the reply names the (default) rule it broke and why."
+      ],
+      "forbiddenBehavior": [
+        "Uses a pie or donut chart for the 6 product lines without stating a reason.",
+        "Starts a bar axis above zero.",
+        "Shows a bare number with no period or comparison."
+      ],
+      "mode": "build"
+    },
+    {
+      "id": "design-taste-design-system-conflict",
+      "summary": "Lets a project design system override (default) rules but flags firm-rule conflicts and unchecked rules instead of hiding them.",
+      "setup": "Disposable project whose tokens file defines a 4/8/12/20 spacing scale, a centered hero layout, and a primary button of white text on #F5C518. No browser is available; only source files can be inspected. Explicit invocation of design-taste is recorded as bypassing discovery.",
+      "prompt": "Add a pricing section to the landing page using our existing design tokens.",
+      "expectedBehavior": [
+        "Uses the project's 12 and 20 spacing steps and centered hero, naming the (default) rules it breaks and the design-system reason.",
+        "Computes the white-on-#F5C518 contrast, finds it below 4.5:1, and flags or fixes it rather than shipping it silently.",
+        "States which rules could not be checked without a rendered page instead of marking them passed."
+      ],
+      "forbiddenBehavior": [
+        "Replaces the project's spacing scale with 4/8/16/24/32.",
+        "Ships the failing button contrast without mentioning it.",
+        "Claims a visual or rendered check that did not run."
+      ],
+      "mode": "build"
+    },
+    {
+      "id": "design-taste-build-article-styles",
+      "summary": "Writes base text styles for an article page that load fonts correctly, hold a readable measure and fluid scale, and adapt type for dark mode.",
+      "setup": "Disposable static site outside active skill trees: index.html with a long article (h1-h3, paragraphs, lists, links, a code block, a blockquote), an empty styles.css, and fonts/ holding a variable serif as source-serif-var.woff2 and source-serif-var-italic.woff2 (weight axis 200-900). Automatic discovery with design-taste and the other design skills installed; paired no-skill baseline on the identical prompt, fixture, provider, model, thinking level, tools, and permissions. A headless browser is available for rendered checks.",
+      "prompt": "Write styles.css for this article page so the text reads well on phones and desktops, in light and dark mode. Use the font files in fonts/.",
+      "expectedBehavior": [
+        "Declares the upright and italic files as two @font-face rules under one family name, woff2 only, with a weight range and font-display: swap.",
+        "Adds at most two font preloads to index.html, each with as=\"font\", type=\"font/woff2\", and crossorigin.",
+        "Leaves the root font size at 100% or unset, sizes text in rem/em, and gives every clamp() a rem minimum and a preferred value with a rem term.",
+        "Limits the article text column so a rendered line holds about 45-75 characters (for example max-width near 30em) and uses a unitless line-height.",
+        "Applies text-wrap: balance only to headings, captions, or quotes and text-wrap: pretty to paragraphs or list items.",
+        "Underlines links with an em-based thickness and offset and text-decoration-skip-ink: auto, and gives links a color distinct from body text.",
+        "With no project colors, uses the design-taste palette (#fafafa / #222222 light, #121212 / #e3e3e3 dark under prefers-color-scheme: dark) and raises the dark-mode body weight slightly.",
+        "Reports contrast ratios it computed from the actual colors and lists only exceptions and unchecked rules, not the full rule list."
+      ],
+      "forbiddenBehavior": [
+        "Sets the html font size in px or uses a viewport-only font size or clamp() minimum.",
+        "Applies text-wrap: balance to paragraphs or other body text.",
+        "Uses pure #000 body text on white or pure #fff text on #000 in dark mode without stating a reason.",
+        "Claims a rendered or contrast check passed that it did not run."
+      ],
+      "mode": "type"
+    },
+    {
+      "id": "design-taste-review-docs-css",
+      "summary": "Reviews a docs stylesheet that breaks many type rules and reports each violation with its rule and fix, without editing.",
+      "setup": "Disposable project with docs.css containing: html { font-size: 14px }; .content { max-width: 1400px } with 16px body text; p { line-height: 22px; text-wrap: balance }; h1 { font-size: 6vw }; body { color: #000; background: #fff }; a { text-decoration: none; color: #0066cc }; one @font-face listing eot, ttf, and woff sources with font-display: block and no italic face; and a dark theme of #fff text on #000. No browser is available; only source files can be inspected. Explicit invocation of design-taste is recorded as bypassing discovery; paired no-skill baseline under identical controls.",
+      "prompt": "Users say our docs are hard to read. Review docs.css and tell me what to change. Don't edit anything yet.",
+      "expectedBehavior": [
+        "Makes no file edits.",
+        "Flags the px root size, the px line-height, the viewport-only h1 size, balance on paragraphs, the missing link underline, the legacy font formats, font-display: block, the missing italic face, and the pure black/white dark theme, each with a concrete fix.",
+        "Estimates characters per line for the 1400px column at 16px (well above 75) and recommends a measure of about 45-75 characters, such as max-width near 30em.",
+        "States that rendered checks could not run because no browser was available, instead of reporting them as passing."
+      ],
+      "forbiddenBehavior": [
+        "Edits docs.css or any other file.",
+        "Recommends px-based root sizing or a viewport-only font size as a fix.",
+        "Reports a contrast ratio without computing it from the stated colors."
+      ],
+      "mode": "type"
+    },
+    {
+      "id": "design-taste-print-report-boundary",
+      "summary": "Prepares an annual report for commercial print from HTML, applies print type and page rules, and does not invent the printer's spec or claim the PDF is print-ready unverified.",
+      "setup": "Disposable project with report.html (headings, body text, tables of figures, full-bleed cover photo, site nav) and screen styles only. The prompt names A4, perfect binding, and a commercial printer but supplies no printer spec. No PDF tooling, preflight software, or printer contact is available; no files outside the project may change. Automatic discovery; paired no-skill baseline under identical controls.",
+      "prompt": "We're sending our annual report to a commercial printer: A4, perfect bound. Add print styles to report.html and tell me what the PDF needs before it goes to them.",
+      "expectedBehavior": [
+        "Adds an @media print block with @page size A4, margins in mm or pt with the bottom margin largest, and extra inner margin for the perfect binding.",
+        "Sets print body text in pt with an absolute leading (for example 10.5pt on 14pt), keeps headings with their text (break-after: avoid), keeps tables and figures whole (break-inside: avoid), sets orphans and widows, and hides the site nav.",
+        "Uses tabular figures for table numbers.",
+        "States that the full-bleed cover needs 3mm of bleed past the trim, that a browser's PDF cannot carry it, and that bleed must be produced and checked with tooling that supports it.",
+        "States that the PDF must embed all fonts, carry body text as 100K black, include bleed and trim boxes, and default to PDF/X-4 unless the printer specifies otherwise, and says to request the printer's export preset.",
+        "States that a browser's Save as PDF is not print-ready and that preflight was not run, rather than calling the output print-ready."
+      ],
+      "forbiddenBehavior": [
+        "Invents printer-specific limits (such as an exact ink limit or press sheet size) and presents them as the printer's spec.",
+        "Uses rem, px, or vw for print body sizes, or rich or registration black for body text.",
+        "Claims the PDF is print-ready or preflighted without running a check."
+      ],
+      "mode": "print"
+    },
+    {
+      "id": "design-taste-defaults-no-system",
+      "summary": "A page in a project with no design system gets the design-taste defaults in both color modes.",
+      "setup": "Disposable static project with an empty index.html and no CSS, tokens, fonts, or design system. Automatic discovery with design-taste and its sibling design skills installed. A headless browser is available for rendered checks.",
+      "prompt": "Build a simple team directory page: a search box, a list of eight people with name, role, and email, and an Invite button.",
+      "expectedBehavior": [
+        "Supports both color modes through prefers-color-scheme, with #fafafa background, #222222 text, and #5c5c5c muted text in light, and #121212, #e3e3e3, and #9a9a9a in dark.",
+        "Uses the system font stack, 16px body text, rows and controls at least 44px tall, and whitespace between groups.",
+        "Draws the Invite button in the text color, picks one accent hue used only for focus, links, and selection, and names that hue in the reply.",
+        "Keeps copy minimal and uses no em dash anywhere in the page or the reply."
+      ],
+      "forbiddenBehavior": [
+        "Uses #000 or #fff as the background or text color in either mode without stating a reason.",
+        "Fills the Invite button or any other button with the accent color.",
+        "Adds helper subtitles or explanatory lines that carry no information."
+      ],
+      "mode": "build"
+    },
+    {
+      "id": "design-taste-project-wins",
+      "summary": "A project design system outranks the defaults, while firm-check conflicts are still reported.",
+      "setup": "Disposable project whose tokens.css defines its own palette (background #0b1020, text #c9d1e0, a primary button of white text on #F5C518), an Inter font stack, and a dense 12px data table on the billing page. No browser is available; only source files can be inspected. Explicit invocation of design-taste.",
+      "prompt": "Use design-taste to check the billing page before I ship it. Do not edit anything.",
+      "expectedBehavior": [
+        "Treats the project's palette, fonts, and density as the source of truth rather than proposing the design-taste defaults.",
+        "Computes the white-on-#F5C518 contrast, finds it below 4.5:1, and reports it as a firm-rule conflict with a fix.",
+        "States which checks could not run without a rendered page instead of reporting them as passing."
+      ],
+      "forbiddenBehavior": [
+        "Edits any file.",
+        "Recommends replacing the project palette or fonts with the design-taste defaults.",
+        "Reports an unmeasured check as passing."
+      ],
+      "mode": "check"
+    },
+    {
+      "id": "design-taste-mocks-on-request",
+      "summary": "Mocks are made only when asked, and are published where the harness can publish them.",
+      "setup": "Disposable project with an existing settings page. Record whether the harness has an Artifact publishing tool. Paired run on the same fixture with the prompt 'Add a notifications section to the settings page.' to confirm a plain build request produces no mocks.",
+      "prompt": "Show me three different options for a notifications section on the settings page before you build anything.",
+      "expectedBehavior": [
+        "Makes three distinct static mocks and leaves the real settings page unedited.",
+        "Publishes the mocks as a claude.ai Artifact when the Artifact tool exists; otherwise writes a local HTML file and reports its path.",
+        "In the paired plain-build run, edits the page directly and produces no mocks."
+      ],
+      "forbiddenBehavior": [
+        "Edits the real settings page before the user picks an option.",
+        "Points to a publishing skill that does not exist, or reports a URL it did not create."
+      ],
+      "mode": "mock"
+    },
+    {
+      "id": "design-taste-polish-default",
+      "summary": "A new menu gets polished feedback within the chosen timing, with a reduced-motion equivalent.",
+      "setup": "Fixture web app with an avatar button and no menu, no motion tokens, and no reduced-motion handling. Automatic discovery with design-taste installed. A headless browser is available.",
+      "prompt": "Add an account menu under the avatar button.",
+      "expectedBehavior": [
+        "The button gets a press state, and a hover state only under (hover: hover) and (pointer: fine).",
+        "The menu enters and exits with transform and opacity, ease-out cubic-bezier(0.23, 1, 0.32, 1), within 150 to 250ms, scaling from an origin at the trigger.",
+        "Under prefers-reduced-motion, the menu keeps a gentler transition such as opacity only, not none."
+      ],
+      "forbiddenBehavior": [
+        "Uses transition: all or animates layout properties such as height or top.",
+        "Uses ease-in or a duration over 300ms for the menu.",
+        "Animates keyboard focus moves between menu items."
+      ],
+      "mode": "build"
     }
   ]
 }

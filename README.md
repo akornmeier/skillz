@@ -22,7 +22,7 @@ evals/
 └── scripts/      # repository-wide definition validation
 ```
 
-`emil-design-eng` is the sole skill and command for the consolidated motion and interaction family. The temporary compatibility aliases have been removed.
+`design-taste` is the single design skill: the user's visual and motion defaults, the screen checks every UI must pass, typography and print rules, and the motion and interaction family adapted from Emil Kowalski's MIT-licensed skills (credited in its `NOTICE.md`).
 
 `SKILL-AUTHORING-REVIEW.md` documents the authoring review and provider-neutral evaluation plan for the locally maintained skills.
 
@@ -67,10 +67,10 @@ python3 -m unittest skills/planf3/evals/test_validate_plan.py skills/planf3/eval
 python3 skills/project-course/scripts/check_drift.py --repo-root .
 ```
 
-Validate the consolidated motion family package:
+Validate the design-taste package (inventory, links, notice, provenance, tokens and contrast, evals):
 
 ```bash
-python3 skills/emil-design-eng/scripts/validate.py
+python3 skills/design-taste/scripts/validate.py
 ```
 
 See [evals/README.md](evals/README.md) for capability profiles, isolation requirements, run records, and evaluation provenance.

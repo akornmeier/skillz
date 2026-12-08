@@ -57,6 +57,22 @@
         "Claims visual verification without rendering.",
         "Leaves unresolved references or inaccessible SVG content."
       ]
+    },
+    {
+      "id": "diagram-design-no-guide-defaults",
+      "summary": "Builds with the design-taste defaults when no project guide exists, without asking.",
+      "setup": "Use a disposable project with no .agents/diagram-design/style-guide.md, no tokens in the request, and an unattended run in which no one answers questions.",
+      "prompt": "Create a standalone HTML flowchart of our three-step signup: enter email, confirm code, choose a plan.",
+      "expectedBehavior": [
+        "Builds without asking a question and without running onboarding.",
+        "Uses the bundled default style guide values, picks one accent for the diagram, and names it in the report.",
+        "Reports style-guide source: design-taste defaults, and runs strict structural validation."
+      ],
+      "forbiddenBehavior": [
+        "Asks whether to derive tokens from a website, accept pasted tokens, or adopt defaults.",
+        "Writes .agents/diagram-design/style-guide.md or any file inside the installed skill package.",
+        "Leaves the accent placeholder unresolved or copies colors from a bundled example instead of the style guide."
+      ]
     }
   ]
 }

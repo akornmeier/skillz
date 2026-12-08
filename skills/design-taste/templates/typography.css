@@ -38,10 +38,10 @@
   --font-heading: var(--font-body); /* a second face goes here, chosen against the body face */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg: #ffffff;
-  --text: #161616;       /* 18.1:1, dark gray rather than #000 */
-  --text-muted: #525252; /* 7.8:1 */
-  --link: #1d4ed8;       /* 6.7:1 */
+  --bg: #fafafa;
+  --text: #222222;       /* 15.24:1, dark gray rather than #000 */
+  --text-muted: #5c5c5c; /* 6.41:1 */
+  --link: #1d4ed8;       /* 6.42:1; replace with this piece's accent, at least 4.5:1 */
 
   --body-weight: 400;
   --leading: 1.5;
@@ -50,10 +50,10 @@
 
 @media screen and (prefers-color-scheme: dark) { /* paper is light: print keeps the light tokens */
   :root {
-    --bg: #1a1a1a;         /* near-black, not #000 */
-    --text: #e0e0e0;       /* 13.2:1, off-white, not #fff, so letters don't glow */
-    --text-muted: #a0a0a0; /* 6.7:1 */
-    --link: #8ab4f8;       /* 8.3:1 */
+    --bg: #121212;         /* near-black, not #000 */
+    --text: #e3e3e3;       /* 14.60:1, off-white, not #fff, so letters don't glow */
+    --text-muted: #9a9a9a; /* 6.66:1 */
+    --link: #8ab4f8;       /* 8.89:1; replace with this piece's accent, at least 4.5:1 */
     --body-weight: 430;    /* light text on dark reads thinner: +20 to +50 on a variable face */
     --leading: 1.6;
   }

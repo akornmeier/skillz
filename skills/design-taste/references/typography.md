@@ -1,20 +1,6 @@
----
-name: typography
-description: Sets and reviews typography for web pages, apps, and print, covering typeface choice and pairing, web font loading, type scales and fluid sizes, line length, line height and vertical rhythm, OpenType and variable fonts, link underlines, text wrapping, text contrast, dark-mode text, and print or PDF typesetting (page margins, grids, justification, CMYK black, bleed, PDF/X, print stylesheets). Use when writing or reviewing CSS that styles text, choosing or loading fonts, building a type scale, fixing text that is hard to read, or preparing a document for print or PDF. Works alongside ui-rules, which owns spacing, color, mobile, and dashboard rules for whole screens.
-license: See LICENSES.md
----
-
 # Typography
 
-Set type that reads well, or review type that doesn't. On screens, apply the rules below. For print, PDF, or a print stylesheet, read [references/print.md](references/print.md) first. Fix what fails, then show the work. In a review-only task, report violations instead of editing.
-
-## How to apply
-
-1. Rules marked (default) are starting points. Break one when the design needs it, and say which rule and why in one line. Unmarked rules are firm: fix every violation, or report it in a review-only task.
-2. The user's explicit instruction or the project's design system outranks a (default) rule, not a firm one; flag the conflict instead of shipping it silently. When ui-rules also applies, follow both; where they disagree, follow ui-rules and say so.
-3. Measure where a rule gives a number. Compute contrast from the actual colors. Estimate characters per line as column width ÷ (font size × 0.45), or count a rendered line when a browser is available. If you could not check a rule (no rendered page, unknown font metrics), say so; never report an unchecked rule as passing.
-4. For a new stylesheet or a base-style rewrite, start from [templates/typography.css](templates/typography.css), which applies every web rule below.
-5. When you show the work, list only exceptions: (default) rules broken on purpose, conflicts, and rules you could not check.
+Web type rules. Rules marked (default) are starting points; unmarked rules are firm. For print, PDF, or a print stylesheet, load the print reference instead. For a new stylesheet or a base-style rewrite, start from the bundled `templates/typography.css`, which applies every rule below.
 
 ## Web rules
 
@@ -36,6 +22,7 @@ Set type that reads well, or review type that doesn't. On screens, apply the rul
 - Derive sizes from one modular scale (a ratio such as 1.2–1.333), then make them fluid with `clamp()`. (default)
 - Every `clamp()` minimum and maximum is in `rem`, and the middle value includes a `rem` term (`1.6rem + 2.4vw`). Never size text in viewport units alone.
 - Body text 45–75 characters per line, about 66 ideal. Multi-column text 40–50 per column; captions and UI text 35–50. (default)
+- Estimate characters per line as column width ÷ (font size × 0.45), or count a rendered line when a browser is available.
 - Set the measure in `em`: `max-width: 30em` on the text column holds about 66 characters in most text faces. Avoid `65ch`: `ch` is the width of a zero, wider than the average letter, so 65ch runs 75–90 characters.
 - On narrow screens let the line shorten with the viewport. Never make body text scroll sideways; set `overflow-wrap: break-word` so long URLs wrap.
 
@@ -64,15 +51,3 @@ Set type that reads well, or review type that doesn't. On screens, apply the rul
 - Dark mode is not an inverted palette. Background #121212–#1a1a1a, text #e0e0e0–#f0f0f0, about 13–16:1. Never pure white on pure black (21:1); the letters glow and tire the eye. (default)
 - Raise the body weight 20–50 units on a variable face, or one step on a static family, most of all for light weights and small sizes. Optionally add 0.1 to the body line height. (default)
 - Swap color tokens under `@media screen and (prefers-color-scheme: dark)`, so print keeps the light tokens, and check contrast in both modes.
-
-## Files
-
-| Path | What it is | Read it when |
-| --- | --- | --- |
-| `templates/typography.css` | Starter stylesheet applying every web rule: font loading, tokens with computed contrast, fluid scale, measure, rhythm, links, wrapping, dark mode | Writing or replacing a site's base text styles |
-| `references/print.md` | Print and PDF rules: format, margins, grids, size and leading, justification, micro-typography, CMYK, paper, bleed, PDF/X, font embedding, accessible PDFs, print CSS | Any print, PDF, or print-stylesheet task, or micro-typography details on screen |
-| `LICENSES.md` | Source and MIT notice | Redistributing or quoting this skill |
-
-## Related skills
-
-For spacing, color, mobile, and dashboard rules every screen must pass, use [ui-rules](../ui-rules/SKILL.md).

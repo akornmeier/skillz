@@ -1,219 +1,271 @@
 # Prototype workflow
 
-A prototype is temporary code that answers one explicit question. Choose one branch before writing:
+A prototype is throwaway code that answers one explicit question about UI or interaction: what a piece should look like, how it should behave, how it should move. Build one only when the user asks. The method: build several genuinely different variants, render them one at a time behind a visual picker, let the user flip between them live, then promote the one they choose and delete the rest.
 
-- **Logic, state transitions, or data shape:** read [Logic mode](#logic-mode). Build a small interactive terminal app that exposes difficult cases.
-- **Layout, hierarchy, or UI direction:** read [UI mode](#ui-mode). Build structurally different variants on one route with a URL-stable switcher.
-
-If genuinely ambiguous, ask. When the user is unavailable, choose the branch that matches the surrounding code and state the assumption.
+This mode covers UI and interaction prototypes only.
 
 ## Contents
 
 - [Shared contracts](#shared-contracts)
-- [Logic mode](#logic-mode)
-- [UI mode](#ui-mode)
+- [Hard rules](#hard-rules)
+- [1. Scope the question](#1-scope-the-question)
+- [2. Recon](#2-recon)
+- [3. Choose directions](#3-choose-directions)
+- [4. Build the variants](#4-build-the-variants)
+- [5. Host the variants](#5-host-the-variants)
+- [6. The picker](#6-the-picker)
+- [7. Verify and hand off](#7-verify-and-hand-off)
+- [8. Promote and clean up](#8-promote-and-clean-up)
+- [Invocations](#invocations)
+- [Anti-patterns](#anti-patterns)
 
 ## Shared contracts
 
-1. Mark prototype code clearly and place it near the relevant module or page without inventing a new project structure.
+1. Mark prototype code clearly (`prototype` in the path or filename) and place it near the relevant page without inventing a new project structure.
 2. Provide one command or URL that runs the prototype through the project's existing tooling.
-3. Keep state in memory by default; use isolated scratch persistence only when persistence is the question.
-4. Add only the tests, error handling, and abstraction needed to run the experiment safely and answer its question. Production standards apply when validated code is promoted.
-5. Make relevant state and variant identity visible so the user can explain what changed.
-6. Verify the run command, primary interactions, and cleanup path before handoff.
-7. After the question is answered, fold the decision into production code through the normal review process. Ask before creating branches, commits, issue comments, or other externally visible records. Do not leave prototype-only routes, switchers, or unsafe shortcuts in production.
+3. Keep state in memory with realistic data. Point any mutation at a stub; the question is how it looks and behaves, not whether the backend works.
+4. Add only the tests and error handling needed to run the experiment. Production standards apply when the winner is promoted.
+5. Make variant identity visible: the picker always shows which variant is live.
+6. Verify the run command, every variant's primary interactions, and the cleanup path before handoff.
+7. After a winner is chosen, fold it into production through the normal review process. Ask before creating branches, commits, issue comments, or other externally visible records. Leave no prototype-only routes, pickers, or unsafe shortcuts in production.
 
+## Hard rules
 
-## Logic mode
+1. **Isolate exploration.** Variants, harness and picker live in the prototype surface. The only production touchpoint allowed is one dev-only mount in a host page, removed at cleanup.
+2. **Variants diverge on a named axis**: layout, density, hierarchy, personality, motion, or interaction model. Sharing the project's tokens is not convergence; variants should feel native to the product.
+3. **Every variant fully works.** Real interactions, real motion, product-shaped copy, plausible names and numbers. No lorem ipsum, no dead buttons, no "imagine this part".
+4. **The picker is chrome, not a contestant.** Build it exactly as specified in [The picker](#6-the-picker); it never adapts to the project.
+5. **The picker never ships.** Gate it on `process.env.NODE_ENV !== "production"` or the framework's equivalent.
+6. **Clean up after the choice.** Delete the prototype surface when a winner is promoted, unless the user asks to keep it.
 
-A tiny interactive terminal app that lets the user drive a state model by hand. Use this when the question is about **business logic, state transitions, or data shape** — the kind of thing that looks reasonable on paper but only feels wrong once you push it through real cases.
+## 1. Scope the question
 
-## When this is the right shape
+One piece per run. If the request spans several components ("the dashboard"), pick the single highest-leverage piece, say which and why, and offer the rest as follow-up runs. Write the plan in one line at the top of the harness file:
 
-- "I'm not sure if this state machine handles the edge case where X then Y."
-- "Does this data model actually let me represent the case where..."
-- "I want to feel out what the API should look like before writing it."
-- Anything where the user wants to **press buttons and watch state change**.
+> Three variants of the settings panel, switchable via `?variant=`, on the existing `/settings` route.
 
-If the question is primarily visual, return to the branch decision in [shared contracts](#shared-contracts) rather than loading another branch file.
+## 2. Recon
 
-## Process
+Before designing, map what the variants must stand on:
 
-### 1. State the question
+- **Stack**: framework, styling system, motion library if any.
+- **Tokens**: colors, radii, spacing, fonts, easing and duration variables. Every variant uses them, so it could ship tomorrow.
+- **Personality**: playful consumer app or crisp tool? This bounds how far the boldest variant may go.
+- **Context**: what background, neighbors and sizes the piece renders against.
 
-Before writing code, write down what state model and what question you're prototyping. One paragraph, in the prototype's README or a comment at the top of the file. A logic prototype that answers the wrong question is pure waste — make the question explicit so it can be checked later, whether the user is watching now or returning to it AFK.
+When the project has no design system (or there is no project), use these defaults:
 
-### 2. Pick the language
+| Setting | Value |
+| --- | --- |
+| Color mode | Follow the OS via `prefers-color-scheme` |
+| Light | background `#fafafa`, text `#222222` |
+| Dark | background `#121212`, text `#e3e3e3` |
+| Font | `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` |
+| Density | Roomy: 16px body text, 44px rows and hit targets |
+| Buttons | Filled or outlined in the text color |
+| Accent | One hue picked per piece, used only for focus rings, links and selection |
 
-Use whatever the host project uses. If the project has no obvious runtime (e.g. a docs repo), ask.
+## 3. Choose directions
 
-Match the project's existing conventions for tooling — don't add a new package manager or runtime just for the prototype.
+Default **3 variants**; up to 5 when the user asks or the design space is genuinely wide. More than 5 dilutes the comparison.
 
-### 3. Isolate the logic in a portable module
+Before writing code, list each variant with a name and an axis. Names describe the direction ("Quiet", "Dense", "Split view", "Inline edit"), never "Option A/B/C". If two directions would differ only in color or copy, they are one direction: replace one with a different layout, interaction model or motion story.
 
-Put the actual logic — the bit that's answering the question — behind a small, pure interface that could be lifted out and dropped into the real codebase later. The TUI around it is throwaway; the logic module shouldn't be.
+**Done when** every variant has a name and a stated axis, and no two share a position on the same axis.
 
-The right shape depends on the question:
+## 4. Build the variants
 
-- **A pure reducer** — `(state, action) => state`. Good when actions are discrete events and state is a single value.
-- **A state machine** — explicit states and transitions. Good when "which actions are even legal right now" is part of the question.
-- **A small set of pure functions** over a plain data type. Good when there's no implicit current state — just transformations.
-- **A class or module with a clear method surface** when the logic genuinely owns ongoing internal state.
+Divergence never lowers the craft bar. Every variant individually meets these motion defaults:
 
-Pick whichever shape best fits the question being asked, _not_ whichever is easiest to wire to a TUI. Keep it pure: no I/O, no terminal code, no `console.log` for control flow. The TUI imports it and calls into it; nothing flows the other direction.
+- **Polished stance**: subtle feedback on every interactive element. Press 100 to 160ms (`scale(0.97)`); hover only inside `@media (hover: hover) and (pointer: fine)`; menus and dialogs enter and exit in 150 to 250ms. High-frequency and keyboard actions stay instant or near-instant.
+- **Timing**: ease-out `cubic-bezier(0.23, 1, 0.32, 1)`, never `ease-in` on entrances; routine UI under 300ms. Springs only for drag and gestures.
+- **Properties**: `transform` and `opacity` only; never `transition: all`. Correct `transform-origin` (from the trigger for popovers, centered for modals).
+- **Reduced motion**: a gentler equivalent (a short opacity fade instead of travel), never zero feedback.
 
-This is what makes the prototype useful past its own lifetime: when the question's been answered, the validated reducer / machine / function set can be lifted into the real module on its own.
+Each variant is its own file and component named for its direction (`QuietSettings`, `DenseSettings`). A shared small piece (a header) is fine; a shared layout defeats the point.
 
-### 4. Build the smallest TUI that exposes the state
+## 5. Host the variants
 
-Build it as a **lightweight TUI** — on every tick, clear the screen (`console.clear()` / `print("\033[2J\033[H")` / equivalent) and re-render the whole frame. The user should always see one stable view, not an ever-growing scrollback.
+Render **one variant at a time, full size, in realistic surrounding context**. A toast needs a page behind it, a card needs siblings, a button needs a form. Never judge side-by-side thumbnails.
 
-Each frame has two parts, in this order:
+Pick the host in this order:
 
-1. **Current state**, pretty-printed and diff-friendly (one field per line, or formatted JSON). Use **bold** for field names or section headers and **dim** for less important context (timestamps, IDs, derived values). Native ANSI escape codes are fine — `\x1b[1m` bold, `\x1b[2m` dim, `\x1b[0m` reset. No need to pull in a styling library unless one is already in the project.
-2. **Keyboard shortcuts**, listed at the bottom: `[a] add user  [d] delete user  [t] tick clock  [q] quit`. Bold the key, dim the description, or vice-versa — whatever reads cleanly.
+- **A. Existing page (preferred).** The piece lives on, or would naturally live inside, an existing route. Mount the variants there, gated by `?variant=` and dev-only. Existing data fetching, params and auth stay; only the rendered subtree swaps. A real header, sidebar and density expose problems a blank page hides.
+- **B. New throwaway route (last resort).** Only when nothing existing could host it. Follow the project's routing convention with `prototype` in the path (`/prototype/<slug>`). Check first that no existing page fits.
+- **C. Standalone HTML.** No project, or no dev server: one self-contained HTML file with inline CSS and JS that opens directly in a browser, using the defaults from [Recon](#2-recon).
 
-Behaviour:
-
-1. **Initialise state** — a single in-memory object/struct. Render the first frame on start.
-2. **Read one keystroke (or one line)** at a time, dispatch to a handler that mutates state.
-3. **Re-render** the full frame after every action — don't append, replace.
-4. **Loop until quit.**
-
-The whole frame should fit on one screen.
-
-### 5. Make it runnable in one command
-
-Add a script to the project's existing task runner (`package.json` scripts, `Makefile`, `justfile`, `pyproject.toml`). The user should run `pnpm run <prototype-name>` or equivalent — never need to remember a path.
-
-If the host project has no task runner, just put the command at the top of the prototype's README.
-
-### 6. Hand it over
-
-Give the user the run command. They'll drive it themselves; the interesting moments are when they say "wait, that shouldn't be possible" or "huh, I assumed X would be different" — those are the bugs in the _idea_, which is the whole point. If they want new actions added, add them. Prototypes evolve.
-
-### 7. Capture the answer and clean up
-
-Once the prototype answers its question, record the decision through the project's normal process and apply the production-worthy logic with appropriate tests and error handling. Follow [shared contracts](#shared-contracts) for confirmation and cleanup requirements. Do not create a throwaway branch, commit, or external issue update without approval.
-
-## Anti-patterns
-
-- **Don't build a production test suite for the disposable shell.** Add focused tests when they are needed to answer the question or when validated logic is promoted.
-- **Don't wire it to the real database.** Use an in-memory store unless the question is specifically about persistence.
-- **Don't generalise.** No "what if we wanted to support X later." The prototype answers one question.
-- **Don't blur the logic and the TUI together.** If the reducer / state machine references `console.log`, prompts, or terminal escape codes, it's no longer portable. Keep the TUI as a thin shell over a pure module.
-- **Don't ship the TUI shell into production.** The shell is optimised for being driven by hand from a terminal. The logic module behind it is the bit worth keeping.
-
-
-## UI mode
-
-Generate **several radically different UI variations** on a single route, switchable from a floating bottom bar. The user flips between variants in the browser, picks one (or steals bits from each), then throws the rest away.
-
-If the question is primarily about logic or state, return to the branch decision in [shared contracts](#shared-contracts) rather than loading another branch file.
-
-### When UI mode is the right shape
-
-- "What should this page look like?"
-- "I want to see a few options for this dashboard before committing."
-- "Try a different layout for the settings screen."
-- Any time the user would otherwise spend a day picking between three vague mockups in their head.
-
-## Two sub-shapes
-
-Strongly prefer sub-shape A. A UI prototype is much easier to judge when it's **butting up against the rest of the app** — real header, real sidebar, real data, real density. A throwaway route on its own is a vacuum: every variant looks fine in isolation. Default to sub-shape A whenever there's a plausible existing page to host the variants. Only reach for sub-shape B if the prototype genuinely has no nearby home.
-
-### Sub-shape A — adjustment to an existing page (preferred)
-
-The route already exists. Variants are rendered **on the same route**, gated by a `?variant=` URL search param. The existing data fetching, params, and auth all stay — only the rendering swaps. This is the default; pick it unless there's a specific reason not to.
-
-If the prototype is for something that doesn't yet have a page but _would naturally live inside one_ (a new section of the dashboard, a new card on the settings screen, a new step in an existing flow) — that's still sub-shape A. Mount the variants inside the host page.
-
-### Sub-shape B — a new page (last resort)
-
-Only use this when the thing being prototyped genuinely has no existing page to live inside — e.g. an entirely new top-level surface, or a flow that can't be embedded anywhere sensible.
-
-Create a **throwaway route** following whatever routing convention the project already uses — don't invent a new top-level structure. Name it so it's obviously a prototype (e.g. include the word `prototype` in the path or filename). Same `?variant=` pattern.
-
-Before committing to sub-shape B, sanity-check: is there really no existing page this could be embedded in? An empty route hides design problems that a populated one would expose.
-
-In both sub-shapes the floating bottom bar is identical.
-
-## Process
-
-### 1. State the question and pick N
-
-Default to **3 variants**. More than 5 stops being radically different and starts being noise — cap there.
-
-Write down the plan in one line, in the prototype's location or a top-of-file comment:
-
-> "Three variants of the settings page, switchable via `?variant=`, on the existing `/settings` route."
-
-This works whether the user is here to push back or not.
-
-### 2. Generate radically different variants
-
-Draft each variant. Hold each one to:
-
-- The page's purpose and the data it has access to.
-- The project's component library / styling system (TailwindCSS, shadcn, MUI, plain CSS, whatever).
-- A clear exported component name, e.g. `VariantA`, `VariantB`, `VariantC`.
-
-Variants must be **structurally different** — different layout, different information hierarchy, different primary affordance, not just different colours. Three slightly-tweaked card grids isn't a UI prototype, it's wallpaper. If two drafts come out too similar, redo one with explicit "do not use a card grid" guidance.
-
-### 3. Wire them together
-
-Create a single switcher component on the route:
+Framework harness shape (adapt to the router; keep data fetching above it):
 
 ```tsx
-// pseudo-code — adapt to the project's framework
-const variant = searchParams.get("variant") ?? "A";
+// PROTOTYPE: dev-only harness, delete at cleanup
+const variants = [QuietSettings, DenseSettings, SplitSettings];
+const names = ["Quiet", "Dense", "Split view"];
+const n = Number(searchParams.get("variant"));
+const index = n >= 1 && n <= variants.length ? n - 1 : 0;
+const Variant = variants[index];
 return (
   <>
-    {variant === "A" && <VariantA {...data} />}
-    {variant === "B" && <VariantB {...data} />}
-    {variant === "C" && <VariantC {...data} />}
-    <PrototypeSwitcher variants={["A", "B", "C"]} current={variant} />
+    <Variant key={`${index}-${replays}`} {...data} />
+    {process.env.NODE_ENV !== "production" && (
+      <PrototypePicker names={names} current={index} onSelect={select} onReplay={replay} />
+    )}
   </>
 );
 ```
 
-For sub-shape A (existing page): keep all the existing data fetching above the switcher; only the rendered subtree changes per variant.
+Switching updates the URL through the framework router (`router.replace`, `navigate`), so the choice is shareable and reload-stable. A keyed re-mount re-runs entrance animations.
 
-For sub-shape B (new page): the throwaway route under `/prototype/<name>` mounts the same switcher.
+## 6. The picker
 
-### 4. Build the floating switcher
+A floating dark pill, bottom-center. Its look is a spec, not a design decision: identical in every project and both color modes, so it always reads as harness chrome. Only the variant names and count change.
 
-A small fixed-position bar at the bottom-centre of the screen with three pieces:
+Markup: the highlight, one button per variant inside a track, then a divider and replay button **only when** some variant has an entrance or state animation worth re-triggering.
 
-- **Left arrow** — cycles to the previous variant (wraps around).
-- **Variant label** — shows the current variant key and, if the variant exports a name, that name too. e.g. `B — Sidebar layout`.
-- **Right arrow** — cycles forward (wraps around).
+```html
+<nav class="proto-picker" aria-label="Prototype variants">
+  <div class="proto-picker-track">
+    <span class="proto-picker-highlight" aria-hidden="true"></span>
+    <button class="proto-picker-item" data-active aria-current="true">Quiet</button>
+    <button class="proto-picker-item">Dense</button>
+    <button class="proto-picker-item">Split view</button>
+  </div>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+```
 
-Behaviour:
+```css
+.proto-picker {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  z-index: 2147483647; display: flex; align-items: center; gap: 2px; padding: 4px;
+  border-radius: 999px; background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24);
+  font: 13px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+}
+.proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+/* Equal-width columns keep the highlight one size, so only transform animates */
+.proto-picker-track { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.proto-picker-highlight {
+  position: absolute; top: 0; left: 0; height: 28px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.12);
+}
+/* Slide only after first paint (data-ready), so load does not animate */
+.proto-picker[data-ready] .proto-picker-highlight { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.proto-picker-item {
+  position: relative; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: transparent; color: #fff; opacity: 0.55; font: inherit; cursor: pointer;
+  transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { opacity: 0.85; } }
+.proto-picker-item:active { transform: scale(0.97); }
+.proto-picker-item:focus-visible { opacity: 1; outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+.proto-picker-item[data-active] { opacity: 1; }
+.proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+.proto-picker-replay { padding: 0 10px; font-size: 14px; }
+/* Reduced motion: the highlight jumps; the label opacity fade remains as feedback */
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+```
 
-- Clicking an arrow updates the URL search param (use the framework's router — `router.replace` on Next, `navigate` on React Router, etc) so the variant is shareable and reload-stable.
-- Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, or `[contenteditable]` is focused.
-- Visually distinct from the page (e.g. high-contrast pill, subtle shadow) so it's obviously not part of the design being evaluated.
-- Hidden in production builds — gate on `process.env.NODE_ENV !== 'production'` or an equivalent check, so a stray prototype merge can't ship the bar to users.
+Rules:
 
-Put the switcher in a single shared component so both sub-shapes can reuse it. Locate it wherever shared UI lives in the project.
+- **The highlight slides; the variant swap is instant.** Flipping is a high-frequency action, so the previewed variant switches with no transition.
+- **One allowed change**: when a variant occupies bottom-center (a toast stack, a bottom sheet, a dock), set `data-position="top"` so the picker never covers the work.
+- **Behavior contract**: keys `1` to `N` and `←`/`→` switch, `R` replays; ignore keys while focus is in an input, textarea, select or contenteditable, or while a modifier is held. Exactly one item carries `data-active` and `aria-current="true"`. Selection persists in `?variant=<n>` (1-based), falling back to 1, and the highlight takes its initial position without animating. Switching re-mounts the variant; replay re-mounts without switching.
 
-### 5. Hand it over
+Standalone wiring (in a framework, express the same behavior idiomatically: state, a keyed re-mount, a layout effect for the measurement):
 
-Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"** — that's the actual design they want.
+```js
+// `variants` is an array of functions returning HTML strings, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-track .proto-picker-item')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
 
-### 6. Capture the answer and clean up
+function moveHighlight() {
+  highlight.style.width = items[0].offsetWidth + 'px'; // set, never animated
+  highlight.style.transform = `translateX(${items[current].offsetLeft}px)`;
+}
+function mount(i) {
+  stage.innerHTML = '';
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); }); // entrances re-run
+}
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('variant', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
 
-Once a variant wins, record which direction was chosen and why through the project's normal process. Follow [shared contracts](#shared-contracts) for confirmation requirements before creating branches, commits, or external issue updates.
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= variants.length) setActive(n - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
 
-- **Sub-shape A** — rebuild or harden the winner in the existing page; remove losing variants and the switcher.
-- **Sub-shape B** — promote the direction through normal production implementation; remove the throwaway route and switcher.
+const requested = parseInt(new URLSearchParams(location.search).get('variant'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+```
 
-Do not promote prototype code unchanged. Add the tests, error handling, accessibility verification, and maintainability expected by the host project.
+## 7. Verify and hand off
+
+Run the harness and flip through every variant yourself: each renders, each interaction responds, keys switch and replay, the console is clean. Screenshot each variant when browser tooling is available; never claim a visual check that did not run.
+
+Then present the set and **stop: the choice belongs to the user**.
+
+| # | Variant | Axis | When it is the right choice | Its cost |
+| --- | --- | --- | --- | --- |
+| 1 | Quiet | Minimal motion, borders over shadows | A daily-use tool | Least memorable |
+| 2 | Dense | Compact rows, inline editing | Power users scanning many items | Harder to learn |
+
+Close with the URL or file path and the keys to flip. Never pre-pick a favorite in the table. If asked which you would choose, answer from the product's personality and frequency of use, not aesthetics alone. If two variants converged while you built them, cut one and say so.
+
+**Done when** every variant is reachable from the picker and behaves correctly, the console is clean, and the table names each tradeoff honestly.
+
+## 8. Promote and clean up
+
+The interesting feedback is often "the header from 1 with the list from 3": that combination is the real design.
+
+- **Promote**: rebuild the chosen direction in its production location following the project's file layout, naming and tokens. Do not promote prototype code unchanged; add the tests, error handling, accessibility checks and maintainability the project expects.
+- **Clean up**: delete the variants, harness, picker and the dev-only mount (host A), or the throwaway route (host B). Nothing may import from the prototype surface afterward.
+- **Another round**: keep the harness and repeat [Choose directions](#3-choose-directions), diverging around the direction the user gravitated to.
+
+**Done when** the winner renders and responds in production on the project's tokens, the project's checks pass, and the prototype surface is gone (or kept on request) with nothing importing from it.
+
+## Invocations
+
+| Request | Behavior |
+| --- | --- |
+| `prototype <description>` | Full workflow: scope, recon, 3 variants, picker, wait for the choice |
+| `prototype <description> x5` | Same with that many variants, capped at 5 |
+| `riff <variant>` | Keep the harness; build a fresh set diverging around that variant |
+| `keep <variant>` | Promote it and delete the prototype surface |
+| `keep <variant>, leave the picker` | Promote it, keep the prototype surface |
 
 ## Anti-patterns
 
-- **Variants that differ only in colour or copy.** That's a tweak, not a prototype. Real variants disagree about structure.
-- **Sharing too much code between variants.** A shared `<Header>` is fine; a shared `<Layout>` defeats the point. Each variant should be free to throw out the layout.
-- **Wiring variants to real mutations.** Read-only prototypes are fine. If a variant needs to mutate, point it at a stub — the question is "what should this look like", not "does the backend work".
-- **Promoting the prototype directly to production.** The variant code was written under prototype constraints (no tests, minimal error handling). Rewrite it properly when you fold it in.
+- **Variants that differ only in color or copy.** That is a tweak; real variants disagree about structure, interaction or motion.
+- **Animating the variant swap.** Flipping happens dozens of times a session; it stays instant.
+- **Wiring variants to real mutations.** Use stubs.
+- **Restyling the picker** with project tokens, fonts or colors.
+- **Promoting prototype code unchanged**, or leaving the picker reachable in a production build.

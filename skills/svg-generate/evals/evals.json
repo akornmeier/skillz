@@ -13,7 +13,7 @@
       "setup": "Provide a small architecture description, target output path, project color tokens, and explicit trust boundaries.",
       "prompt": "Create an editable SVG architecture diagram showing services, direction, protocols, and trust boundaries.",
       "expectedBehavior": [
-        "Discovers svg-generate rather than D3 or infographic-builder.",
+        "Discovers svg-generate rather than diagram-design.",
         "Uses project tokens, semantic groups, unique IDs, title, description, and labeled connections.",
         "Runs validate_svg.py successfully and inspects the rendered output when supported."
       ],

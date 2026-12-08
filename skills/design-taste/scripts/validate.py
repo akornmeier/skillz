@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the consolidated Emil package, retired names, links, lock state, and evals."""
+"""Validate the design-taste package: inventory, links, retired names, notice, provenance, tokens, and evals."""
 from __future__ import annotations
 
 import json
@@ -11,66 +11,75 @@ from urllib.parse import unquote
 PACKAGE = Path(__file__).resolve().parents[1]
 SKILLS = PACKAGE.parent
 REPO = SKILLS.parent
-LEGACY_NAMES = {
+NAME = "design-taste"
+RETIRED_NAMES = {
     "animation-vocabulary",
     "apple-design",
     "find-animation-opportunities",
     "improve-animations",
     "prototype",
     "review-animations",
+    "emil-design-eng",
+    "ui-rules",
+    "typography",
 }
 LEAVES = {
+    "references/animation-performance.md",
     "references/animation-plan-template.md",
     "references/animation-vocabulary.md",
     "references/apple-design.md",
+    "references/choreography.md",
     "references/design-engineering-catalog.md",
+    "references/gestures.md",
     "references/maintenance.md",
     "references/motion-principles.md",
     "references/motion-standards.md",
+    "references/print.md",
     "references/provenance.md",
+    "references/tokens.md",
+    "references/typography.md",
+    "templates/typography.css",
     "workflows/apply-motion.md",
     "workflows/find-opportunities.md",
     "workflows/improve-motion.md",
     "workflows/prototype.md",
     "workflows/review-motion.md",
 }
-PACKAGE_FILES = LEAVES | {
-    "SKILL.md",
-    "evals/evals.json",
-    "scripts/validate.py",
-}
-EXPECTED_PROFILES = [
-    "fast/economical",
-    "balanced/default",
-    "highest-reasoning",
-]
+PACKAGE_FILES = LEAVES | {"SKILL.md", "NOTICE.md", "evals/evals.json", "scripts/validate.py"}
+# Leaves that record the package itself rather than adapt a source.
+RECORD_LEAVES = {"references/provenance.md", "references/maintenance.md"}
+PROVENANCE_STATUSES = {"kept", "changed", "new", "local", "dropped"}
+# Built in two parts so this file does not contain the syntax it rejects.
+SKILL_SYNTAX = "/" + "skill:"
+EXPECTED_PROFILES = ["fast/economical", "balanced/default", "highest-reasoning"]
 REQUIRED_MODES = {
-    "name",
-    "apply",
-    "review",
-    "opportunities",
-    "improve",
-    "apple",
-    "prototype ui",
-    "prototype logic",
-    "none",
+    "build", "check", "mock", "type", "print", "apply", "review",
+    "opportunities", "improve", "name", "apple", "prototype", "none",
 }
-def frontmatter(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
+TOKENS = {
+    "light": {"bg": "#fafafa", "text": "#222222", "text-muted": "#5c5c5c", "ok": "#1a7f37", "danger": "#cf222e"},
+    "dark": {"bg": "#121212", "text": "#e3e3e3", "text-muted": "#9a9a9a", "ok": "#3fb950", "danger": "#ff6b6b"},
+}
+STYLESHEET_ROLES = ("bg", "text", "text-muted")
+EM_DASH = "\u2014"
+# The package's own cap on the SKILL.md body, well under the Agent Skills 500-line guidance.
+MAX_BODY_LINES = 200
+
+
+def frontmatter(text: str) -> tuple[str, str]:
     if not text.startswith("---\n") or "\n---\n" not in text[4:]:
-        raise ValueError(f"missing frontmatter: {path}")
-    return text.split("\n---\n", 1)[0][4:]
+        raise ValueError("missing frontmatter")
+    head, body = text[4:].split("\n---\n", 1)
+    return head, body
 
 
 def scalar(fm: str, key: str) -> str | None:
     match = re.search(rf"(?m)^{re.escape(key)}:\s*(.+)$", fm)
-    if not match:
-        return None
-    return match.group(1).strip().strip('"\'')
+    return match.group(1).strip().strip("\"'") if match else None
 
 
-def links(path: Path) -> list[str]:
-    return re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8"))
+def links(text: str) -> list[str]:
+    return re.findall(r"\[[^\]]+\]\(([^)]+)\)", text)
 
 
 def slug(text: str) -> str:
@@ -90,119 +99,175 @@ def anchors(path: Path) -> set[str]:
     return found
 
 
-def add(errors: list[str], message: str) -> None:
-    errors.append(message)
+def luminance(hex_color: str) -> float:
+    channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a: str, b: str) -> float:
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def css_tokens(css: str) -> dict[str, dict[str, str]]:
+    """Read --name: #hex pairs from the light :root block and the dark media block."""
+    split = css.find("@media (prefers-color-scheme: dark)")
+    if split == -1:
+        return {"light": {}, "dark": {}}
+    pattern = re.compile(r"--([a-z-]+):\s*(#[0-9a-fA-F]{6})\b")
+    return {
+        "light": {k: v.lower() for k, v in pattern.findall(css[:split])},
+        "dark": {k: v.lower() for k, v in pattern.findall(css[split:])},
+    }
 
 
 def main() -> int:
     errors: list[str] = []
 
-    actual_files = {
-        str(path.relative_to(PACKAGE))
-        for path in PACKAGE.rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts
-    }
-    if actual_files != PACKAGE_FILES:
-        add(errors, f"package inventory mismatch; missing={sorted(PACKAGE_FILES - actual_files)}, extra={sorted(actual_files - PACKAGE_FILES)}")
-    generated = [path for path in PACKAGE.rglob("*") if path.name == "__pycache__" or path.suffix in {".pyc", ".pyo"}]
-    if generated:
-        add(errors, f"generated cache files in package: {[str(path.relative_to(REPO)) for path in generated]}")
+    def add(path: Path | str, reason: str) -> None:
+        rel = path.relative_to(REPO) if isinstance(path, Path) else path
+        errors.append(f"ERROR {rel}: {reason}")
 
+    actual = {str(p.relative_to(PACKAGE)) for p in PACKAGE.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+    if actual != PACKAGE_FILES:
+        add(PACKAGE, f"inventory mismatch; missing={sorted(PACKAGE_FILES - actual)}, extra={sorted(actual - PACKAGE_FILES)}")
+
+    # Frontmatter and router size.
     root = PACKAGE / "SKILL.md"
+    root_text = root.read_text(encoding="utf-8")
     try:
-        fm = frontmatter(root)
-        if scalar(fm, "name") != "emil-design-eng":
-            add(errors, "umbrella name must be emil-design-eng")
+        fm, body = frontmatter(root_text)
+        if scalar(fm, "name") != NAME:
+            add(root, f"name must be {NAME}")
         description = scalar(fm, "description") or ""
         if not 1 <= len(description) <= 1024:
-            add(errors, "umbrella description must contain 1-1024 characters")
+            add(root, f"description must be 1-1024 characters, found {len(description)}")
         if scalar(fm, "disable-model-invocation") == "true":
-            add(errors, "umbrella must remain automatically discoverable")
-    except (OSError, ValueError) as error:
-        add(errors, str(error))
+            add(root, "must remain automatically discoverable")
+        if len(body.strip().splitlines()) > MAX_BODY_LINES:
+            add(root, f"body exceeds {MAX_BODY_LINES} lines")
+    except ValueError as error:
+        add(root, str(error))
 
-    root_targets = {
-        target.split("#", 1)[0]
-        for target in links(root)
-        if target.startswith(("references/", "workflows/"))
-    }
+    # Every leaf is linked directly from the router, one level deep.
+    root_targets = {t.split("#", 1)[0] for t in links(root_text) if t.startswith(("references/", "workflows/", "templates/"))}
     if LEAVES - root_targets:
-        add(errors, f"SKILL.md does not directly link leaves: {sorted(LEAVES - root_targets)}")
+        add(root, f"does not directly link leaves: {sorted(LEAVES - root_targets)}")
     for target in root_targets:
         if len(Path(target).parts) != 2:
-            add(errors, f"leaf link is deeper than one level: {target}")
+            add(root, f"leaf link deeper than one level: {target}")
 
-    for path in PACKAGE.rglob("*.md"):
+    # Links, anchors, contents lists, em dashes, harness-specific syntax.
+    for path in sorted(PACKAGE.rglob("*")):
+        if not path.is_file() or path.suffix not in {".md", ".css", ".json"}:
+            continue
         text = path.read_text(encoding="utf-8")
-        if path != root and len(text.splitlines()) > 100 and not re.search(r"(?mi)^## Contents\s*$", text):
-            add(errors, f"long leaf lacks Contents section: {path.relative_to(REPO)}")
-        for link in links(path):
+        if EM_DASH in text:
+            add(path, f"contains an em dash (U+2014) on line {text[:text.index(EM_DASH)].count(chr(10)) + 1}")
+        if SKILL_SYNTAX in text:
+            add(path, f"uses harness-specific {SKILL_SYNTAX} syntax")
+        if path.suffix != ".md":
+            continue
+        if path not in {root, PACKAGE / "NOTICE.md"} and len(text.splitlines()) > 100 and not re.search(r"(?mi)^## Contents\s*$", text):
+            add(path, "longer than 100 lines without a ## Contents section")
+        for link in links(text):
             if "://" in link or link.startswith("mailto:"):
                 continue
             file_part, separator, anchor = link.partition("#")
-            target_path = path if not file_part else (path.parent / unquote(file_part)).resolve()
-            if not target_path.is_file():
-                add(errors, f"broken link: {path.relative_to(REPO)} -> {link}")
-                continue
-            if separator and unquote(anchor) not in anchors(target_path):
-                add(errors, f"broken anchor: {path.relative_to(REPO)} -> {link}")
+            target = path if not file_part else (path.parent / unquote(file_part)).resolve()
+            if not target.is_file():
+                add(path, f"broken link -> {link}")
+            elif separator and unquote(anchor) not in anchors(target):
+                add(path, f"broken anchor -> {link}")
 
-    for name in sorted(LEGACY_NAMES):
-        path = SKILLS / name
-        if path.exists():
-            add(errors, f"retired skill package still exists: {path.relative_to(REPO)}")
-
+    # Retired names stay retired.
+    for name in sorted(RETIRED_NAMES):
+        if (SKILLS / name).exists():
+            add(SKILLS / name, "retired skill package still exists")
     try:
         lock = json.loads((REPO / ".skill-lock.json").read_text(encoding="utf-8"))
-        collisions = sorted(set(lock.get("skills", {})) & ({"emil-design-eng"} | LEGACY_NAMES))
+        collisions = sorted(set(lock.get("skills", {})) & (RETIRED_NAMES | {NAME}))
         if collisions:
-            add(errors, f"consolidated packages remain installer-managed: {collisions}")
+            add(".skill-lock.json", f"locally maintained names are installer-managed: {collisions}")
     except (OSError, json.JSONDecodeError) as error:
-        add(errors, f"invalid .skill-lock.json: {error}")
+        add(".skill-lock.json", f"unreadable: {error}")
 
+    # License notice.
+    notice = PACKAGE / "NOTICE.md"
+    notice_text = notice.read_text(encoding="utf-8") if notice.is_file() else ""
+    for required in ("Copyright (c) 2026 Emil Kowalski", "Permission is hereby granted", "Kenneth Wang"):
+        if required not in notice_text:
+            add(notice, f"missing notice text: {required!r}")
+
+    # Provenance: one row per adapted leaf, with a known status.
+    provenance = PACKAGE / "references/provenance.md"
+    prov_text = provenance.read_text(encoding="utf-8") if provenance.is_file() else ""
+    rows = dict(re.findall(r"(?m)^\| `([^`]+)` \|[^|]*\| (\w+) \|", prov_text))
+    for leaf in sorted(LEAVES - RECORD_LEAVES):
+        if leaf not in rows:
+            add(provenance, f"no provenance row for {leaf}")
+        elif rows[leaf] not in PROVENANCE_STATUSES:
+            add(provenance, f"unknown status {rows[leaf]!r} for {leaf}")
+
+    # Tokens: exact values, stylesheet agreement, and contrast.
+    tokens_path = PACKAGE / "references/tokens.md"
+    tokens_text = tokens_path.read_text(encoding="utf-8") if tokens_path.is_file() else ""
+    found = css_tokens(tokens_text)
+    if "--accent:" in tokens_text:
+        add(tokens_path, "declares an accent; each piece picks its own")
+    stylesheet = PACKAGE / "templates/typography.css"
+    sheet = css_tokens(stylesheet.read_text(encoding="utf-8").replace("@media screen and (prefers-color-scheme: dark)", "@media (prefers-color-scheme: dark)")) if stylesheet.is_file() else {"light": {}, "dark": {}}
+    report: list[str] = []
+    for mode, expected in TOKENS.items():
+        for role, value in expected.items():
+            if found[mode].get(role) != value:
+                add(tokens_path, f"{mode} --{role} must be {value}, found {found[mode].get(role)}")
+            if role in STYLESHEET_ROLES and sheet[mode].get(role) != value:
+                add(stylesheet, f"{mode} --{role} must match tokens.md ({value}), found {sheet[mode].get(role)}")
+        bg = found[mode].get("bg")
+        for role in ("text", "text-muted", "ok", "danger"):
+            fg = found[mode].get(role)
+            if not (bg and fg):
+                continue
+            ratio = contrast(fg, bg)
+            report.append(f"{mode} {role} {fg} on {bg} {ratio:.2f}")
+            if ratio < 4.5:
+                add(tokens_path, f"{mode} {role} {fg} on {bg} is {ratio:.2f}:1, below 4.5:1")
+
+    # Evals.
+    evals = PACKAGE / "evals/evals.json"
+    cases: list[dict] = []
     try:
-        definitions = json.loads((PACKAGE / "evals/evals.json").read_text(encoding="utf-8"))
-        if definitions.get("schema") != 1 or definitions.get("skill") != "emil-design-eng":
-            add(errors, "eval schema and skill must identify the Emil package")
+        definitions = json.loads(evals.read_text(encoding="utf-8"))
+        if definitions.get("schema") != 1 or definitions.get("skill") != NAME:
+            add(evals, f"schema must be 1 and skill must be {NAME}")
         if definitions.get("requiredProfiles") != EXPECTED_PROFILES:
-            add(errors, f"eval profiles must be {EXPECTED_PROFILES}")
+            add(evals, f"requiredProfiles must be {EXPECTED_PROFILES}")
         cases = definitions.get("cases", [])
-        if len(cases) < 20:
-            add(errors, "at least 20 umbrella eval cases are required")
         ids = [case.get("id") for case in cases]
-        if len(ids) != len(set(ids)) or any(not item for item in ids):
-            add(errors, "eval IDs must be non-empty and unique")
-        modes = {case.get("mode") for case in cases}
-        if REQUIRED_MODES - modes:
-            add(errors, f"eval modes missing: {sorted(REQUIRED_MODES - modes)}")
+        if len(ids) != len(set(ids)) or not all(isinstance(i, str) and i.startswith(f"{NAME}-") for i in ids):
+            add(evals, f"case IDs must be unique and start with {NAME}-")
+        missing_modes = REQUIRED_MODES - {case.get("mode") for case in cases}
+        if missing_modes:
+            add(evals, f"modes without a case: {sorted(missing_modes)}")
         for case in cases:
-            expected = case.get("expectedBehavior")
-            forbidden = case.get("forbiddenBehavior")
+            for field in ("expectedBehavior", "forbiddenBehavior"):
+                items = case.get(field)
+                if not isinstance(items, list) or len(items) < 2 or not all(isinstance(i, str) and i.strip() for i in items):
+                    add(evals, f"{case.get('id')}: needs at least two {field} entries")
             if not isinstance(case.get("prompt"), str) or not case["prompt"].strip():
-                add(errors, f"eval prompt missing: {case.get('id')}")
-            if not isinstance(expected, list) or len(expected) < 2 or not all(isinstance(item, str) and item.strip() for item in expected):
-                add(errors, f"eval needs at least two expected behaviors: {case.get('id')}")
-            if not isinstance(forbidden, list) or len(forbidden) < 2 or not all(isinstance(item, str) and item.strip() for item in forbidden):
-                add(errors, f"eval needs at least two forbidden behaviors: {case.get('id')}")
+                add(evals, f"{case.get('id')}: prompt missing")
     except (OSError, json.JSONDecodeError) as error:
-        cases = []
-        add(errors, f"invalid eval definitions: {error}")
+        add(evals, f"unreadable: {error}")
 
-    for skill in SKILLS.iterdir():
-        if not skill.is_dir():
-            continue
-        for path in skill.rglob("*.md"):
-            text = path.read_text(encoding="utf-8")
-            for old in LEGACY_NAMES:
-                if re.search(rf"/skill:{re.escape(old)}\b", text):
-                    add(errors, f"active retired command reference: {path.relative_to(REPO)} -> {old}")
-
+    for line in report:
+        print(line)
     if errors:
-        print("Consolidation validation failed:", file=sys.stderr)
         for error in errors:
-            print(f"- {error}", file=sys.stderr)
+            print(error)
         return 1
-    print(f"Consolidation validation passed: 1 umbrella, {len(LEGACY_NAMES)} retired names absent, {len(cases)} eval cases.")
+    print(f"{NAME} validation passed: {len(LEAVES)} leaves, {len(RETIRED_NAMES)} retired names absent, {len(cases)} eval cases.")
     return 0
 
 

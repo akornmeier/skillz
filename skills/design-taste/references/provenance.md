@@ -1,8 +1,50 @@
-# Consolidation provenance
+# Provenance
 
-The installed motion-family packages named below came from `https://github.com/emilkowalski/skills.git` through the local skill installer. `prototype` was locally maintained. Installer folder hashes are preserved here because consolidated packages were removed from `.skill-lock.json` to prevent overwrite. No source revision or license was recorded by the installed packages, so this consolidation does not invent one. Resolve licensing before redistribution.
+The motion leaves are adapted from Emil Kowalski's skills, `https://github.com/emilkowalski/skills`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf`, fetched 2026-12-08 and licensed MIT. The type leaves are adapted from the Typography Handbook, also MIT. Both notices are in `NOTICE.md`.
 
-## Installer folder hashes
+Upstream paths are relative to that repository. Where upstream disagrees with a house default in `SKILL.md`, the house default wins, and the note says so.
+
+## Leaves
+
+| Leaf | Upstream source at f2a50de | Status | Note |
+| --- | --- | --- | --- |
+| `references/motion-principles.md` | `skills/emil-design-eng/SKILL.md`, `skills/animate/SKILL.md` | changed | Adds the decision order and craft stance. Baseline feedback is the norm, not "no animation". |
+| `references/motion-standards.md` | `skills/review-animations/STANDARDS.md`, `skills/animate/SKILL.md` | changed | Adds the easing table, exit and stagger rules, and review blockers. Springs only for gestures; `transform` and `opacity` only, so upstream's `clip-path` and accordion-height exceptions became flagged exceptions; toasts stay in the routine budget. |
+| `references/design-engineering-catalog.md` | `skills/emil-design-eng/SKILL.md`, `skills/animate/RECIPES.md`, `skills/ask-sonner/SKILL.md` | changed | Recipes reworked to `transform` and `opacity`: hold to confirm uses `scaleX()`, tabs use one moving indicator, scroll reveal fades. The mouse-tracking spring recipe is dropped. |
+| `references/apple-design.md` | `skills/apple-design/SKILL.md` | changed | Gesture build code moved to `gestures.md`. Springs only for gestures, press timing from the house range, static blur on materials. |
+| `references/gestures.md` | `skills/gestures/SKILL.md`, `skills/apple-design/SKILL.md` | new | Adds vanilla Pointer Events code. Uses Motion's `visualDuration`, which carries gesture velocity. |
+| `references/animation-vocabulary.md` | `skills/animation-vocabulary/SKILL.md` | changed | Takes upstream's corrected "Layout thrashing" and "Perceptual duration". "Reduced motion" means a gentler equivalent. |
+| `references/choreography.md` | `skills/choreograph/SKILL.md`, `skills/choreograph/RECIPES.md` | new | Springs replaced by the house curve; stagger and timeline retimed under 300ms; container height moves by transform. |
+| `references/animation-performance.md` | `skills/animation-performance/SKILL.md` | new | Blur is never animated, and layout-property animation has no tolerance. |
+| `references/animation-plan-template.md` | `skills/improve-animations/PLAN-TEMPLATE.md` | changed | Plan titles use a colon. The example keeps an opacity cue under reduced motion. |
+| `workflows/apply-motion.md` | `skills/animate/SKILL.md` | changed | High-frequency actions are instant or near-instant; everything else gets the polished baseline. |
+| `workflows/review-motion.md` | `skills/review-animations/SKILL.md`, `skills/remove-animations/SKILL.md` | changed | Adds the `Subtract` pass. It proposes removals, edits only on request, and never removes baseline feedback. |
+| `workflows/improve-motion.md` | `skills/improve-animations/SKILL.md`, `skills/improve-animations/AUDIT.md` | changed | Missing feedback is a finding. Execution runs sequentially when subagents are unavailable. |
+| `workflows/find-opportunities.md` | `skills/find-animation-opportunities/SKILL.md` | changed | A missing baseline counts as a gap. No bounce, no `clip-path` fills, no height-animated accordions. |
+| `workflows/prototype.md` | `skills/prototype/SKILL.md`, `skills/prototype/PICKER.md` | changed | The logic-prototype mode is removed. The picker moves its highlight by transform only. |
+| `references/tokens.md` | none | local | House palette, type, density, and motion tokens. |
+| `references/typography.md` | none | local | Typography Handbook web rules; see `NOTICE.md`. |
+| `references/print.md` | none | local | Typography Handbook print rules; see `NOTICE.md`. |
+| `templates/typography.css` | none | local | Typography Handbook starter stylesheet, retuned to the house palette. |
+
+## Not adopted
+
+| Upstream | Status | Reason |
+| --- | --- | --- |
+| `skills/animate-expo` | dropped | React Native and Expo; this package covers the web. |
+| `skills/ask-emil` | dropped | A router over upstream skills; the mode table replaces it. |
+| `skills/break-ui` | dropped | Worst-case data testing; outside design taste. |
+| `skills/fix-layout-shift` | dropped | Ships scripts; outside this refresh. |
+| `skills/learn-taste` | dropped | Writes rules into projects; not adopted. |
+| `skills/mobile-native` | dropped | The Mobile screen checks cover the chosen rules. |
+| `skills/pick-ui-library` | dropped | Library selection; outside design taste. |
+| `skills/write-swift` | dropped | Swift code guidance. |
+
+## History
+
+Before this package, the motion leaves lived in separately installed packages from the same repository, and `prototype` was maintained locally. The installer recorded no source revision, so these hashes are the only record of what was installed. Git history holds the old files.
+
+### Installer folder hashes
 
 | Package | Folder hash |
 | --- | --- |
@@ -13,9 +55,7 @@ The installed motion-family packages named below came from `https://github.com/e
 | `improve-animations` | `ec57cb65ea60a23af278d305d1425ce4f998f510` |
 | `review-animations` | `0012fc43a25cce5df019102ab28bb6a68ad9db3d` |
 
-## Pre-consolidation file hashes
-
-SHA-256 hashes provide a deterministic content inventory. Git history remains the source for restoring old files.
+### Pre-consolidation file hashes
 
 | Package | File | SHA-256 |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 ---
 name: diagram-design
-description: Creates polished technical and product diagrams as standalone HTML with embedded CSS and inline SVG. Use for architecture, flowchart, sequence, state, ER, timeline, swimlane, quadrant, nested, tree, layer, Venn, and pyramid diagrams that need editorial page treatment. Use svg-generate for raw SVG, d3-viz for data-driven or interactive graphics, and infographic-builder for sourced visual narratives.
+description: Creates polished technical and product diagrams as standalone HTML with embedded CSS and inline SVG. Use for architecture, flowchart, sequence, state, ER, timeline, swimlane, quadrant, nested, tree, layer, Venn, and pyramid diagrams that need editorial page treatment. Use svg-generate when a raw .svg file is the deliverable. Not for data-driven charts or sourced infographics.
 license: See LICENSE
 compatibility: Requires file write access and Python 3 for bundled validation. Browser rendering is recommended for visual review. Website-based style onboarding requires network access and user approval.
 metadata:
@@ -20,8 +20,7 @@ Use this skill when the deliverable is an editorial HTML page containing a stati
 Use another skill when:
 
 - raw editable `.svg` is the main deliverable: use `svg-generate`;
-- marks derive from data, scales, simulation, zoom, brushing, or runtime interaction: use `d3-viz`;
-- claims, statistics, citations, evidence ledgers, or visual storytelling drive the artifact: use `infographic-builder`;
+- marks derive from data, scales, simulation, or runtime interaction, or claims and citations drive the piece: say this skill does not cover it rather than forcing a diagram;
 - a table, paragraph, or short text diagram communicates the idea better: do not create a graphical diagram.
 
 Do not add D3, chart libraries, web fonts, CDN assets, or runtime dependencies.
@@ -48,21 +47,21 @@ Load only the selected type reference. Load [annotation](references/primitive-an
 
 ## Resolve the style guide
 
-Bundled defaults are read-only: [references/default-style-guide.md](references/default-style-guide.md).
+Bundled defaults are read-only and mirror design-taste's palette: [references/default-style-guide.md](references/default-style-guide.md).
 
-Project customization belongs at:
+A project guide, when one exists, lives at:
 
 ```text
-.pi/diagram-design/style-guide.md
+.agents/diagram-design/style-guide.md
 ```
 
 Apply style inputs in this order:
 
 1. explicit tokens supplied for the current request;
-2. project-local `.pi/diagram-design/style-guide.md`;
-3. bundled defaults.
+2. the project guide at `.agents/diagram-design/style-guide.md`;
+3. the bundled defaults.
 
-Current-request overrides are temporary unless the user asks to save them; when the request supplies tokens, apply them over project-local tokens when present, otherwise over bundled defaults, without onboarding. If the request supplies none and the project-local file does not exist, follow [references/onboarding.md](references/onboarding.md). Ask whether to derive tokens from an approved website, accept pasted tokens, or adopt bundled defaults. Write only the project-local file; never edit this skill package.
+Request tokens apply to this diagram only unless the user asks to save them. When no project guide exists, build with the bundled defaults and report `style-guide source: design-taste defaults`. Never ask. Pick one accent per diagram and name it in the report. Follow [references/onboarding.md](references/onboarding.md) only when the user asks to set up or change a project style. Write only the project guide; never edit this skill package.
 
 ## Build workflow
 
@@ -76,7 +75,7 @@ Current-request overrides are temporary unless the user asks to save them; when 
 8. Validate, repair, and rerun until structural checks pass.
 9. Render at intended dimensions when browser capability exists; inspect text fit, clipping, overlap, contrast, and reading order.
 
-Inspect or copy only the selected template and type example. Do not load all variants.
+Inspect or copy only the selected template and type example. Do not load all variants. Copy layout from the type example and colors only from the resolved style guide.
 
 ## Output contract
 
@@ -125,4 +124,4 @@ Structural validation cannot prove good layout, text fit, contrast, reading orde
 
 ## Delivery
 
-Report the output path, selected type, style-guide source, validator command and result, visual checks performed, and remaining manual-review risks.
+Report the output path, selected type, style-guide source, accent, validator command and result, visual checks performed, and remaining manual-review risks.
