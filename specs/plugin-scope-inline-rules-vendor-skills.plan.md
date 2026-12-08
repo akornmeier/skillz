@@ -1,4 +1,4 @@
-# Plan: Scope plugins per project, inline the coding rules, and mark vendor skillsWhere each change landsSkills in the listing by source, and how many are listed by name only
+# Plan: Scope plugins per project, inline the coding rules, and mark vendor skills
 
 - Created: 2026-12-08T11:14:13Z
 - Refs: None. No specs/COURSE.md exists. The plan follows a two-pass assessment of this skills directory made in the same session (usage mining, then a review against Anthropic's skill guidance), it covers findings 2, 3 and 4 of the second pass.

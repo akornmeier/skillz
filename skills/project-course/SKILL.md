@@ -20,6 +20,7 @@ One file keeps a project on course across sessions and plans: `specs/COURSE.md`.
   - Every template placeholder starts with the `Inferred` mark, so a fresh course constrains nothing until the developer accepts it.
 - **Changing accepted text needs the developer.** Accepting an inferred entry, adding or superseding a decision, and editing goals, non-goals, precedence, or protected boundaries require explicit approval in the conversation. Without it, append a dated `> PROPOSED YYYY-MM-DD (agent): <change>. Reason: <why>.` block under Pending Proposals.
 - **Milestone status vocabulary is fixed:** `Planned | Active | Done | Dropped`.
+- **Milestone bookkeeping.** When a plan serves a milestone, add its path to the milestone's `Spec` cell (comma-separated) and move `Status` from `Planned` to `Active`. Set `Done` once every linked plan is built.
 - **Link, don't duplicate.** When the repo already has ADRs under `docs/decisions/` or a `mental-model` expertise file, link them from the course instead of restating them.
 - **Read-only by default.** `init-course` writes only `specs/COURSE.md` (and an approved pointer line); `drift-audit` edits nothing. Neither changes code.
 - **No boilerplate.** Never add a required doc tree, archive folders, tracker headers, per-repo check scripts, or version stamps. Git history is the archive.

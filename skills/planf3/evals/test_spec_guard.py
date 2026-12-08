@@ -419,6 +419,7 @@ class SpecGuardTests(unittest.TestCase):
         self.guard(work, "check", "--stage", "pre-commit", *LOCAL, *self.ids(pinned), code=0)
         ok = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *self.ids(pinned), code=0)
         self.assertEqual((ok["validation"], ok["symlink_rejected"]), ([], []))
+        self.assertEqual([w["code"] for w in ok["warnings"]], ["legacy-html"])
         self.assertFalse(hook_marker.exists() or smudge_marker.exists())
 
         box.git(work, *quiet, "checkout", "-q", "-b", "sym", "main")

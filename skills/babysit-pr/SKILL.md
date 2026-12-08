@@ -107,7 +107,7 @@ with logs.
 - **Review drift.** Check suggestions against the PR goal, any bound spec, and accepted `specs/COURSE.md` or ADR entries. Decline requirement drift with a reason citing the spec or decision; ask when a reviewer finds a real spec flaw. Record an approval with `spec_guard.py approve` only after the user gives it.
 - **Rebase.** Run `rebase-pin` (guarded) or `pin --pre-rebase-head` (`guard: n/a`) first, keep `pending_lease` and `pre_rebase_head` until the push lands, and run `survival` right after a guarded rebase.
 - **Before pushing** any rebase, review-fix, or CI-fix commit, run `check --stage pre-push` (or `pin --cand-sha` while skipped) and push its `cand_sha` with `git push <push_endpoint> "${cand_sha}:refs/heads/<branch>"`, adding `--force-with-lease=refs/heads/<branch>:<pending_lease>` only after a rebase.
-- **Spec sync.** When a fix invalidates a bound spec's proof, run `plan.py reset <spec> <task> --stale` until it is proven again, record new results with `plan.py set`, and run `plan.py validate <spec>`.
+- **Spec sync.** Convert a legacy HTML spec with `plan.py convert` first. When a fix invalidates a bound spec's proof, run `plan.py reset <spec> <task> --stale` until it is proven again, record new results with `plan.py set`, and run `plan.py validate <spec>`.
 
 If a finding is not worth addressing, reply with a written reason and
 resolve the thread. Use the `leaving-pr-comments` skill for every comment

@@ -1,4 +1,4 @@
-# Plan: Project Course & Anti-Drift Guards (Keel-Inspired Suite Upgrade)Two-layer anti-drift architecture for the global skill suiteFour drift vectors across our current skill lifecycle
+# Plan: Project Course & Anti-Drift Guards (Keel-Inspired Suite Upgrade)
 
 - Created: 2026-11-22T09:15:00-05:00
 - Refs: https://github.com/rickflashman/Keel (v2.2.1), README.md, skills/planf3/SKILL.md, skills/full-send/SKILL.md, skills/half-send/SKILL.md, skills/babysit-pr/SKILL.md, skills/sol-loop/SKILL.md, https://github.com/rickflashman/Keel/blob/v2.2.1/KEEL.md

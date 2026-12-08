@@ -1,4 +1,4 @@
-# Plan: Authoring-skills tuning loopStatic review becomes an observed tuning loopCoverage of the live doc by the current skillThe upgraded Improve route and the files that serve each stepWhat the trace script consumes and produces
+# Plan: Authoring-skills tuning loop
 
 - Created: 2026-10-08T15:51:09Z
 - Refs: SKILL-AUTHORING-REVIEW.md, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices

@@ -59,6 +59,11 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(legacy.criteria_text(parser), {"ac-default": "Missing pageSize yields 20."})
         self.assertIn("acceptance", parser.ids)
 
+    def test_svg_titles_stay_out_of_the_plan_title(self) -> None:
+        figure = '<figure><svg><title>Flow</title></svg></figure><section id="acceptance">'
+        parser = parse(plan().replace('<section id="acceptance">', figure))
+        self.assertEqual("".join(parser.title_parts), "Pagination")
+
     def test_optional_definition_end_tags_preserve_field_text_and_metadata(self) -> None:
         parser = parse(plan().replace("</dt>", "").replace("</dd>", ""))
         cases = next(item for item in parser.elements if "cases" in item.classes)

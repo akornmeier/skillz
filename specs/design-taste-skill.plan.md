@@ -1,4 +1,4 @@
-# Plan: One design-taste skill, and the design-skill cleanupDesign skills before and after this planWhat each harness loads about design todayHow a design value is chosen after this plan
+# Plan: One design-taste skill, and the design-skill cleanup
 
 - Created: 2026-12-08T13:10:00Z
 - Refs: specs/plugin-scope-inline-rules-vendor-skills.html, None yet.

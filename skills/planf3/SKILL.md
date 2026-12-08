@@ -25,9 +25,9 @@ Run `python3 <skill-directory>/scripts/plan.py <command> <plan>`. Exit 0 ok, 1 f
 | --- | --- |
 | `validate [--repo-root .]` | Checks coverage, checks, evidence and amendments; compares criteria with git HEAD (`--previous <file>` when untracked) |
 | `next` | Prints the goal, non-goals, constraints, and the first open task with the criteria it serves |
-| `set <task> x --evidence "<observed>"` | Records a result; repeat `--evidence` per agent check, or pass `--check N`. Task `validation` records plan-level checks |
-| `set <task> f --reason "<why>"` | Marks a task blocked |
-| `reset <task> [--stale]` | Reopens a task; `--stale` keeps old evidence as `Stale:` |
+| `set <plan> <task> x --evidence "<observed>"` | Records a result; repeat `--evidence` per agent check, or pass `--check N`. Task `validation` records plan-level checks |
+| `set <plan> <task> f --reason "<why>"` | Marks a task blocked |
+| `reset <plan> <task> [--stale]` | Reopens a task; `--stale` keeps old evidence as `Stale:` |
 | `status [--built\|--complete]` | Progress and handoff; `--built` exits 1 until every task is `[x]` with agent evidence |
 | `render [--target file\|t3\|artifact] [--out <file>]` | Writes the HTML review view |
 | `convert <legacy>.html` | Turns a legacy HTML plan into `<stem>.plan.md` and deletes the HTML |

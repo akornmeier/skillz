@@ -1,4 +1,4 @@
-# Plan: Haiku review before GitHubReview before push
+# Plan: Haiku review before GitHub
 
 - Created: 2026-10-21T15:44:30Z
 - Refs: User request: /file-pr pre-upload review, existing offline pilot: /Users/tk/.pi/specs/local-pr-review-pilot.html (context only), User confirmed API-key authentication and approved $1.02 per-attempt scheduling ceiling, User approved one additional scoped PR #5 repair pass, User approved one further scoped ledger/cache repair pass, User approved one scoped immediate shared-admission cancellation repair, None yet., skills/file-pr/workflows/local-review.md, skills/file-pr/scripts/local-review/README.md, final evidence /tmp/file-pr-build.sP0b1I/final-validation.log, live tooling evidence /tmp/file-pr-api.RpTJfB/final-validation.log, integration review /tmp/file-pr-live-integration-review.md, PR #5 https://github.com/akornmeier/skillz/pull/5, repair evidence /tmp/file-pr-repair-validation.log, second repair evidence /tmp/file-pr-repair-2-validation.log, third repair evidence /tmp/file-pr-repair-3-validation.log, fourth repair evidence /tmp/file-pr-repair-4-validation.log, fifth repair evidence /tmp/file-pr-repair-5-validation.log

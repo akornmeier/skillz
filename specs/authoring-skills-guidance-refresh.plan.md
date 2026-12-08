@@ -1,4 +1,4 @@
-# Plan: Authoring-skills guidance refreshEvidence before guidance before qualification
+# Plan: Authoring-skills guidance refresh
 
 - Created: 2026-10-19T19:13:19Z
 - Refs: Current-session skills best-practices review, October 19, 2026, authoring-skills-tuning-loop.html, SKILL-AUTHORING-REVIEW.md, None. Added during build: updated skill, compatibility contract, frozen discovery corpus. PR: #4.

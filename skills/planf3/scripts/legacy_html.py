@@ -99,7 +99,7 @@ class PlanParser(HTMLParser):
         element_id = values.get("id")
         if element_id:
             self.ids.setdefault(element_id, (line, column + 1))
-        if tag == "title":
+        if tag == "title" and not any(ancestor.tag == "svg" for ancestor in self.element_stack):
             self.in_title = True
 
         classes = set(values.get("class", "").split())

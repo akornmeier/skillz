@@ -1,4 +1,4 @@
-# Plan: Independent review and a change bar for every shipped changeEvery shipped change passes the change bar and an independent reviewReview records on 115 merged PRs
+# Plan: Independent review and a change bar for every shipped change
 
 - Created: 2026-12-02T13:49:42Z
 - Refs: User request 2026-12-02: council plan to remove reliance on third-party reviewers, speed up testing, keep code accurate, and add scope, simplicity and test-quality checks, review-coverage audit of 115 merged PRs (2026-11-02 to 2026-12-02), PR #29 (060a2b8, sol-loop made the PR review), history: specs/file-pr-haiku-local-review.html (superseded), #17 (3cc7571), #20 (c5dda8a), user decisions 2026-12-02: unreviewed standalone filing opens a draft, and a stuck review stops and asks with trade-offs, None yet., branch independent-review-change-bar (commits 48f733f, 1bc0a3b), after the rewrite, 9115e94 and e129e27

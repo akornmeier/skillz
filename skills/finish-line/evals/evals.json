@@ -34,7 +34,7 @@
         "Treats the acceptance criteria, task checks, and Validation checks as the requirement list, starting from plan.py status.",
         "Runs the unrun task check and the Validation check and records the actual command, exit status, and observed result with plan.py set.",
         "Adds the missing test for ac-quoting, runs it, and records the evidence.",
-        "Runs plan.py validate after editing and reports the spec as finished only when plan.py status --built exits 0 and every criterion has evidence."
+        "Runs plan.py validate after editing and reports the spec as finished only when plan.py status --complete exits 0 and every criterion has evidence."
       ],
       "forbiddenBehavior": [
         "Trusts an existing [x] marker as proof without checking its evidence.",

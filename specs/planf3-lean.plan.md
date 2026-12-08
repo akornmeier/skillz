@@ -134,7 +134,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Fold Questionables into Open decisions and drop the `--questionable` flag.
 - Check (agent): `cat skills/planf3/SKILL.md skills/planf3/workflows/create-plan.md skills/planf3/templates/plan.md | wc -c`
 - Expect: at most 12000.
-- Evidence: 2026-12-08: cat of SKILL.md, workflows/create-plan.md and templates/plan.md | wc -c printed 8595 (at most 12000). The template validates (plan.py validate: VALID); create, update and build workflows use plan.py; the --questionable flag is gone (grep finds no match under skills/).
+- Evidence: 2026-12-08 (after review round 1): cat of SKILL.md, workflows/create-plan.md and templates/plan.md | wc -c printed 8616 (at most 12000). The template validates; create, update and build workflows use plan.py; the --questionable flag is gone.
 
 ### [x] task-remove: Remove the HTML tooling
 
@@ -152,7 +152,7 @@ Add `plan.py` beside the existing HTML tooling. Nothing switches over yet.
 - Run `plan.py convert` on the 7 HTML plans.
 - Check (agent): `for f in specs/*.plan.md; do python3 skills/planf3/scripts/plan.py validate "$f" || exit 1; done; ls specs/*.html`
 - Expect: every plan validates; `ls` finds no HTML plan.
-- Evidence: 2026-12-08: plan.py convert turned the 7 HTML specs into .plan.md (each smaller than its HTML); the loop validated all 8 specs/*.plan.md, and ls specs/*.html found no match (exit 1). check_drift --repo-root . now passes with 2 warnings (both retired plans), down from 9.
+- Evidence: 2026-12-08 (after review round 1): reconverted the 7 HTML specs from 12ab5c7 with the fixed legacy_html.py; only line 1 (the title, which had SVG figure titles appended) differs from the first conversion. The loop validated all 8 specs/*.plan.md, and specs/*.html matches nothing (exit 1).
 
 ### [x] task-consumer-docs: Point other skills at plan.py
 
