@@ -18,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 SCRIPT = SCRIPTS / "spec_guard.py"
 sys.path.insert(0, str(SCRIPTS))
 import course_parser  # noqa: E402
+import plan  # noqa: E402
 import spec_guard  # noqa: E402
 
 LOCAL = ("--local-base", "main")
@@ -71,6 +72,42 @@ def spec_html(criteria=BASE, amendments=(), modified="None", images=(), title="F
 <section id="amendments">
 {entries}
 </section></body></html>
+"""
+
+
+def spec_md(criteria=BASE, amendments=()) -> str:
+    """Valid Markdown plan; one line per criterion and amendment."""
+    items = "\n".join(f"- [{key}] {text}" for key, text in criteria)
+    entries = "\n".join(f"- {entry}" for entry in amendments)
+    return f"""# Plan: Fixture
+
+- Created: 2026-01-01
+- Status: active
+
+## Goal
+
+Purpose.
+
+## Acceptance criteria
+
+{items}
+
+## Phase 1: Build
+
+### [ ] task-build: Build
+
+- Serves: {", ".join(key for key, _ in criteria)}
+- Check (agent): `make test`
+- Expect: Exit 0.
+- Evidence: Not run.
+
+## Notes
+
+Notes.
+
+## Amendments
+
+{entries}
 """
 
 
@@ -1054,6 +1091,76 @@ class SpecGuardTests(unittest.TestCase):
         missing = self.guard(work, "pin", *LOCAL, "--repo", "org/repo", "--pr", "4", "--branch", "topic", code=2)
         self.assertIn("--head-sha", missing["error"])
         self.guard(work, "pin", *LOCAL, "--repo", "org/repo", "--pr", "4", "--head-sha", self.box.head(work), code=2)
+
+
+    # (19) Markdown specs and HTML-to-Markdown conversions
+    def test_19_markdown_spec_criterion_edit_is_flagged(self) -> None:
+        box = self.box
+        work = box.init_origin({"specs/s.plan.md": spec_md()})
+        box.git(work, "checkout", "-q", "-b", "topic")
+        ids = self.ids(self.guard(work, "pin", *LOCAL, "--spec", "specs/s.plan.md", code=0))
+        changed = [("ac-base", "Base text v2.")] + BASE[1:]
+        box.commit(work, {"specs/s.plan.md": spec_md(changed)}, "silent edit")
+        silent = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *ids, code=1)
+        self.assertEqual([(item["criterion"], item["status"]) for item in silent["accepted_criteria_changed"]],
+                         [("ac-base", "unapproved")])
+        self.assertEqual([d["code"] for item in silent["validation"] for d in item["diagnostics"]], ["PF3_AC_MUTATED"])
+        box.commit(work, {"specs/s.plan.md": spec_md(changed, ["2026-02-01: ac-base: reworded after review."])},
+                   "amend", amend=True)
+        amended = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *ids, code=1)
+        self.assertEqual(amended["validation"], [])
+        self.guard(work, "approve", *ids, "--amend-criterion", "specs/s.plan.md:ac-base", "--from-text", "Base text.",
+                   "--to-text", "Base text v2.", "--reason", "user approved", code=0)
+        self.guard(work, "check", "--stage", "pre-push", *LOCAL, *ids, code=0)
+
+    def test_19_clean_conversion_is_neither_a_deletion_nor_a_change(self) -> None:
+        box = self.box
+        work = box.init_origin({"specs/s.html": spec_html()})
+        box.git(work, "checkout", "-q", "-b", "topic")
+        ids = self.ids(self.guard(work, "pin", *LOCAL, "--spec", "specs/s.html", code=0))
+        box.commit(work, {"specs/s.html": None, "specs/s.plan.md": plan.convert_html(spec_html())}, "convert")
+        for stage in ("pre-commit", "pre-push"):
+            with self.subTest(stage=stage):
+                result = self.guard(work, "check", "--stage", stage, *LOCAL, *ids, code=0)
+                self.assertEqual(result["bound_spec_deletions"], [])
+                self.assertEqual(result["accepted_criteria_changed"], [])
+                self.assertEqual(result["spec_conversions"], [{"spec": "specs/s.html", "to": "specs/s.plan.md"}])
+                self.assertEqual(result["bound_specs"], ["specs/s.html", "specs/s.plan.md"])
+
+    def test_19_conversion_that_alters_a_criterion_is_flagged(self) -> None:
+        box = self.box
+        work = box.init_origin({"specs/s.html": spec_html()})
+        box.git(work, "checkout", "-q", "-b", "topic")
+        ids = self.ids(self.guard(work, "pin", *LOCAL, "--spec", "specs/s.html", code=0))
+        altered = plan.convert_html(spec_html()).replace("Keep one.", "Keep one, loosely.")
+        box.commit(work, {"specs/s.html": None, "specs/s.plan.md": altered}, "convert")
+        result = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *ids, code=1)
+        self.assertEqual([(item["spec"], item["criterion"], item["to_text"], item["status"])
+                          for item in result["accepted_criteria_changed"]],
+                         [("specs/s.html", "ac-keep", "Keep one, loosely.", "unapproved")])
+        self.assertEqual(result["bound_spec_deletions"], [])
+        box.commit(work, {"specs/s.plan.md": None, "specs/other.plan.md": plan.convert_html(spec_html())},
+                   "different stem", amend=True)
+        renamed = self.guard(work, "check", "--stage", "pre-push", *LOCAL, *ids, code=1)
+        self.assertIn({"spec": "specs/s.html", "status": "unapproved"}, renamed["bound_spec_deletions"])
+        self.assertEqual(renamed["spec_conversions"], [])
+
+    def test_19_survival_across_a_conversion(self) -> None:
+        box = self.box
+        work = box.init_origin({"specs/s.html": spec_html()})
+        box.git(work, "checkout", "-q", "-b", "topic")
+        branch = BASE + [("ac-branch", "Branch criterion.")]
+        amendment = [("2026-02-01 Added ac-branch", "Added ac-branch to cover retries.")]
+        box.commit(work, {"specs/s.html": spec_html(branch, amendment)}, "branch work")
+        ids = self.ids(self.guard(work, "pin", *LOCAL, code=0))
+        converted = plan.convert_html(spec_html(branch, amendment))
+        box.commit(work, {"specs/s.html": None, "specs/s.plan.md": converted}, "convert")
+        self.guard(work, "survival", *LOCAL, *ids, code=0)
+        box.commit(work, {"specs/s.plan.md": converted.replace("- [ac-branch] Branch criterion.\n", "")},
+                   "drop", amend=True)
+        failed = self.guard(work, "survival", *LOCAL, *ids, code=1)
+        self.assertEqual([(item["kind"], item["criterion"]) for item in failed["survival"]],
+                         [("criterion_dropped", "ac-branch")])
 
 
 if __name__ == "__main__":
