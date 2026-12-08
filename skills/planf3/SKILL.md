@@ -1,6 +1,6 @@
 ---
 name: planf3
-description: Creates, updates, and builds Markdown implementation plans at specs/<name>.plan.md, with plan.py for validation, task bookkeeping, and a rendered review view. Use when planning work, revising a saved plan, or implementing an existing plan.
+description: Creates, updates, and builds Markdown implementation plans at specs/<name>.plan.md, with plan.py for validation, task bookkeeping, and a rendered review view. Use when planning work, revising a saved plan, implementing an existing plan, or converting a project's legacy HTML plans.
 compatibility: Requires Python 3.9+ (standard library only). Legacy HTML plans in specs/ are converted with plan.py convert before any edit.
 metadata:
   category: implementation-planning
@@ -30,7 +30,7 @@ Run `python3 <skill-directory>/scripts/plan.py <command> <plan>`. Exit 0 ok, 1 f
 | `reset <plan> <task> [--stale]` | Reopens a task; `--stale` keeps old evidence as `Stale:` |
 | `status [--built\|--complete]` | Progress and handoff; `--built` exits 1 until every task is `[x]` with agent evidence |
 | `render [--target file\|t3\|artifact] [--out <file>]` | Writes the HTML review view |
-| `convert <legacy>.html` | Turns a legacy HTML plan into `<stem>.plan.md` and deletes the HTML |
+| `convert <legacy>.html...` | Turns each legacy HTML plan into `<stem>.plan.md` and deletes the HTML; keeps any file that is not a plan or would not validate |
 | `start`, `finish` | Mark a build; in Claude Code the `gate` Stop hook keeps the session working while the started plan has open tasks |
 
 Record results with `set` and `reset`; never hand-edit markers or Evidence. Validate after every other edit and fix every error before delivering or building. A valid plan is well formed, not proof that its criteria pass.
@@ -45,6 +45,13 @@ Record results with `set` and `reset`; never hand-edit markers or Evidence. Vali
 ## Show a plan for review
 
 Render it and show it where the user is: in T3 Code, `render --target t3 --out <file>`, then `html_preview` and `html_render`; in another Claude Code session with an artifact tool, `render --target artifact --out <file>` and publish it as a private artifact; elsewhere, `render --out <file>` and give the path.
+
+## Convert legacy plans
+
+Build and Update convert the plan they touch. To convert a whole project, run `plan.py convert specs/*.html`. After any conversion:
+
+- Replace the old `.html` path wherever it is referenced: `specs/COURSE.md` Spec cells (bookkeeping), other plans' Refs and Status lines, and docs (`grep -rn '<name>\.html'`).
+- Report each file `convert` kept and why. Fix a plan that would not validate only if the user asks; leave non-plan HTML alone.
 
 ## Route to one workflow
 

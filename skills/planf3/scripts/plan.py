@@ -7,7 +7,7 @@
   set       record a result: x with evidence, or f with a reason
   reset     reopen a task; --stale marks its evidence stale
   render    write the HTML review view (--target file, t3 or artifact)
-  convert   turn a legacy HTML plan into <stem>.plan.md
+  convert   turn legacy HTML plans into <stem>.plan.md, keeping any that is not a plan or would not validate
   start, finish, gate   mark a build in the transcript; gate is a Claude Code Stop hook
 
 Exit 0 ok, 1 failed check or refused edit, 2 bad input. A valid plan is well formed, not proof
@@ -966,13 +966,19 @@ def cmd_render(args) -> int:
 
 
 def cmd_convert(args) -> int:
-    path = args.plan.resolve()
+    return max([convert_one(path.resolve(), args.keep) for path in args.plans])
+
+
+def convert_one(path: Path, keep: bool) -> int:
     if path.suffix != ".html":
-        return fail("convert takes a legacy .html plan")
+        return fail(f"{path}: convert takes a legacy .html plan")
     target = path.with_name(path.stem + SUFFIX)
     if target.exists():
         return fail(f"{target} already exists")
-    markdown = convert_html(read(path))
+    source = read(path)
+    if 'class="meta"' not in source:
+        return fail(f"{path} kept; it is not a planf3 HTML plan (no metadata block)")
+    markdown = convert_html(source)
     diagnostics = validate(parse(markdown))
     if any(item.severity == "error" for item in diagnostics):
         report(target, diagnostics, False)
@@ -980,7 +986,7 @@ def cmd_convert(args) -> int:
         return 1
     size = path.stat().st_size
     target.write_text(markdown, encoding="utf-8")
-    if not args.keep:
+    if not keep:
         path.unlink()
     print(f"CONVERTED: {path.name} ({size} bytes) -> {target.name} ({len(markdown.encode())} bytes)")
     return 0
@@ -1086,7 +1092,8 @@ def main(argv: list | None = None) -> int:
     sub = command("render", cmd_render)
     sub.add_argument("--out", type=Path)
     sub.add_argument("--target", choices=("file", "t3", "artifact"), default="file")
-    sub = command("convert", cmd_convert)
+    sub = command("convert", cmd_convert, plan=False)
+    sub.add_argument("plans", nargs="+", type=Path, metavar="plan", help="legacy .html plans, e.g. specs/*.html")
     sub.add_argument("--keep", action="store_true", help="keep the HTML file")
     command("start", cmd_start)
     command("finish", cmd_finish)

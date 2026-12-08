@@ -521,6 +521,17 @@ class ConvertTests(Workspace):
         self.assertEqual(run("convert", str(html_path)).returncode, 2)
         self.assertTrue(html_path.exists())
 
+    def test_cli_converts_several_and_keeps_non_plans(self) -> None:
+        good = self.write(HTML_PLAN.replace("{forward}", "None"), "good.html")
+        unproven = self.write(HTML_PLAN.replace("{forward}", "None").replace("12 passed.", "Not run."), "unproven.html")
+        notes = self.write("<!doctype html><html><head><title>Notes</title></head><body><p>Keep me.</p></body></html>",
+                           "notes.html")
+        result = run("convert", str(good), str(unproven), str(notes))
+        self.assertEqual(result.returncode, 2, "the worst exit code wins")
+        self.assertIn("CONVERTED: good.html", result.stdout)
+        self.assertIn("not a planf3 HTML plan", result.stderr)
+        self.assertEqual([p.name for p in sorted(self.dir.iterdir())], ["good.plan.md", "notes.html", "unproven.html"])
+
 
 class GateTests(Workspace):
     def transcript(self, *calls) -> Path:
