@@ -49,7 +49,7 @@ Render it and show it where the user is: in T3 Code, `render --target t3 --out <
 
 ## Convert legacy plans
 
-Build, Update, finish-line and babysit-pr convert a legacy plan before they touch it. To convert a whole project, run `plan.py convert specs/*.html`. After any conversion:
+Build, Update, finish-line and babysit-pr convert a legacy plan with `plan.py convert <legacy>.html` before they touch it. To convert a whole project, run `plan.py convert specs/*.html`. After any conversion:
 
 - Replace the old `.html` path wherever it is referenced: `specs/COURSE.md` Spec cells (bookkeeping), other plans' Refs and Status lines, and docs (`grep -rn '<name>\.html'`).
 - Report each file `convert` kept and why. Fix a plan that would not validate only if the user asks; leave non-plan HTML alone.

@@ -1006,7 +1006,8 @@ def cmd_check(git: Git, args) -> tuple[int, dict]:
         if not spec.endswith(plan.SUFFIX):
             warnings.append({"spec": spec, "code": "legacy-html",
                              "message": "HTML spec: criteria are guarded but strict validation needs a .plan.md spec; "
-                                        f"convert it with: python3 {Path(plan.__file__)} convert {spec}"})
+                                        "convert it and update references to it as planf3's Convert legacy plans section says: "
+                                        f"python3 {Path(plan.__file__)} convert {spec}"})
             continue
         previous_label = "base_cmp" if base_facts else "run_start" if start_facts else None
         previous = base_cmp_snapshot.text(spec, findings) if base_facts else run_start.text(spec, findings) \

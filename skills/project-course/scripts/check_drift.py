@@ -228,7 +228,8 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
         report.plans.append(entry)
         if not markdown:
             report.warn("legacy-html-plan", name,
-                        f"HTML plan; convert it with: python3 {Path(plan_md.__file__)} convert {name}")
+                        "HTML plan; convert it and update references to it as planf3's Convert legacy plans section says: "
+                        f"python3 {Path(plan_md.__file__)} convert {name}")
 
         if kind == "legacy":
             reason = "pre-engineering plan: no #acceptance, #coverage, .criterion, or .task"
