@@ -483,6 +483,98 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual([item["file"] for item in legacy], ["specs/active.html"])
         self.assertRegex(legacy[0]["message"], r"python3 \S+/plan\.py convert specs/active\.html$")
 
+    def test_complexity_off_by_default(self) -> None:
+        (self.repo.root / "src" / "big.py").write_text(
+            "# simplicity: naive loop\n" + "\n".join(f"x{i} = {i}" for i in range(1005)) + "\n",
+            encoding="utf-8",
+        )
+        code, result = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertEqual(result["certain"]["warnings"], [])
+
+    def test_complexity_oversized_and_shortcuts(self) -> None:
+        (self.repo.root / "src" / "big.py").write_text(
+            "# simplicity: linear scan up to 1k rows; add index when latency rises\n"
+            "# ponytail: global lock\n"
+            'PROSE = "simplicity: inside prose string is ignored"\n'
+            + "\n".join(f"x{i} = {i}" for i in range(1005)) + "\n",
+            encoding="utf-8",
+        )
+        (self.repo.root / "src" / "web.ts").write_text(
+            "// simplicity: polling every 5s; switch to SSE if users > 100\n"
+            "/* ponytail: flat map */\n",
+            encoding="utf-8",
+        )
+        code, result = check_drift.run(self.repo.root, complexity=True, max_lines=1000)
+        self.assertEqual(code, 0)
+        self.assertEqual(set(result), {"ok", "course_file", "certain", "summary"})
+        warns = {(w["code"], w["file"], w.get("line")) for w in result["certain"]["warnings"]}
+        self.assertEqual(
+            warns,
+            {
+                ("oversized-file", "src/big.py", None),
+                ("shortcut-marker", "src/big.py", 1),
+                ("shortcut-no-trigger", "src/big.py", 2),
+                ("shortcut-marker", "src/web.ts", 1),
+                ("shortcut-no-trigger", "src/web.ts", 2),
+            },
+        )
+
+    def test_complexity_respects_area_map_and_max_lines(self) -> None:
+        self.repo.spec("active.plan.md", md_plan())
+        self.repo.course(milestones="| M1 | Active | specs/active.plan.md | — |",
+                         areas="| Core | `src/` | `make test` | — |")
+        (self.repo.root / "src" / "core.py").write_text("\n".join(f"a{i} = {i}" for i in range(25)) + "\n", encoding="utf-8")
+        other = self.repo.root / "other"
+        other.mkdir()
+        (other / "outside.py").write_text("# simplicity: unmapped\n" + "\n".join(f"b{i} = {i}" for i in range(50)) + "\n", encoding="utf-8")
+
+        code, result = check_drift.run(self.repo.root, complexity=True, max_lines=20)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [(w["code"], w["file"]) for w in result["certain"]["warnings"]],
+            [("oversized-file", "src/core.py")],
+        )
+
+        _, disabled = check_drift.run(self.repo.root, complexity=True, max_lines=0)
+        self.assertEqual(disabled["certain"]["warnings"], [])
+
+    def test_complexity_skips_gitignore_and_vendor_dirs(self) -> None:
+        (self.repo.root / ".gitignore").write_text("vendor_sync/\n/ignored_top/\n", encoding="utf-8")
+        for folder in ("vendor_sync", "ignored_top", "node_modules"):
+            d = self.repo.root / folder
+            d.mkdir()
+            (d / "huge.py").write_text("# simplicity: ignored\n" + "\n".join(f"v{i} = {i}" for i in range(1050)) + "\n", encoding="utf-8")
+        (self.repo.root / "src" / "bundle.min.js").write_text("\n".join("var x=1;" for _ in range(1050)) + "\n", encoding="utf-8")
+
+        code, result = check_drift.run(self.repo.root, complexity=True, max_lines=1000)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["certain"]["warnings"], [])
+
+    def test_complexity_applies_exclusions_to_area_map_and_rejects_escaping_symlinks(self) -> None:
+        (self.repo.root / ".gitignore").write_text("scratch/\n", encoding="utf-8")
+        sdk = self.repo.root / "vendor" / "sdk"
+        sdk.mkdir(parents=True)
+        (sdk / "lib.py").write_text("# simplicity: vendored\n" + "\n".join(f"v{i} = {i}" for i in range(1050)) + "\n", encoding="utf-8")
+        nested_scratch = self.repo.root / "src" / "scratch"
+        nested_scratch.mkdir(parents=True)
+        (nested_scratch / "tmp.py").write_text("# simplicity: scratch ignored at any depth\n", encoding="utf-8")
+        docs = self.repo.root / "docs"
+        docs.mkdir()
+        (docs / "guide.md").write_text("# simplicity: markdown heading is not code\n" + "\n".join("line" for _ in range(1050)) + "\n", encoding="utf-8")
+        with tempfile.TemporaryDirectory() as outside:
+            secret = Path(outside) / "escape.py"
+            secret.write_text("# simplicity: outside repo\n", encoding="utf-8")
+            (self.repo.root / "src" / "linked.py").symlink_to(secret)
+            self.repo.spec("active.plan.md", md_plan())
+            self.repo.course(
+                milestones="| M1 | Active | specs/active.plan.md | — |",
+                areas="| Core | `src/`, `src/scratch/`, `vendor/sdk/`, `docs/guide.md` | `make test` | — |",
+            )
+            code, result = check_drift.run(self.repo.root, complexity=True, max_lines=1000)
+            self.assertEqual(code, 0)
+            self.assertEqual(result["certain"]["warnings"], [])
+
 
 class CliTests(unittest.TestCase):
     def cli(self, *args: str, script: Path = SCRIPT) -> subprocess.CompletedProcess:
@@ -495,6 +587,7 @@ class CliTests(unittest.TestCase):
 
     def test_invalid_arguments_exit_2(self) -> None:
         self.assertEqual(self.cli("--bogus").returncode, 2)
+        self.assertEqual(self.cli("--complexity", "--max-lines", "-1").returncode, 2)
 
     def test_missing_repo_root_exits_2(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

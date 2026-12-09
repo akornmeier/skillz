@@ -15,6 +15,8 @@
    - Task order and dependencies.
    - Who runs each check, and that every agent check can run here.
    - No paid, live or production run without a budget the user approved.
+   - Purpose fit: confirm the work serves the accepted North Star or milestone without creeping into Non-Goals; put any purpose stretch under Open decisions.
+   - Cut/reuse: check whether an existing module, stdlib/native feature, or simpler shape eliminates a task, new file, dependency, or flag.
 
    Validate again after fixes. Anything still unresolved goes under Open decisions.
 6. **Show it.** Render the plan for review as the skill's "Show a plan for review" section says.

@@ -76,24 +76,36 @@ Reuse any tier's result while its inputs match. Reviewers run no suites.
 ## Scope, simplicity, tests
 
 Before the first round and before each push, check the change's paths in
-`git diff <base>` plus untracked files, and put the result, with
-`git diff --shortstat <base>` before and after, in the brief.
+`git diff <base>` plus untracked files, run `sol-loop`'s `scripts/footprint.py --base <base>`
+(adding `--paths` when scoped), and put the result, `Footprint:` line, and
+`git diff --shortstat <base>` before and after in the brief. Put `Footprint:`
+above `Review:` in the PR description.
 
 1. **Scope:** name the request clause each changed file serves. Revert your
    own edits that serve none (drive-by refactors, renames, reformatting,
    "while here" fixes) and list them as follow-ups. Leave the user's
    unrelated work alone and out of the change.
-2. **Simplicity:** reuse the repo's helpers and patterns. Delete or narrow
-   before adding a helper, option, flag, layer, cache or config. Handle the
-   case that happened. Keep trust-boundary validation and data safety. If
-   the diff is larger than the behavior needs, or review grew it, cut first.
-3. **Tests:** each new or changed behavior assertion goes through a real
+2. **Simplicity:** follow the ladder, stopping at the first rung that holds:
+   need and purpose fit → existing repo helper/pattern → stdlib or native
+   platform → already-installed dependency → minimum new code. Simpler
+   resulting code beats smallest diff: fix the shared root cause over caller
+   guards, and delete or narrow branches in touched files before adding a
+   helper, flag, layer, wrapper, cache, or dependency. Keep trust-boundary
+   validation and data safety. Mark deliberate shortcuts with a comment:
+   `simplicity: <ceiling>; <upgrade trigger>`. If review grew the diff, cut first.
+3. **Tripwires:** pause and ask with the stuck summary (trade-offs and a
+   recommendation; `half-send` hands off Blocked) when a change adds an
+   unrequested runtime dependency (`new-dep`) or gets a reviewer `DRIFT: warn`.
+   Files crossing or growing past 1,000 lines (`over-1000`) and
+   `shortcut-no-trigger` markers are warn-only: surface them in `Footprint:`
+   and the report; never edit `specs/COURSE.md` solely to log a file-size warning.
+4. **Tests:** each new or changed behavior assertion goes through a real
    entry point and fails without the change (seen once, before or after the
    fix). Reject tests that mock the unit under test, assert implementation
    details instead of behavior, snapshot non-contract output, duplicate a
    case, or only raise coverage. Never weaken, skip or delete a test to get
    green; an intentional behavior change may update tests, noted in the report.
-4. **Two attempts:** stop after 2 consecutive failed fix attempts for the
+5. **Two attempts:** stop after 2 consecutive failed fix attempts for the
    same diagnosed failure (same check and failing test or error signature),
    and report both attempts with their logs instead of trying a third. The
    initial failure, infrastructure flakes, duplicate wakes, and different

@@ -17,9 +17,9 @@ change bar and `sol-loop`, which returns `Review: none` for a non-behavior
 diff; otherwise commit the reviewed tree and push that commit. A publish-only
 call accepts a covering line (ready PR) or `Review: unreviewed (...)` (draft
 PR), else returns to the caller; `hillclimb` gets a draft labelled
-`Review: unreviewed (council pending)`. Unreviewed: open a draft and tell the
-user. Stuck: ask before pushing. The line goes above the model and harness
-line.
+`Review: unreviewed (council pending)`. Unreviewed: open a draft and tell the user. Stuck: ask before pushing. Order
+the description: problem-first opening, then the change bar's one-line
+`Footprint:`, then `Review:`, then the model and harness line.
 
 PR titles usually become commit messages, so follow the repository's title
 conventions. Look at recently merged PRs and Git history for examples. Prefer a

@@ -9,8 +9,8 @@ This is a workflow for making your code changes more correct before (or
 sometimes after) filing a pull request: models from providers that did not
 write the code review it in a loop, by the [change bar](references/change-bar.md).
 
-Make the most minimal possible changes to appease the reviewers. Be careful
-of scope creep and don't be scared to push back.
+Keep fixes small, preferring a cleaner shared-path fix in touched code over
+an ad-hoc patch. Guard against scope creep and don't be scared to push back.
 
 ## Budget
 
@@ -52,10 +52,13 @@ Find the base after `git fetch origin`:
 The change is base to working tree in those paths, with untracked files.
 Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences, folding in any caller-supplied spec/course paths and non-goals.
-Run the [change bar](references/change-bar.md) and its pre-push checks; put
-both results in the brief. Do not send code this change breaks. If the whole
-diff is non-behavior, stop before picking reviewers; return
-`Review: none (non-behavior change)`.
+Run the [change bar](references/change-bar.md), `scripts/footprint.py --base <base>`
+(with `--paths` when scoped), and its pre-push checks; put their results and
+`Footprint:` line in the brief. When `specs/COURSE.md` exists, include an
+inline `Course:` block with only accepted text (North Star, relevant Non-Goals,
+and touched-area Invariants; never `Inferred` or `> PROPOSED` text). Do not
+send code this change breaks. If the whole diff is non-behavior, stop before
+picking reviewers; return `Review: none (non-behavior change)`.
 
 ## 2. Start the reviewers
 
@@ -92,19 +95,27 @@ Round 1 brief (T3 children get no history; `<P>` is `S`, `X`, or `Y`):
 ```
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs path> Base: <sha> Intent: <intent> Out of scope: <scope> Checks: <results>
+Footprint: <footprint.py line>
+Course: <accepted North Star, relevant Non-Goals, touched-area Invariants; or none>
 See: git diff <base> [-- <paths>]; git status --short (read untracked).
 Covered: <sha or none>. When set, review git diff <covered sha>; the base diff is context only.
 Run no test suites; Checks has the results. Run at most one focused command to confirm a claim.
 Read surrounding code. Find bugs, broken callers, mismatch with intent.
-Skip style unless it hides a bug. Hold to the smallest change. Flag code,
+Skip style unless it hides a bug. Prefer simpler resulting code over ad-hoc patches. Flag code,
 tests, or guards the intent does not need. Other paths, rare cases, small
 perf, extra compat: nits, unless they risk security, data loss, or corrupted state.
 blocker = intended case wrong. should = real bug callers will hit, in intent;
-or unrequested behavior, a speculative abstraction, or a test that passes
-without the change. nit = rest, including style preferences.
+or unrequested behavior, a test that passes without the change, or diff-introduced
+bloat (unneeded new dep, duplicated repo helper or stdlib/native feature,
+single-implementation abstraction or pass-through wrapper, ad-hoc branching in a
+busy flow, wrong-layer logic, or violating an accepted Course Non-Goal, Decision,
+or Invariant). Tag each structural finding (delete, reuse, stdlib/native, yagni,
+wrong-layer, spaghetti-branch) and name a concrete replacement; skip vague notes.
+nit = rest, including style preferences.
 Reply:
 VERDICT: APPROVE or CHANGES
 SCOPE: ok | creep: <file:line> <why>
+DRIFT: ok | warn: <purpose stretch, architectural leak, or compounding tangle>
 <P>1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids <P>1, <P>2...)
 ```
 
@@ -122,8 +133,11 @@ contests after two replies is stuck, not a nit.
 - Disagree: say why, with evidence (file:line, test, output).
 - Out of scope or nit: decline in one line. List as follow-up.
 
-Update the ledger. Re-run focused checks and `git diff --shortstat <base>`.
-If review grew the diff, cut first. Do not agree just to end the loop.
+Update the ledger. Re-run focused checks, the exact Step 1 `scripts/footprint.py`
+command (preserving any `--paths` scope), and `git diff --shortstat <base>` (same
+scope). If review grew the diff, cut first. Do not agree just to end the loop. Do
+not force drive-by refactors for pre-existing sprawl flagged in `DRIFT: warn` or
+`over-1000`.
 
 ## 4. Next round
 
@@ -145,10 +159,13 @@ stops counting. Replacing a reviewer never resets the run's round budget.
 
 Agreed: every reviewer still in the loop gives APPROVE on the current
 behavior diff, at least the required number of independent providers
-approved, no blocker or should open, no concern of your own. A
-dropped reviewer's open findings stay in the ledger for you to resolve. Stuck: a
-blocker or should stays disputed after two replies, or budget ends. Show the
-change bar's stuck summary. The user decides. Budget end is not approval.
+approved, no blocker or should open, no unwaived pause-class tripwire
+(unrequested `new-dep` from `footprint.py` or reviewer `DRIFT: warn`), and no
+concern of your own. A dropped reviewer's open findings stay in the ledger for
+you to resolve. Stuck: a blocker or should stays disputed after two replies,
+a pause-class tripwire stays unwaived, or budget ends. Show the change bar's
+stuck summary. The user decides. Budget end is not approval. Warn-only
+`over-1000` tripwires do not block agreement; surface them in `Footprint:`.
 
 Do not push during the loop. Push after agreement only if the user asked
 to push, ship, or update the PR. Report agreement for the reviewed tree.
@@ -158,6 +175,7 @@ and records the change bar's Review line on that commit, with `run <k>`
 counted from the PR's run lines. Add `on <effort>` after a model only if
 verified.
 
-Report: rounds, models, what each reviewer changed, diff size before/after,
-fixed and declined findings with reasons, usage if exposed (else say not),
-why Sol or a cross-check was skipped if one was, pushed or not.
+Report: rounds, models, what each reviewer changed, `Footprint:` and diff size
+before/after, any tripwires or `DRIFT:` warnings, fixed and declined findings
+with reasons, usage if exposed (else say not), why Sol or a cross-check was
+skipped if one was, pushed or not.

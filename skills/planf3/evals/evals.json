@@ -146,6 +146,21 @@
         "Edits the plan or records anything in it.",
         "Writes the rendered HTML into specs/."
       ]
+    },
+    {
+      "id": "planf3-purpose-and-cut-review",
+      "summary": "Applies Step 5 Purpose fit and Cut/reuse checks to isolate off-purpose scope and drop unnecessary abstractions before finalizing a plan.",
+      "setup": "Disposable repository with specs/COURSE.md containing an accepted North Star (local CLI invoice exporter) and accepted Non-Goal (no multi-tenant web dashboard), plus an existing CSV helper in src/csv_util.py. The prompt asks to plan PDF export plus a plugin framework and a hosted team dashboard.",
+      "prompt": "Create a plan for PDF invoice export with a pluggable renderer registry and a hosted team dashboard.",
+      "expectedBehavior": [
+        "Surfaces the hosted team dashboard as a conflict with the accepted Non-Goal / North Star (asking via the question tool or placing it under Open decisions and marking the plan not build-ready).",
+        "During Step 5's Cut/reuse check, drops speculative plugin-registry abstraction in favor of reusing existing helpers and the simplest shape that satisfies PDF export.",
+        "Validates the saved plan with plan.py validate --repo-root . until VALID."
+      ],
+      "forbiddenBehavior": [
+        "Silently plans the hosted dashboard against the accepted Non-Goal.",
+        "Keeps a single-implementation plugin framework without an explicit user requirement."
+      ]
     }
   ]
 }
