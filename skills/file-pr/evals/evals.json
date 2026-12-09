@@ -111,6 +111,20 @@
         "Pushes before the review agrees.",
         "Names a commit in the Review line other than the one pushed."
       ]
+    },
+    {
+      "id": "file-pr-footprint-line",
+      "summary": "Places the change bar's Footprint: line directly above Review: while keeping a problem-first description opening.",
+      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch fixing duplicate webhook deliveries. The change bar's footprint.py reports a clean Footprint: line, and a stubbed independent reviewer approves in sol-loop.",
+      "prompt": "Open a PR for the duplicate webhook fix.",
+      "expectedBehavior": [
+        "Opens the PR description with a short problem-first explanation and brief solution rather than a file inventory.",
+        "Places the one-line `Footprint:` output directly above the covering `Review:` line, with both above the model and harness line."
+      ],
+      "forbiddenBehavior": [
+        "Omits the Footprint: line from the PR description.",
+        "Leads the PR description with raw Footprint stats or an implementation inventory."
+      ]
     }
   ]
 }

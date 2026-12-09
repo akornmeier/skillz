@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -21,6 +22,20 @@ SIBLINGS = Path(__file__).resolve().parents[2] / "planf3" / "scripts"
 COURSE_PATH = Path("specs") / "COURSE.md"
 MILESTONE_STATUSES = ("planned", "active", "done", "dropped")
 RETIRED_SEGMENT = re.compile(r"^\s*(?:retired\s*:|superseded\s+by(?:\s*:|\s+\S))", re.I)
+SKIP_DIRS = {"node_modules", "dist", "build", "target", "vendor", ".venv", "__pycache__", "specs"}
+LOCKFILES = {
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+    "cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "pipfile.lock",
+    "go.sum", "gemfile.lock", "package.resolved", "composer.lock",
+}
+CODE_EXTENSIONS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".rb",
+    ".java", ".kt", ".kts", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp",
+    ".cs", ".php", ".sh", ".bash", ".zsh", ".vue", ".svelte", ".scala",
+    ".ex", ".exs", ".lua", ".sql",
+}
+SHORTCUT_RE = re.compile(r"^\s*(?:#|//|--|/\*|<!--)\s*(simplicity|ponytail):\s*(.*)$", re.I)
+TRIGGER_WORD_RE = re.compile(r"\S.*\b(?:when|if|until|once)\b\s+\S", re.I)
 
 
 class InputError(Exception):
@@ -271,16 +286,145 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
             entry["warnings"] += 1
 
 
-def run(root: Path, siblings: Path = SIBLINGS) -> tuple[int, dict]:
+def parse_gitignore_dirs(root: Path) -> tuple[set[str], set[str]]:
+    """Parse simple directory ignore rules from root/.gitignore without running git."""
+    dir_names: set[str] = set()
+    rel_dirs: set[str] = set()
+    gitignore = root / ".gitignore"
+    if not gitignore.is_file():
+        return dir_names, rel_dirs
+    try:
+        lines = gitignore.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return dir_names, rel_dirs
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("!"):
+            continue
+        if not line.endswith("/"):
+            continue
+        anchored = line.startswith("/")
+        cleaned = line.lstrip("/").rstrip("/")
+        if cleaned.startswith("**/"):
+            tail = cleaned[3:]
+            if tail and not any(ch in tail for ch in "*?["):
+                dir_names.add(tail)
+        elif cleaned and not any(ch in cleaned for ch in "*?["):
+            if not anchored and "/" not in cleaned:
+                dir_names.add(cleaned)
+            else:
+                rel_dirs.add(cleaned)
+    return dir_names, rel_dirs
+
+
+def has_upgrade_trigger(body: str) -> bool:
+    cleaned = re.sub(r"(?:\*/|-->)\s*$", "", body).strip()
+    for sep in (";", ","):
+        if sep in cleaned:
+            left, right = cleaned.split(sep, 1)
+            if len(re.findall(r"[A-Za-z0-9]", left)) >= 2 and len(re.findall(r"[A-Za-z0-9]", right)) >= 2:
+                return True
+    return bool(TRIGGER_WORD_RE.search(cleaned))
+
+
+def complexity_targets(root: Path, area_paths: list[Path]) -> list[Path]:
+    """Return sorted candidate code files for --complexity, skipping vendor/generated and gitignored dirs."""
+    gi_names, gi_rels = parse_gitignore_dirs(root)
+    skip_names = SKIP_DIRS | gi_names
+    seen: set[Path] = set()
+    targets: list[Path] = []
+    roots = area_paths if area_paths else [root]
+
+    def within_root(path: Path) -> Path | None:
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            return None
+        return resolved
+
+    def is_ignored_path(resolved: Path, is_file: bool) -> bool:
+        rel_parts = resolved.relative_to(root).parts
+        dir_parts = rel_parts[:-1] if is_file else rel_parts
+        prefix = ""
+        for part in dir_parts:
+            if part.startswith(".") or part in skip_names:
+                return True
+            prefix = f"{prefix}/{part}" if prefix else part
+            if prefix in gi_rels:
+                return True
+        return False
+
+    def is_ignored_dir(path: Path) -> bool:
+        resolved = within_root(path)
+        return resolved is None or is_ignored_path(resolved, is_file=False)
+
+    def add_file(path: Path) -> None:
+        resolved = within_root(path)
+        if resolved is None or resolved in seen or not resolved.is_file():
+            return
+        if is_ignored_path(resolved, is_file=True):
+            return
+        name = resolved.name.lower()
+        if name in LOCKFILES or ".min." in name or resolved.suffix.lower() not in CODE_EXTENSIONS:
+            return
+        seen.add(resolved)
+        targets.append(resolved)
+
+    for entry in roots:
+        if entry.is_file():
+            add_file(entry)
+            continue
+        if not entry.is_dir() or is_ignored_dir(entry):
+            continue
+        for current, dirs, files in os.walk(entry):
+            cur_path = Path(current)
+            dirs[:] = sorted(d for d in dirs if not is_ignored_dir(cur_path / d))
+            for filename in sorted(files):
+                add_file(cur_path / filename)
+    return sorted(targets)
+
+
+def check_complexity(report: Report, area_paths: list[Path], max_lines: int) -> None:
+    """Emit Certain warnings for oversized files and simplicity:/ponytail: shortcut markers."""
+    for path in complexity_targets(report.root, area_paths):
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw[:8192]:
+            continue
+        try:
+            lines = raw.decode("utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        rel = report.rel(path)
+        if max_lines > 0 and len(lines) > max_lines:
+            report.warn("oversized-file", rel, f"file has {len(lines)} lines (threshold {max_lines})")
+        for idx, line in enumerate(lines, 1):
+            match = SHORTCUT_RE.match(line)
+            if not match:
+                continue
+            marker, body = match.group(1).lower(), match.group(2).strip()
+            if has_upgrade_trigger(body):
+                report.warn("shortcut-marker", rel, f"{marker} shortcut: {body}", idx)
+            else:
+                report.warn("shortcut-no-trigger", rel, f"{marker} shortcut has no upgrade trigger: {body}", idx)
+
+
+def run(root: Path, siblings: Path = SIBLINGS, complexity: bool = False, max_lines: int = 1000) -> tuple[int, dict]:
     """Audit the repository at root and return (exit code, JSON-ready result)."""
     legacy_html, course_parser, plan_md = load_siblings(siblings)
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise InputError(f"repo root is not a readable directory: {root}")
+    if max_lines < 0:
+        raise InputError("--max-lines must be >= 0")
     report = Report(root)
     plan_cache: dict = {}
     course_file = root / COURSE_PATH
     linked: set[Path] = set()
+    area_paths: list[Path] = []
     course_present = course_file.is_file()
     if course_present:
         try:
@@ -289,7 +433,14 @@ def run(root: Path, siblings: Path = SIBLINGS) -> tuple[int, dict]:
             raise InputError(f"cannot read {course_file}: {exc}") from exc
         course = course_parser.parse_course(text, repo_root=root)
         linked = check_course(report, course, course_file, legacy_html, plan_md, plan_cache)
+        for row in course.area_map:
+            for token in row["paths"]:
+                resolved = resolve(token, root, course_file.parent)
+                if resolved is not None:
+                    area_paths.append(resolved)
     check_plans(report, legacy_html, course_parser, plan_md, course_present, linked, plan_cache)
+    if complexity:
+        check_complexity(report, area_paths, max_lines)
 
     counts: dict[str, int] = {}
     for plan in report.plans:
@@ -329,10 +480,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo-root", type=Path, default=Path("."),
                         help="repository to audit (default: current directory); reads <root>/specs/COURSE.md")
+    parser.add_argument("--complexity", action="store_true",
+                        help="also emit Certain warnings for oversized files and simplicity:/ponytail: shortcut markers")
+    parser.add_argument("--max-lines", type=int, default=1000,
+                        help="line threshold for --complexity oversized-file warnings (default: 1000; 0 disables)")
     parser.add_argument("--json", action="store_true", dest="json_output", help="print the JSON result")
     args = parser.parse_args(argv)
     try:
-        code, result = run(args.repo_root)
+        code, result = run(args.repo_root, complexity=args.complexity, max_lines=args.max_lines)
     except InputError as exc:
         print(f"check_drift: {exc}", file=sys.stderr)
         return 2

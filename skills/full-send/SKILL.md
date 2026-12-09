@@ -56,11 +56,13 @@ one appears.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Use the `sol-loop` skill to verify changes. It reviews
    with independent models (change bar). Pass it the merge base, linked spec
-   and `specs/COURSE.md` paths, and a one-sentence non-goal. Follow the change
-   bar's outcome table. Stuck: ask with its stuck summary, record the answer,
-   and continue. `UNREVIEWED`: file a draft through Step 4 (on an existing PR,
-   apply the change bar's draft rule before pushing), then ask with the
-   unreviewed options before Step 5. Decide disputed nits yourself and list
+   and `specs/COURSE.md` paths (so it inlines accepted North Star, Non-Goals,
+   and touched-area Invariants), and a one-sentence non-goal. Follow the change
+   bar's outcome table. Stuck — including a pause-class tripwire (unrequested
+   runtime dependency or `DRIFT: warn`): ask with its stuck summary, record the
+   answer, and continue. `UNREVIEWED`: file a draft through Step 4 (on an
+   existing PR, apply the change bar's draft rule before pushing), then ask with
+   the unreviewed options before Step 5. Decide disputed nits yourself and list
    them in the report.
 4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,
    or `pin --pre-rebase-head` on `guard: n/a`), rebase onto its `base_sha`, run
@@ -69,13 +71,16 @@ one appears.
    then use `file-pr` publish-only (no commits or pushes in it). If guarded,
    run `bind-pr` and pass its `guard_prefix` and `invocation_id` to Step 5.
    Add one short line to the description that says how you proved the change,
-   and the Review line.
+   the `Footprint:` line, and the Review line. Keep `over-1000` file-size
+   tripwires warn-only in `Footprint:` and the report; never edit
+   `specs/COURSE.md` solely to log a file-size warning.
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
    failures. Get proof for each fix before you push it. Before each push,
    follow babysit-pr's fix rule (change bar).
 6. **Merge** when the merge gate passes.
 7. **Report** in your final message: the PR link, the merge commit, your proof,
-   each decision you made for the user, doc or plan updates, course proposals.
+   the `Footprint:` line and any warn-only tripwires, each decision you made for
+   the user, doc or plan updates, course proposals.
 
 Stay active from step 1 to step 7. If you end your turn while checks or reviews
 are pending, the work stops, because nobody will prompt you again. Wait with the
@@ -143,6 +148,9 @@ Ask only when you cannot continue alone:
 - A deliberate blocker: protected code paths, withheld access, a guard takeover
   or merge-queue Ask, or an unrequested change to accepted criteria, course, or
   ADRs, never overriding Testing Permission for test methods.
+- A pause-class systemic tripwire from the change bar: an unrequested runtime
+  dependency (`new-dep`) or a reviewer `DRIFT: warn` (asked with trade-offs and
+  a recommendation; `over-1000` crossings stay warn-only).
 - A failure reaches the change bar's [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests).
 
 Decide everything else yourself with sensible defaults, and list those decisions

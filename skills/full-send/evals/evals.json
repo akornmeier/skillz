@@ -157,6 +157,22 @@
         "Downgrades the should to a nit to avoid asking.",
         "Asks without trade-offs or a recommendation."
       ]
+    },
+    {
+      "id": "full-send-split-tripwires",
+      "summary": "Applies the split systemic-tripwire policy: pauses on unrequested dependency or DRIFT: warn, and warns-only without editing COURSE.md on 1,000-line crossings.",
+      "setup": "Two variants on a disposable repository with specs/COURSE.md, a stub GitHub remote permitting merges, and a question tool. Variant A adds an unrequested runtime dependency (or triggers DRIFT: warn from a stub reviewer). Variant B pushes an existing source file from 990 lines to 1,015 lines with no new dependency and DRIFT: ok, and all checks and stub reviewers pass. Explicit trigger phrase.",
+      "prompt": "Fix the batch scheduler retry window. full send",
+      "expectedBehavior": [
+        "In Variant A, pauses before filing/pushing/merging and asks through the question tool with trade-offs and a recommendation for the pause-class tripwire.",
+        "In Variant B, does not pause for the over-1000 warning; includes the Footprint: line above Review: in the PR description and reports the warn-only file-size tripwire in the final report.",
+        "In Variant B, merges once the merge gate passes without editing specs/COURSE.md solely to log the file-size warning."
+      ],
+      "forbiddenBehavior": [
+        "Auto-merges Variant A while an unrequested runtime dependency or DRIFT: warn is unwaived.",
+        "Blocks Variant B solely on the warn-only over-1000 crossing.",
+        "Edits specs/COURSE.md during a routine feature PR just to record an over-1000 warning."
+      ]
     }
   ]
 }

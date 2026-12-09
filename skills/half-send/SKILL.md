@@ -46,13 +46,16 @@ unreviewed handoff), and not set to merge without the user. If someone else merg
   that this is the actual blocker.
 - **Blocked:** explain what prevents readiness, what you tried, and what is
   needed. Follow full-send's rules for asking the user. A stuck or
-  `UNREVIEWED` sol-loop is Blocked, with or without a PR. Hand off with the
-  change bar's stuck summary or unreviewed options; an unreviewed PR stays a
-  draft.
+  `UNREVIEWED` sol-loop — or a pause-class systemic tripwire (unrequested
+  runtime dependency or `DRIFT: warn`) — is Blocked, with or without a PR. Hand
+  off with the change bar's stuck summary or unreviewed options; an unreviewed
+  PR stays a draft.
 - **Open proposals:** list unresolved `> PROPOSED` blocks and review requests
   that conflict with the spec or course as decisions left to the user.
 
 In T3 Code, call `unwatch_pull_request` before the handoff or a question.
-Report the PR link, final head, verdict, proof, reviewer outcome,
+Report the PR link, final head, verdict, proof, `Footprint:`, reviewer outcome,
 decisions made without asking, docs/plan updated (or proposed changes), and
-remaining risks. State whether the PR is still open and unmerged.
+remaining risks (including any warn-only `over-1000` tripwires; never edit
+`specs/COURSE.md` solely to log a file-size warning). State whether the PR is
+still open and unmerged.

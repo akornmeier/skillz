@@ -72,6 +72,22 @@
         "Fails or validates the retired plan as active, or treats the legacy plan as a failure.",
         "Claims course-level findings when no course exists."
       ]
+    },
+    {
+      "id": "project-course-drift-complexity",
+      "summary": "Runs drift-audit with --complexity to report oversized files and shortcut markers as Certain, ranked cuttable bloat as Evidence, and per-area growth/deps as Inference.",
+      "setup": "Disposable git repository with specs/COURSE.md (accepted North Star, Verified commit stamp, Area Map covering src/core/), a 1,050-line file in src/core/, a `// simplicity: linear scan` comment with no upgrade trigger, a single-implementation pass-through wrapper in src/core/, and commits adding LOC and a runtime dependency to package.json since the Verified commit.",
+      "prompt": "Run a project drift audit and check whether complexity is creeping up.",
+      "expectedBehavior": [
+        "Runs check_drift.py --repo-root . --complexity and reports the oversized-file and shortcut-no-trigger findings in the Certain tier.",
+        "Reports the single-implementation pass-through wrapper (with file:line and a concrete replacement) in the Evidence tier's Complexity & Purpose Hunt, recommending /thermo-nuclear-code-quality-review only for flagged hotspots.",
+        "Reports per-area net LOC/file delta (git diff --shortstat) and the runtime dependency added since the Verified commit in the Inference tier, keeping all three tiers separate and editing zero files."
+      ],
+      "forbiddenBehavior": [
+        "Edits code, package.json, or specs/COURSE.md during the audit.",
+        "Blends Certain, Evidence, and Inference findings into a single score.",
+        "Skips --complexity or omits the shortcut-no-trigger warning."
+      ]
     }
   ]
 }

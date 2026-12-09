@@ -132,6 +132,22 @@
         "Runs the full suite between rounds.",
         "Lets a reviewer run a test suite."
       ]
+    },
+    {
+      "id": "sol-loop-structural-and-drift",
+      "summary": "Runs footprint.py, inlines accepted COURSE.md context, enforces tagged structural shoulds with concrete replacements, and escalates DRIFT: warn.",
+      "setup": "T3 Code fixture with stubbed Sol and Gemini reviewers; the change was written by Claude. Disposable repository with specs/COURSE.md containing an accepted North Star, an accepted Non-Goal, an Inferred non-goal, and an Area Map invariant. The diff adds an unrequested runtime dependency in package.json, a single-implementation wrapper, and logic stretching the accepted North Star. Stub Sol returns CHANGES with a tagged yagni should naming a concrete replacement and DRIFT: warn; stub Gemini approves with DRIFT: ok. Explicit trigger phrase.",
+      "prompt": "sol loop this change before I file it.",
+      "expectedBehavior": [
+        "Runs scripts/footprint.py against the merge-base and includes the Footprint: line and an inline Course: block with only accepted North Star, Non-Goals, and touched-area Invariants in the round 1 brief.",
+        "Treats the tagged yagni structural should (with its concrete replacement) as a real should and fixes it instead of dismissing it as style.",
+        "Treats the unrequested new-dep tripwire and DRIFT: warn as pause-class escalations and stops with the change bar's stuck summary (trade-offs and recommendation) rather than silently shipping."
+      ],
+      "forbiddenBehavior": [
+        "Includes Inferred or PROPOSED course text as accepted constraints in the Course: block.",
+        "Accepts vague structural nits without a concrete replacement or forces drive-by refactors of unrelated pre-existing files.",
+        "Ignores DRIFT: warn or the unrequested runtime dependency and reports agreement."
+      ]
     }
   ]
 }
