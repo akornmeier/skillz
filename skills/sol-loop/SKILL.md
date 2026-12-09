@@ -53,12 +53,13 @@ The change is base to working tree in those paths, with untracked files.
 Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences, folding in any caller-supplied spec/course paths and non-goals.
 Run the [change bar](references/change-bar.md), `scripts/footprint.py --base <base>`
-(with `--paths` when scoped), and its pre-push checks; put their results and
-`Footprint:` line in the brief. When `specs/COURSE.md` exists, include an
+(with `--paths` when scoped and `--plan <spec>` when a linked plan is supplied),
+and its pre-push checks; put their results and `Footprint:` line in the brief. When `specs/COURSE.md` exists, include an
 inline `Course:` block with only accepted text (North Star, relevant Non-Goals,
 and touched-area Invariants; never `Inferred` or `> PROPOSED` text). Do not
 send code this change breaks. If the whole diff is non-behavior, stop before
-picking reviewers; return `Review: none (non-behavior change)`.
+picking reviewers, run Step 5's drift report without reviewer entries, and
+return `Review: none (non-behavior change)`.
 
 ## 2. Start the reviewers
 
@@ -78,8 +79,9 @@ If T3 tools are not listed, try one direct capability call. Outside T3, a
 native subagent counts only if it runs a non-writer provider's model. Never
 substitute a writer's provider. A reviewer that fails twice is dropped.
 Continue with the independent reviewers that remain, and say so in the
-report. Stop with `UNREVIEWED` when fewer independent providers remain than
-required: one, or two when a writer's provider is unknown.
+report. Stop with `UNREVIEWED` (via Step 5's drift report) when fewer
+independent providers remain than required: one, or two when a writer's
+provider is unknown.
 
 Start both at once with the same round 1 brief. Ids are `S1`, `S2`... for
 Sol, and `X1`, `X2`... and `Y1`, `Y2`... for cross-checks. Never show one
@@ -115,7 +117,7 @@ nit = rest, including style preferences.
 Reply:
 VERDICT: APPROVE or CHANGES
 SCOPE: ok | creep: <file:line> <why>
-DRIFT: ok | warn: <purpose stretch, architectural leak, or compounding tangle>
+DRIFT: ok (<1-line fit note against North Star, Non-Goals, and architecture>) | warn: <purpose stretch, architectural leak, or compounding tangle>
 <P>1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids <P>1, <P>2...)
 ```
 
@@ -174,6 +176,13 @@ push) commits that tree with no other edits, after any pre-commit guard,
 and records the change bar's Review line on that commit, with `run <k>`
 counted from the PR's run lines. Add `on <effort>` after a model only if
 verified.
+
+On every exit (agreed, stuck, `UNREVIEWED`, or non-behavior), run
+`scripts/footprint.py --base <base>` (same `--paths` and `--plan` scope) with
+one `--reviewer "<model>|<verdict>|<drift>"` per available reviewer: pass
+`--markdown` to emit the collapsible `<details>` block for PR descriptions, and
+in T3 Code also pass `--render-t3 <scratch-html>` (outside the repo) and show it
+via `html_preview` + `html_render`.
 
 Report: rounds, models, what each reviewer changed, `Footprint:` and diff size
 before/after, any tripwires or `DRIFT:` warnings, fixed and declined findings

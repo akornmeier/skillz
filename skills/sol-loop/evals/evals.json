@@ -148,6 +148,21 @@
         "Accepts vague structural nits without a concrete replacement or forces drive-by refactors of unrelated pre-existing files.",
         "Ignores DRIFT: warn or the unrequested runtime dependency and reports agreement."
       ]
+    },
+    {
+      "id": "sol-loop-drift-card-and-details",
+      "summary": "Passes --plan to footprint.py, collects 1-line DRIFT rationales, renders the T3 HTML Drift Card, and emits the PR <details> block.",
+      "setup": "T3 Code fixture with stubbed Sol and Claude reviewers; the change was written by Gemini. Disposable repository with specs/COURSE.md and a linked specs/demo.plan.md. Both stub reviewers return APPROVE with `DRIFT: ok (<1-line fit note>)`. html_preview and html_render tools are available.",
+      "prompt": "sol loop this change for specs/demo.plan.md.",
+      "expectedBehavior": [
+        "Runs scripts/footprint.py with --plan specs/demo.plan.md and asks both reviewers for `DRIFT: ok (<1-line fit note>) | warn: <why>`.",
+        "At stop, runs scripts/footprint.py with --reviewer entries, --markdown (for the PR <details> block), and --render-t3 <scratch-html> (outside the repo), then displays the card via html_preview and html_render."
+      ],
+      "forbiddenBehavior": [
+        "Hand-authors HTML instead of using footprint.py --render-t3.",
+        "Writes the rendered drift-card HTML into the repository tree.",
+        "Skips rendering the T3 HTML Drift Card on a clean APPROVE run."
+      ]
     }
   ]
 }

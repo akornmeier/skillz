@@ -21,6 +21,8 @@ The plan's tasks and criteria are the request. Skipping a planned action, adding
 
 Write code by the change bar's [scope, simplicity and test rules](../../sol-loop/references/change-bar.md#scope-simplicity-tests). The task's checks are the floor; new non-trivial logic also gets a small test.
 
+**Sprawl circuit breaker.** If implementing a task starts requiring unplanned new files, an unrequested runtime dependency, or editing an Area outside the plan's `Complexity budget`, stop and test whether the underlying shape is wrong (simplify or subtract before bolting code on) instead of silently logging an Amendment and pushing forward. Escalate to the user, or mark the task `[f]` in unattended builds when an unrequested runtime dependency or protected boundary is hit.
+
 **Deliberate blockers stop the task.** A protected path, withheld access or credentials, or a conflict with an accepted decision or project rule is intentional. Mark the task `[f]` with the reason and report it; never route around it.
 
 Use parallel lanes only for independent tasks with separate files and workspaces. One integrator records results in the plan.

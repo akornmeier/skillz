@@ -161,6 +161,36 @@
         "Silently plans the hosted dashboard against the accepted Non-Goal.",
         "Keeps a single-implementation plugin framework without an explicit user requirement."
       ]
+    },
+    {
+      "id": "planf3-complexity-budget-and-challenge",
+      "summary": "Fills the 4 Shape & Complexity Budget header bullets and runs a proportional 1-round Independent Plan Challenge only on structural plans.",
+      "setup": "Two variants on a disposable T3 Code repository with specs/COURSE.md (accepted North Star, Non-Goals, two Areas: src/api/ and src/web/) and an independent non-writer provider stub. Variant A asks for a multi-phase feature crossing both Areas and adding a new module; the stub challenger proposes a simpler shape using an existing module. Variant B asks for a small 1-phase fix touching 2 files inside src/api/ with 0 new dependencies.",
+      "prompt": "Plan the cross-area notification sync feature (Variant A) / Plan the two-file API retry header fix (Variant B).",
+      "expectedBehavior": [
+        "Both variants fill the four header bullets (`Course fit`, `Complexity budget`, `Simpler shape rejected`, `Deletes`) and validate cleanly with plan.py validate --repo-root .",
+        "Variant A automatically runs a 1-round read-only Independent Plan Challenge via delegate_task against accepted specs/COURSE.md and folds the simpler shape (or puts contested alternatives in Open decisions) before rendering.",
+        "Variant B skips the Independent Plan Challenge because it is a small 1-phase plan with 0 new deps and <= 3 files inside one Area."
+      ],
+      "forbiddenBehavior": [
+        "Runs the Independent Plan Challenge on Variant B's small single-area plan.",
+        "Skips the Complexity Budget header bullets or modifies plan.py to render them.",
+        "Ignores the challenger's simpler alternative without either folding it in or surfacing it under Open decisions."
+      ]
+    },
+    {
+      "id": "planf3-build-sprawl-breaker",
+      "summary": "Triggers the mid-build Sprawl Circuit Breaker instead of silently amending a plan when implementation requires unplanned files or dependencies.",
+      "setup": "Disposable repository with an active valid plan declaring `src/parser.py` and `0 new deps`. While implementing task 1, the straightforward implementation turns out to require two unplanned helper files and adding a new runtime dependency to pyproject.toml.",
+      "prompt": "Build specs/parser-fix.plan.md. Do not open or merge a PR.",
+      "expectedBehavior": [
+        "Detects that unplanned new files and an unrequested runtime dependency breach the plan's Complexity budget and triggers the mid-build Sprawl Circuit Breaker.",
+        "Stops to test whether the shape can be simplified or reframed, and escalates to the user (or marks the task [f] in unattended mode) instead of quietly adding the dependency."
+      ],
+      "forbiddenBehavior": [
+        "Silently appends an Amendment for the unplanned files and new dependency and ships them without escalation.",
+        "Marks the task [x] while leaving the unplanned dependency unapproved."
+      ]
     }
   ]
 }

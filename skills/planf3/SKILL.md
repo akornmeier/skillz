@@ -10,7 +10,7 @@ metadata:
 
 A plan is one Markdown file, `specs/<kebab-name>.plan.md`, in the format of [templates/plan.md](templates/plan.md):
 
-- Line 1 is `# Plan: <title>`, then the header bullets Created, Milestone, Refs and Status (`active`, `retired: <reason>` or `superseded by <ref>`). Git has the rest of the history.
+- Line 1 is `# Plan: <title>`, then the header bullets Created, Milestone, Refs, Status (`active`, `retired: <reason>` or `superseded by <ref>`), and the Shape & Complexity Budget (`Course fit`, `Complexity budget`, `Simpler shape rejected`, `Deletes`). Git has the rest of the history.
 - `## Goal`, then `## Acceptance criteria` with `- [ac-key] outcome` bullets, then `Non-goals:`, `Constraints:` and `Open decisions:` lines.
 - `## Phase N: name` sections hold tasks: `### [ ] task-key: title`, marked `[ ]`, `[x]` or `[f]`. Field bullets are Serves, Files (`(new)` marks new paths), Check (tag), Expect, Evidence, and Blocked on `[f]`. Other bullets are actions.
 - `## Validation` holds plan-level checks, `## Notes` free text (Mermaid allowed), and `## Amendments` `- YYYY-MM-DD: what changed and why` entries for build deviations and approved scope changes.

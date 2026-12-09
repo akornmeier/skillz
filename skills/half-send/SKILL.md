@@ -53,9 +53,12 @@ unreviewed handoff), and not set to merge without the user. If someone else merg
 - **Open proposals:** list unresolved `> PROPOSED` blocks and review requests
   that conflict with the spec or course as decisions left to the user.
 
-In T3 Code, call `unwatch_pull_request` before the handoff or a question.
-Report the PR link, final head, verdict, proof, `Footprint:`, reviewer outcome,
-decisions made without asking, docs/plan updated (or proposed changes), and
-remaining risks (including any warn-only `over-1000` tripwires; never edit
-`specs/COURSE.md` solely to log a file-size warning). State whether the PR is
-still open and unmerged.
+In T3 Code, call `unwatch_pull_request` before the handoff or a question; keep
+the PR description's collapsible `<details>` block and reuse the T3 HTML Drift
+Card rendered by `sol-loop` Step 5 (invoking `footprint.py --render-t3` to a
+scratch path outside the repo only if the exit skipped `sol-loop` or the
+publish candidate changed). Report the PR link, final head, verdict, proof,
+`Footprint:`, reviewer outcome, decisions made without asking, docs/plan updated
+(or proposed changes), and remaining risks (including any warn-only `over-1000`
+tripwires; never edit `specs/COURSE.md` solely to log a file-size warning).
+State whether the PR is still open and unmerged.

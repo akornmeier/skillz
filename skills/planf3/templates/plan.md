@@ -4,6 +4,10 @@
 - Milestone: none
 - Refs: none
 - Status: active
+- Course fit: serves M1 (North Star aligned; zero Non-Goal tension)
+- Complexity budget: +1 new file, 0 new deps, 0 new flags; Areas: orders
+- Simpler shape rejected: inline limit check in controller — duplicates validation across two endpoints
+- Deletes: none (additive)
 
 ## Goal
 
