@@ -55,15 +55,19 @@ one appears.
    on `guard: n/a`.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Use the `sol-loop` skill to verify changes. It reviews
-   with independent models (change bar). Pass it the merge base, linked spec
-   and `specs/COURSE.md` paths (so it inlines accepted North Star, Non-Goals,
-   and touched-area Invariants), and a one-sentence non-goal. Follow the change
-   bar's outcome table. Stuck — including a pause-class tripwire (unrequested
-   runtime dependency or `DRIFT: warn`): ask with its stuck summary, record the
-   answer, and continue. `UNREVIEWED`: file a draft through Step 4 (on an
-   existing PR, apply the change bar's draft rule before pushing), then ask with
-   the unreviewed options before Step 5. Decide disputed nits yourself and list
-   them in the report.
+   with independent models (change bar). Pass it the merge base, linked plan
+   and `specs/COURSE.md` paths (so `footprint.py --plan` checks unplanned files
+   and `sol-loop` inlines accepted North Star, Non-Goals, and touched-area
+   Invariants), and a one-sentence non-goal. Follow the change bar's outcome
+   table. `sol-loop` Step 5 owns rendering the T3 Code HTML Drift Card (to a
+   scratch path outside the repo) on every exit, including before pausing on
+   Stuck or a pause-class tripwire (unrequested runtime dependency or
+   `DRIFT: warn`); re-render from `full-send` only if an exit skipped `sol-loop`
+   or the publish candidate changed afterward. Stuck: ask with its stuck
+   summary, record the answer, and continue. `UNREVIEWED`: file a draft through
+   Step 4 (on an existing PR, apply the change bar's draft rule before pushing),
+   then ask with the unreviewed options before Step 5. Decide disputed nits
+   yourself and list them in the report.
 4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,
    or `pin --pre-rebase-head` on `guard: n/a`), rebase onto its `base_sha`, run
    `survival` if guarded, apply the change bar's rebase rule (a new round
@@ -71,9 +75,10 @@ one appears.
    then use `file-pr` publish-only (no commits or pushes in it). If guarded,
    run `bind-pr` and pass its `guard_prefix` and `invocation_id` to Step 5.
    Add one short line to the description that says how you proved the change,
-   the `Footprint:` line, and the Review line. Keep `over-1000` file-size
-   tripwires warn-only in `Footprint:` and the report; never edit
-   `specs/COURSE.md` solely to log a file-size warning.
+   the collapsible `<details>` Architecture & Course Drift block (from
+   `footprint.py --markdown`), the `Footprint:` line, and the Review line. Keep
+   `over-1000` file-size tripwires warn-only in `Footprint:` and the report;
+   never edit `specs/COURSE.md` solely to log a file-size warning.
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
    failures. Get proof for each fix before you push it. Before each push,
    follow babysit-pr's fix rule (change bar).

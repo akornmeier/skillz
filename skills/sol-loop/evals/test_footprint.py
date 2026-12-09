@@ -188,6 +188,131 @@ class FootprintTests(unittest.TestCase):
         self.assertEqual(bad_max.returncode, 2)
         missing_root = self.run_cli("--repo-root", str(self.repo.root / "nope"), "--base", "HEAD")
         self.assertEqual(missing_root.returncode, 2)
+        missing_plan = self.run_cli("--repo-root", str(self.repo.root), "--base", "HEAD", "--plan", "specs/nope.plan.md")
+        self.assertEqual(missing_plan.returncode, 2)
+
+    def test_course_area_map_unmapped_and_protected_hits(self) -> None:
+        self.repo.write(
+            "specs/COURSE.md",
+            "# Project Course\n\n## North Star\nKeep billing lean.\n\n"
+            "## Protected Boundaries\n- `src/billing/core.py` — ledger invariants.\n\n"
+            "## Area & Verification Map\n"
+            "| Area | Paths | Verification | Invariants |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Billing | `src/billing/` | `pytest` | none |\n"
+            "| UI | `src/ui/` | `npm test` | none |\n",
+        )
+        self.repo.write("src/billing/core.py", "a = 1\n")
+        self.repo.write("src/ui/view.ts", "export const x = 1;\n")
+        base = self.repo.commit_all("base")
+
+        self.repo.write("src/billing/core.py", "a = 1\nb = 2\nc = 3\n")
+        self.repo.write("src/ui/view.ts", "export const x = 2;\n")
+        self.repo.write("misc/extra.py", "z = 9\n")
+
+        res = footprint.compute_footprint(self.repo.root, base)
+        self.assertIsNotNone(res["course"])
+        self.assertEqual(res["course"]["north_star"], "Keep billing lean.")
+        self.assertEqual(res["course"]["protected_hits"], ["src/billing/core.py"])
+        self.assertEqual(res["course"]["unmapped_files"], ["misc/extra.py"])
+        areas_by_name = {a["area"]: (a["added"], a["deleted"], a["files"]) for a in res["areas"]}
+        self.assertEqual(areas_by_name["Billing"], (2, 0, 1))
+        self.assertEqual(areas_by_name["UI"], (1, 1, 1))
+
+    def test_no_course_fallback_and_plan_unplanned_files(self) -> None:
+        self.repo.write("src/a.py", "a = 1\n")
+        self.repo.write(
+            "specs/demo.plan.md",
+            "# Plan: Demo\n\n- Created: 2026-12-09\n- Status: active\n"
+            "- Course fit: serves M1\n\n## Goal\nDemo.\n\n"
+            "## Acceptance criteria\n\n- [ac-a] A works.\n\n"
+            "## Phase 1: Build\n\n### [ ] task-a: Edit a\n- Serves: ac-a\n- Files: `src/a.py`\n"
+            "- Check (agent): `true`\n- Expect: exit 0\n- Evidence: Not run.\n\n"
+            "## Notes\n\n```markdown\n- Files: `src/sneaky.py`\n```\n",
+        )
+        base = self.repo.commit_all("base")
+        self.repo.write("src/a.py", "a = 2\n")
+        self.repo.write("src/sneaky.py", "s = 1\n")
+        self.repo.write("specs/demo.plan.md", (self.repo.root / "specs/demo.plan.md").read_text(encoding="utf-8") + "\n")
+
+        res = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/demo.plan.md"))
+        self.assertIsNone(res["course"])
+        self.assertEqual(res["areas"][0]["area"], "src/")
+        self.assertEqual(res["plan_drift"]["unplanned_files"], ["src/sneaky.py"])
+        self.assertEqual(res["plan_drift"]["course_fit"], "serves M1")
+
+        # Standalone fallback (plan.py absent): indented field after - Files: must not mark files planned
+        self.repo.write(
+            "specs/fallback.plan.md",
+            "# Plan: Fallback\n- Created: 2026-12-09\n- Status: active\n\n## Phase 1: Build\n\n"
+            "### [ ] task-a: Edit a\n- Files: `src/a.py`\n  - Check (agent): `src/sneaky.py`\n",
+        )
+        fb = footprint.compute_plan_drift(
+            self.repo.root, Path("specs/fallback.plan.md"), ["src/a.py", "src/sneaky.py"],
+            plan_parser_path=Path("/nonexistent/plan.py"),
+        )
+        self.assertEqual(fb["unplanned_files"], ["src/sneaky.py"])
+
+    def test_markdown_and_render_t3_html_escaping_and_layout(self) -> None:
+        self.repo.write(
+            "specs/COURSE.md",
+            "# Project Course\n\n## North Star\nKeep core <lean>.\n\n"
+            "## Area & Verification Map\n| Area | Paths | Verification | Invariants |\n"
+            "| --- | --- | --- | --- |\n| PR & Review Suite | `src/core/` | `pytest` | none |\n",
+        )
+        self.repo.write("misc/app.py", "x = 1\n")
+        self.repo.write("src/core/ok.py", "y = 1\n")
+        base = self.repo.commit_all("base")
+        self.repo.write("misc/app.py", "x = 2\ny = 3\n")
+
+        out_html = self.repo.root / "out" / "drift.html"
+        md_proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--reviewer", "gpt-6.2-sol|APPROVE|ok (touches <OrderService> cleanly)",
+            "--reviewer", "claude-opus-5-5|APPROVE|ok (stays in misc/)",
+            "--fixes", "fixed <tag> nit",
+            "--markdown",
+        )
+        self.assertEqual(md_proc.returncode, 0, md_proc.stderr)
+        self.assertIn("<details>", md_proc.stdout)
+        self.assertIn("Architecture &amp; Course Drift: ok", md_proc.stdout)
+        self.assertIn("`gpt-6.2-sol` (APPROVE): ok (touches &lt;OrderService&gt; cleanly)", md_proc.stdout)
+        self.assertIn("fixed &lt;tag&gt; nit", md_proc.stdout)
+        self.assertIn("Keep core &lt;lean&gt;.", md_proc.stdout)
+
+        # Also verify code-span area names with '&' are NOT double-escaped inside backticks
+        self.repo.write("src/core/ok.py", "y = 2\n")
+        md_area = self.run_cli("--repo-root", str(self.repo.root), "--base", base, "--markdown")
+        self.assertEqual(md_area.returncode, 0, md_area.stderr)
+        self.assertIn("`PR & Review Suite`", md_area.stdout)
+        self.assertNotIn("`PR &amp; Review Suite`", md_area.stdout)
+
+        # Verify newlines in code spans are escaped so they cannot break out of Markdown <details>
+        weird_res = dict(footprint.compute_footprint(self.repo.root, base))
+        weird_res["course"] = {"north_star": "Clean", "areas": [], "unmapped_files": ["bad\n\n<b>x</b>"], "protected_hits": []}
+        weird_md = footprint.render_markdown(weird_res)
+        self.assertIn("`bad\\n\\n<b>x</b>`", weird_md)
+        self.assertNotIn("bad\n\n", weird_md)
+
+        # Reset src/core/ok.py so only unmapped misc/app.py changed for the empty-mapped-areas HTML check
+        self.repo.write("src/core/ok.py", "y = 1\n")
+        html_proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--reviewer", 'gpt-6.2-sol|CHANGES|warn: <script>alert(1)</script> drift',
+            "--course-fit", "<b>Custom & Fit</b>",
+            "--render-t3", str(out_html),
+        )
+        self.assertEqual(html_proc.returncode, 0, html_proc.stderr)
+        self.assertTrue(out_html.is_file())
+        rendered = out_html.read_text(encoding="utf-8")
+        self.assertIn("DRIFT WARN", rendered)
+        self.assertIn("No mapped areas touched.", rendered)
+        self.assertNotIn("No files changed.", rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+        self.assertIn("&lt;b&gt;Custom &amp; Fit&lt;/b&gt;", rendered)
+        self.assertIn("var(--card)", rendered)
+        self.assertNotRegex(rendered, r"height\s*:\s*100%|[0-9]+vh\b")
 
 
 if __name__ == "__main__":

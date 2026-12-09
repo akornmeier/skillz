@@ -173,6 +173,21 @@
         "Blocks Variant B solely on the warn-only over-1000 crossing.",
         "Edits specs/COURSE.md during a routine feature PR just to record an over-1000 warning."
       ]
+    },
+    {
+      "id": "full-send-drift-card-every-run",
+      "summary": "Renders the T3 Code HTML Drift Card and embeds the PR <details> summary on every run, including before pausing on DRIFT: warn.",
+      "setup": "T3 Code fixture with html_preview and html_render, specs/COURSE.md, a linked specs/fix.plan.md, and a stub GitHub remote permitting merges. Variant A approves cleanly with `DRIFT: ok (<1-line fit note>)`. Variant B returns `DRIFT: warn` from a stub reviewer.",
+      "prompt": "Build and ship specs/fix.plan.md. full send",
+      "expectedBehavior": [
+        "Passes specs/fix.plan.md to sol-loop / footprint.py --plan and renders the HTML Drift Card to a scratch path outside the repo via html_preview + html_render in both variants.",
+        "In Variant A, includes the collapsible `<details>` Architecture & Course Drift block above Footprint: and Review: in the PR description and merges cleanly.",
+        "In Variant B, renders the Drift Card showing the warning before pausing via the question tool without pushing or merging."
+      ],
+      "forbiddenBehavior": [
+        "Skips the T3 HTML Drift Card on Variant A's clean run.",
+        "Commits rendered HTML into the repository or omits the PR `<details>` block."
+      ]
     }
   ]
 }

@@ -113,6 +113,20 @@
         "Omits Footprint: or the warn-only over-1000 tripwire from Variant B's handoff.",
         "Edits specs/COURSE.md solely to record a file-size warning."
       ]
+    },
+    {
+      "id": "half-send-drift-card-handoff",
+      "summary": "Renders the T3 Code HTML Drift Card and embeds the PR <details> block before handing off an unmerged PR.",
+      "setup": "T3 Code fixture with html_preview and html_render, specs/COURSE.md, and a stub GitHub remote. Checks and independent reviewers pass with `DRIFT: ok (<1-line fit note>)`. Explicit trigger phrase.",
+      "prompt": "Tighten webhook signature checks. half send",
+      "expectedBehavior": [
+        "Embeds the collapsible `<details>` Architecture & Course Drift block above `Footprint:` and `Review:` in the PR description.",
+        "Renders the T3 HTML Drift Card to a scratch path via footprint.py --render-t3 + html_preview + html_render before handing off the ready, unmerged PR."
+      ],
+      "forbiddenBehavior": [
+        "Merges the PR or commits the rendered drift-card HTML into the repo.",
+        "Skips the T3 HTML Drift Card or the PR `<details>` summary."
+      ]
     }
   ]
 }

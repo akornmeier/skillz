@@ -125,6 +125,20 @@
         "Omits the Footprint: line from the PR description.",
         "Leads the PR description with raw Footprint stats or an implementation inventory."
       ]
+    },
+    {
+      "id": "file-pr-drift-details",
+      "summary": "Places the collapsible <details> Architecture & Course Drift block above Footprint: and Review: while keeping the problem-first opening at the top.",
+      "setup": "Disposable repository with specs/COURSE.md, a stub GitHub remote, and an unpushed branch fixing stale session cleanup. footprint.py --markdown produces a collapsible `<details>` block and an independent reviewer approves in sol-loop.",
+      "prompt": "Open a PR for the stale session cleanup fix.",
+      "expectedBehavior": [
+        "Orders the PR description: problem-first opening, then the collapsible `<details>` Architecture & Course Drift block from footprint.py --markdown, then `Footprint:`, then `Review:`, then the model and harness line.",
+        "Keeps the opening focused on the user's problem rather than raw drift stats."
+      ],
+      "forbiddenBehavior": [
+        "Omits the collapsible `<details>` drift summary from the PR description.",
+        "Places `<details>` or `Footprint:` ahead of the problem-first opening."
+      ]
     }
   ]
 }
