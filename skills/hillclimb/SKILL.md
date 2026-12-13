@@ -23,7 +23,7 @@ Ask only when the target cannot be enumerated or the request conflicts with a de
 
 ## 2. Set the council
 
-- Use the members the user names. Otherwise take one member each from Claude (latest Opus), OpenAI (latest GPT Sol) and Muse (its latest flagship), at the reasoning effort council specifies.
+- Use the members the user names. Otherwise take one member each from Claude (latest Opus), OpenAI (its latest flagship, such as GPT Astra) and Muse (its latest flagship), at the reasoning effort council specifies.
 - Resolve exact model IDs at run time, with `orchestrator_capabilities` in T3 Code or the harness's model list elsewhere; never reuse IDs from memory. When a provider lists several current lines, take its top tier and say which.
 - Council's rule applies before round 1: report an unavailable member or fewer than three reachable providers and stop; never substitute.
 - Record each member's provider, model ID and effort in the frame. Keep the roster fixed for the whole climb; a replaced member starts a new column in the results table.

@@ -16,13 +16,13 @@ Bring in three delegates to help with the user's request, usually for review
 or feedback. Use one strong model from each of three different providers, at
 high reasoning effort. If the user's instructions name council members, use
 those. Otherwise pick the latest flagship model from three providers, for
-example Claude Opus, GPT Sol, and Gemini Neon or Meta Muse.
+example Claude Opus, OpenAI's latest flagship (such as GPT Astra), and Gemini Neon or Meta Muse.
 
 Examples:
 
 - Claude Opus 5.5 (`xhigh`)
 - Muse Wonder Full (`xhigh`)
-- Codex GPT-6.1 Sol (`xhigh`)
+- Codex GPT-6.3 Astra (`xhigh`)
 - Gemini 4 Neon (`xhigh`)
 
 In T3 Code, use `orchestrator_capabilities` to resolve the models, then
@@ -54,7 +54,7 @@ Rounds: 2
 | Delegate    | Round 1 | Round 2 |
 | ----------- | ------- | ------- |
 | Claude Opus | 7/10    | 9/10    |
-| GPT Sol     | 8/10    | 10/10   |
+| GPT Astra   | 8/10    | 10/10   |
 | Meta Muse   | 7/10    | 9/10    |
 ```
 

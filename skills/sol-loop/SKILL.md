@@ -1,6 +1,6 @@
 ---
 name: sol-loop
-description: Reviews a change with independent models (GPT Sol unless OpenAI wrote it, plus a cross-check from another provider) in a bounded fix-and-re-review loop before or after filing a PR. Use when the user says "sol loop".
+description: Reviews a change with independent models (OpenAI's latest flagship unless OpenAI wrote it, plus a cross-check from another provider) in a bounded fix-and-re-review loop before or after filing a PR. Use when the user says "sol loop".
 ---
 
 # sol-loop
@@ -64,11 +64,13 @@ return `Review: none (non-behavior change)`.
 ## 2. Start the reviewers
 
 In T3, call `orchestrator_capabilities`. Pick reviewers by the change bar's
-independence rule. Use the Sol version the user names, else the latest
-(`S`); skip Sol when an OpenAI model wrote code. Cross-checks (`X`, then
-`Y`): one the user names if its provider is not a writer, else the latest
-flagships of providers that are neither OpenAI nor writers. When Sol is out,
-use two cross-checks. Do not hardcode an ID. Record provider, model, and
+independence rule. Primary OpenAI reviewer (`S`): use the OpenAI model the user
+names, else OpenAI's latest flagship listed by `orchestrator_capabilities`
+(preferring the newest flagship line, such as Astra, over older lines); skip
+OpenAI when an OpenAI model wrote code. Cross-checks (`X`, then `Y`): one the
+user names if its provider is not a writer, else the latest flagships of
+providers that are neither OpenAI nor writers. When OpenAI is out, use two
+cross-checks. Do not hardcode an ID. Record provider, model, and
 effort only if exposed. Use `delegate_task` for each reviewer every round
 (`role: "review"`, `mode: "async"`). Save each `taskId`. New
 `clientRequestId` per call. `childThreadId` is storage, not the next target.
@@ -84,7 +86,7 @@ independent providers remain than required: one, or two when a writer's
 provider is unknown.
 
 Start both at once with the same round 1 brief. Ids are `S1`, `S2`... for
-Sol, and `X1`, `X2`... and `Y1`, `Y2`... for cross-checks. Never show one
+OpenAI, and `X1`, `X2`... and `Y1`, `Y2`... for cross-checks. Never show one
 reviewer the other's findings.
 
 Do not edit scoped files while review runs. Wait for every notice. Do not
@@ -186,5 +188,5 @@ via `html_preview` + `html_render`.
 
 Report: rounds, models, what each reviewer changed, `Footprint:` and diff size
 before/after, any tripwires or `DRIFT:` warnings, fixed and declined findings
-with reasons, usage if exposed (else say not), why Sol or a cross-check was
+with reasons, usage if exposed (else say not), why OpenAI or a cross-check was
 skipped if one was, pushed or not.
