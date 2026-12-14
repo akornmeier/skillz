@@ -21,6 +21,7 @@ A lean, portable, provider-neutral global Agent Skills suite for everyday planni
 | M5: Unified `design-taste` skill | Done | `specs/design-taste-skill.plan.md` | Consolidated UI design and motion skill |
 | M6: Plugin scoping, inline rules, and vendor ignores | Done | `specs/plugin-scope-inline-rules-vendor-skills.plan.md` | Gitignored vendor skills and scoped plugins |
 | M7: Complexity and purpose guardrails | Done | `specs/complexity-and-purpose-guardrails.plan.md` | `footprint.py`, structural review, split tripwires, `--complexity` drift audit |
+| M8: Two-layer guardrail hardening | Active | `specs/two-layer-guardrails-hardening.plan.md` | Layer-1 tripwires (`devDependencies`, lockfile deltas, install-policy, strict `>1,000`, `unplanned-code`), test-only cap, `full-send` breakers, event-driven Layer-2 Course Check |
 
 ## Non-Goals
 

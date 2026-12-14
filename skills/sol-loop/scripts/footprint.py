@@ -10,7 +10,6 @@ added simplicity:/ponytail: shortcut comments. Exit 0 on success (including trig
 from __future__ import annotations
 
 import argparse
-import html
 import importlib.util
 import json
 import posixpath
@@ -24,7 +23,7 @@ try:
 except ModuleNotFoundError:  # Python 3.9-3.10
     tomllib = None
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "drift-card.html"
+RENDER_PATH = Path(__file__).resolve().with_name("footprint_render.py")
 PLANF3_SCRIPTS = Path(__file__).resolve().parents[2] / "planf3" / "scripts"
 COURSE_PARSER_PATH = PLANF3_SCRIPTS / "course_parser.py"
 PLAN_PARSER_PATH = PLANF3_SCRIPTS / "plan.py"
@@ -33,22 +32,26 @@ CODE_SPAN_RE = re.compile(r"`([^`]+)`")
 HEADER_COURSE_FIT_RE = re.compile(r"^\s*-\s+Course fit:\s*(.*)$", re.I)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
+MAX_LOCKFILE_PKGS = 25
+MAX_OVERSIZED_GROWTH = 150
 LOCKFILES = {
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lock",
-    "bun.lockb",
-    "cargo.lock",
-    "poetry.lock",
-    "uv.lock",
-    "pdm.lock",
-    "pipfile.lock",
-    "go.sum",
-    "gemfile.lock",
-    "package.resolved",
-    "composer.lock",
+    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+    "cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "pipfile.lock",
+    "go.sum", "gemfile.lock", "package.resolved", "composer.lock",
 }
+INSTALL_POLICY_NAMES = {
+    "pnpm-workspace.yaml", ".npmrc", ".yarnrc", ".yarnrc.yml",
+    "bunfig.toml", "uv.toml", "pip.conf", "rust-toolchain", "rust-toolchain.toml",
+}
+CODE_EXTS = {
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java",
+    ".kt", ".kts", ".rb", ".php", ".c", ".cc", ".cpp", ".h", ".hpp", ".cs",
+    ".swift", ".scala", ".sh", ".bash", ".zsh", ".vue", ".svelte", ".sql",
+}
+DOC_EXTS = {".md", ".mdx", ".rst", ".txt", ".adoc"}
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "evals", "fixtures", "__fixtures__"}
+DOC_DIRS = {"docs", "doc", "specs"}
+TEST_NAME_RE = re.compile(r"(?:^test_|_test\.|\.(?:test|spec)\.)", re.I)
 SHORTCUT_RE = re.compile(r"^\s*(?:#|//|--|/\*|<!--)\s*(simplicity|ponytail):\s*(.*)$", re.I)
 HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 DEP_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -63,11 +66,7 @@ class InputError(Exception):
 
 def run_git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(root), *args],
-            capture_output=True,
-            check=False,
-        )
+        proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
     except OSError as exc:
         raise InputError(f"cannot run git: {exc}") from exc
     if check and proc.returncode != 0:
@@ -83,11 +82,7 @@ def is_binary_bytes(raw: bytes) -> bool:
 def skip_size_check(rel_path: str) -> bool:
     lower = rel_path.lower()
     name = Path(lower).name
-    if name in LOCKFILES or ".min." in name:
-        return True
-    if lower.startswith("specs/") and lower.endswith(".plan.md"):
-        return True
-    return False
+    return name in LOCKFILES or ".min." in name or (lower.startswith("specs/") and lower.endswith(".plan.md"))
 
 
 def base_blob(root: Path, base: str, rel_path: str) -> bytes | None:
@@ -99,10 +94,9 @@ def count_text_lines(raw: bytes) -> int | None:
     if is_binary_bytes(raw):
         return None
     try:
-        text = raw.decode("utf-8")
+        return len(raw.decode("utf-8").splitlines())
     except UnicodeDecodeError:
         return None
-    return len(text.splitlines())
 
 
 def has_upgrade_trigger(body: str) -> bool:
@@ -133,13 +127,15 @@ def split_closing_bracket(text: str) -> tuple[str, bool]:
     return text, False
 
 
-def parse_toml_fallback(text: str) -> tuple[set[str], set[str], set[str]]:
-    """Minimal Python 3.9/3.10 fallback for pyproject.toml and Cargo.toml runtime dependencies."""
-    project_deps: set[str] = set()
-    poetry_deps: set[str] = set()
-    cargo_deps: set[str] = set()
+def _scan_toml(text: str) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+    """Single-pass Python 3.9/3.10 TOML scanner for pyproject.toml and Cargo.toml deps."""
+    proj: set[str] = set()
+    poetry: set[str] = set()
+    cargo: set[str] = set()
+    py_dev: set[str] = set()
+    cargo_dev: set[str] = set()
     section = ""
-    in_project_list = False
+    list_target: set[str] | None = None
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
@@ -147,118 +143,138 @@ def parse_toml_fallback(text: str) -> tuple[set[str], set[str], set[str]]:
         sec = TOML_SECTION_RE.match(line)
         if sec:
             section = sec.group(1).strip()
-            in_project_list = False
+            list_target = None
             continue
-        if section == "project":
-            if re.match(r"^dependencies\s*=\s*\[", line):
-                in_project_list = True
-                rest = line.split("[", 1)[1]
-            elif in_project_list:
-                rest = line
-            else:
+        if list_target is not None:
+            rest = line
+        elif section == "project" and re.match(r"^dependencies\s*=\s*\[", line):
+            list_target, rest = proj, line.split("[", 1)[1]
+        elif section in {"project.optional-dependencies", "dependency-groups"} and re.match(r"^[^\s=]+\s*=\s*\[", line):
+            list_target, rest = py_dev, line.split("[", 1)[1]
+        else:
+            key_m = TOML_KEY_RE.match(line)
+            if not key_m:
                 continue
-            rest, closed = split_closing_bracket(rest)
-            if closed:
-                in_project_list = False
-            for quoted in re.findall(r'"([^"]+)"|\'([^\']+)\'', rest):
-                pkg = normalize_py_pkg(quoted[0] or quoted[1])
-                if pkg:
-                    project_deps.add(pkg)
-        elif section == "tool.poetry.dependencies":
-            key_m = TOML_KEY_RE.match(line)
-            if key_m:
-                name = (key_m.group(1) or key_m.group(2) or key_m.group(3)).lower().replace("_", "-")
-                if name != "python":
-                    poetry_deps.add(name)
-        elif section == "dependencies":
-            key_m = TOML_KEY_RE.match(line)
-            if key_m:
-                cargo_deps.add((key_m.group(1) or key_m.group(2) or key_m.group(3)).lower())
-    return project_deps, poetry_deps, cargo_deps
+            key = (key_m.group(1) or key_m.group(2) or key_m.group(3)).lower()
+            if section == "tool.poetry.dependencies" and key != "python":
+                poetry.add(key.replace("_", "-"))
+            elif section == "dependencies":
+                cargo.add(key)
+            elif section == "dev-dependencies":
+                cargo_dev.add(key)
+            elif key != "python" and (
+                section == "tool.poetry.dev-dependencies"
+                or (section.startswith("tool.poetry.group.") and section.endswith(".dependencies"))
+            ):
+                py_dev.add(key.replace("_", "-"))
+            continue
+        rest, closed = split_closing_bracket(rest)
+        for quoted in re.findall(r'"([^"]+)"|\'([^\']+)\'', re.sub(r"\{[^}]*\}", "", rest)):
+            pkg = normalize_py_pkg(quoted[0] or quoted[1])
+            if pkg:
+                list_target.add(pkg)
+        if closed:
+            list_target = None
+    return proj, poetry, cargo, py_dev, cargo_dev
 
 
-def parse_manifest_deps(rel_path: str, text: str) -> set[str]:
+def parse_toml_fallback(text: str) -> tuple[set[str], set[str], set[str]]:
+    """Minimal Python 3.9/3.10 fallback for pyproject.toml and Cargo.toml runtime dependencies."""
+    return _scan_toml(text)[:3]
+
+
+def _py_keys(mapping: object) -> set[str]:
+    if not isinstance(mapping, dict):
+        return set()
+    return {str(k).lower().replace("_", "-") for k in mapping if str(k).lower() != "python"}
+
+
+def parse_manifest_all(rel_path: str, text: str) -> tuple[set[str], set[str]]:
+    """Return `(runtime_deps, dev_deps)` for a supported manifest file."""
     name = Path(rel_path).name.lower()
     if name == "package.json":
         try:
             data = json.loads(text)
         except json.JSONDecodeError:
-            return set()
-        deps = data.get("dependencies") if isinstance(data, dict) else None
-        return set(deps.keys()) if isinstance(deps, dict) else set()
+            return set(), set()
+        if not isinstance(data, dict):
+            return set(), set()
+        rt = set(data["dependencies"].keys()) if isinstance(data.get("dependencies"), dict) else set()
+        dev = set(data["devDependencies"].keys()) if isinstance(data.get("devDependencies"), dict) else set()
+        return rt, dev
 
     if name == "pyproject.toml":
-        if tomllib is not None:
-            try:
-                data = tomllib.loads(text)
-            except Exception:
-                return set()
-            found: set[str] = set()
-            proj = data.get("project")
-            if isinstance(proj, dict) and isinstance(proj.get("dependencies"), list):
-                for item in proj["dependencies"]:
-                    if isinstance(item, str):
-                        pkg = normalize_py_pkg(item)
-                        if pkg:
-                            found.add(pkg)
-            poetry = data.get("tool", {}).get("poetry", {}).get("dependencies") if isinstance(data.get("tool"), dict) else None
-            if isinstance(poetry, dict):
-                for key in poetry:
-                    norm = str(key).lower().replace("_", "-")
-                    if norm != "python":
-                        found.add(norm)
-            return found
-        project_deps, poetry_deps, _ = parse_toml_fallback(text)
-        return project_deps | poetry_deps
+        if tomllib is None:
+            proj, poetry, _, py_dev, _ = _scan_toml(text)
+            return proj | poetry, py_dev
+        try:
+            data = tomllib.loads(text)
+        except Exception:
+            return set(), set()
+        rt, dev = set(), set()
+        proj = data.get("project") if isinstance(data.get("project"), dict) else {}
+        if isinstance(proj.get("dependencies"), list):
+            rt.update(p for i in proj["dependencies"] if isinstance(i, str) for p in [normalize_py_pkg(i)] if p)
+        for group_map in (proj.get("optional-dependencies"), data.get("dependency-groups")):
+            if isinstance(group_map, dict):
+                for items in group_map.values():
+                    if isinstance(items, list):
+                        dev.update(p for i in items if isinstance(i, str) for p in [normalize_py_pkg(i)] if p)
+        poetry = (data.get("tool") or {}).get("poetry") if isinstance(data.get("tool"), dict) else None
+        if isinstance(poetry, dict):
+            rt.update(_py_keys(poetry.get("dependencies")))
+            dev.update(_py_keys(poetry.get("dev-dependencies")))
+            if isinstance(poetry.get("group"), dict):
+                for grp in poetry["group"].values():
+                    if isinstance(grp, dict):
+                        dev.update(_py_keys(grp.get("dependencies")))
+        return rt, dev
 
     if name.startswith("requirements") and name.endswith(".txt"):
-        found = set()
+        rt = set()
         for raw in text.splitlines():
             line = raw.split("#", 1)[0].strip()
-            if not line or line.startswith("-"):
-                continue
-            pkg = normalize_py_pkg(line)
-            if pkg:
-                found.add(pkg)
-        return found
+            if line and not line.startswith("-"):
+                pkg = normalize_py_pkg(line)
+                if pkg:
+                    rt.add(pkg)
+        return rt, set()
 
     if name == "cargo.toml":
-        if tomllib is not None:
-            try:
-                data = tomllib.loads(text)
-            except Exception:
-                return set()
-            deps = data.get("dependencies") if isinstance(data, dict) else None
-            return {str(k).lower() for k in deps} if isinstance(deps, dict) else set()
-        _, _, cargo_deps = parse_toml_fallback(text)
-        return cargo_deps
+        if tomllib is None:
+            _, _, cargo_rt, _, cargo_dev = _scan_toml(text)
+            return cargo_rt, cargo_dev
+        try:
+            data = tomllib.loads(text)
+        except Exception:
+            return set(), set()
+        rt = {str(k).lower() for k in data["dependencies"]} if isinstance(data.get("dependencies"), dict) else set()
+        dev = {str(k).lower() for k in data["dev-dependencies"]} if isinstance(data.get("dev-dependencies"), dict) else set()
+        return rt, dev
 
     if name == "go.mod":
-        found = set()
-        in_block = False
+        rt, in_block = set(), False
         for raw in text.splitlines():
             if "// indirect" in raw:
                 continue
-            line = raw.split("//", 1)[0].strip()
-            if not line:
+            tokens = raw.split("//", 1)[0].strip().split()
+            if not tokens:
                 continue
-            tokens = line.split()
             if in_block:
                 if tokens[0] == ")":
                     in_block = False
-                    continue
-                found.add(tokens[0])
+                else:
+                    rt.add(tokens[0])
+            elif tokens[0] == "require(":
+                in_block = True
             elif tokens[0] == "require":
                 if len(tokens) == 1 or tokens[1] == "(":
                     in_block = True
-                    continue
-                found.add(tokens[1])
-            elif tokens[0] == "require(":
-                in_block = True
-                continue
-        return found
+                else:
+                    rt.add(tokens[1])
+        return rt, set()
 
-    return set()
+    return set(), set()
 
 
 def is_manifest(rel_path: str) -> bool:
@@ -267,6 +283,129 @@ def is_manifest(rel_path: str) -> bool:
         name in {"package.json", "pyproject.toml", "cargo.toml", "go.mod"}
         or (name.startswith("requirements") and name.endswith(".txt"))
     )
+
+
+def count_lockfile_packages(rel_path: str, text: str) -> int | None:
+    """Count resolved packages in supported lockfiles; return None for unknown formats."""
+    name = Path(rel_path).name.lower()
+    if name not in LOCKFILES:
+        return None
+    if name == "package-lock.json":
+        if not text.strip():
+            return 0
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(data, dict):
+            return None
+        if isinstance(data.get("packages"), dict):
+            return sum(1 for k in data["packages"] if k)
+        if isinstance(data.get("dependencies"), dict):
+            return len(data["dependencies"])
+        return 0
+    if name == "pnpm-lock.yaml":
+        count, in_pkgs = 0, False
+        for line in text.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if not line[0].isspace():
+                in_pkgs = line.rstrip() == "packages:"
+            elif in_pkgs and line.startswith("  ") and not line[2].isspace() and ":" in line[2:]:
+                count += 1
+        return count
+    if name == "yarn.lock":
+        return sum(
+            1 for line in text.splitlines()
+            if line and not line[0].isspace() and not line.startswith("#")
+            and line.rstrip().endswith(":") and not line.startswith("__metadata:")
+        )
+    if name in {"cargo.lock", "poetry.lock", "uv.lock"}:
+        return sum(1 for line in text.splitlines() if line.strip() == "[[package]]")
+    if name == "go.sum":
+        pairs = set()
+        for raw in text.splitlines():
+            parts = raw.split()
+            if len(parts) >= 2 and not parts[0].startswith("#"):
+                pairs.add((parts[0], parts[1].removesuffix("/go.mod")))
+        return len(pairs)
+    return None
+
+
+def is_install_policy(rel_path: str) -> bool:
+    norm = posixpath.normpath(rel_path.lower())
+    return Path(norm).name in INSTALL_POLICY_NAMES or norm == ".cargo/config.toml" or norm.endswith("/.cargo/config.toml")
+
+
+def is_code_file(rel_path: str) -> bool:
+    if skip_size_check(rel_path) or classify_path(rel_path) == "doc":
+        return False
+    return Path(rel_path.lower()).suffix in CODE_EXTS
+
+
+def classify_path(rel_path: str) -> str:
+    lower = rel_path.lower()
+    name = Path(lower).name
+    if name in LOCKFILES or ".min." in name:
+        return "ignore"
+    if is_manifest(rel_path) or is_install_policy(rel_path):
+        return "prod"
+    parts = lower.split("/")[:-1]
+    if any(p in TEST_DIRS for p in parts) or TEST_NAME_RE.search(name):
+        return "test"
+    if Path(name).suffix in DOC_EXTS or any(p in DOC_DIRS for p in parts):
+        return "doc"
+    return "prod"
+
+
+def tally_path_lines(items: list[tuple[str, int]]) -> tuple[int, int, int]:
+    prod = test = doc = 0
+    for rel, churn in items:
+        cls = classify_path(rel)
+        if cls == "prod":
+            prod += churn
+        elif cls == "test":
+            test += churn
+        elif cls == "doc":
+            doc += churn
+    return prod, test, doc
+
+
+def compute_recent_history(root: Path, base_sha: str, count: int) -> dict:
+    proc = run_git(root, "log", f"-n{count}", "--first-parent", "-m", "--no-renames", "--numstat", "--format=%x1e%H%x1f%s", base_sha)
+    commits: list[dict] = []
+    for rec in proc.stdout.decode("utf-8", errors="replace").split("\x1e"):
+        rec = rec.strip("\r\n")
+        if not rec:
+            continue
+        lines = rec.splitlines()
+        head = lines[0].split("\x1f", 1)
+        sha, subj = head[0], (head[1] if len(head) > 1 else "")
+        rows = []
+        for row in lines[1:]:
+            parts = row.split("\t", 2)
+            if len(parts) == 3:
+                churn = (int(parts[0]) if parts[0].isdigit() else 0) + (int(parts[1]) if parts[1].isdigit() else 0)
+                rows.append((parts[2], churn))
+        prod, test, doc = tally_path_lines(rows)
+        commits.append({"sha": sha[:7], "subject": subj, "prod_lines": prod, "test_lines": test, "doc_lines": doc})
+    streak = 0
+    for c in commits:
+        if c["prod_lines"] != 0:
+            break
+        streak += 1
+    return {"commits": commits, "zero_prod_streak": streak}
+
+
+def _shortcut_match(rel_path: str, line_no: int, line_text: str) -> dict | None:
+    match = SHORTCUT_RE.match(line_text)
+    if not match:
+        return None
+    body = match.group(2).strip()
+    return {
+        "file": rel_path, "line": line_no, "marker": match.group(1).lower(),
+        "text": body, "has_trigger": has_upgrade_trigger(body),
+    }
 
 
 def scan_shortcuts_in_diff(root: Path, base: str, rel_path: str, is_untracked: bool) -> list[dict]:
@@ -283,45 +422,25 @@ def scan_shortcuts_in_diff(root: Path, base: str, rel_path: str, is_untracked: b
         except UnicodeDecodeError:
             return found
         for idx, line in enumerate(lines, 1):
-            match = SHORTCUT_RE.match(line)
-            if match:
-                body = match.group(2).strip()
-                found.append({
-                    "file": rel_path,
-                    "line": idx,
-                    "marker": match.group(1).lower(),
-                    "text": body,
-                    "has_trigger": has_upgrade_trigger(body),
-                })
+            hit = _shortcut_match(rel_path, idx, line)
+            if hit:
+                found.append(hit)
         return found
 
     proc = run_git(root, "diff", "-U0", "--no-renames", base, "--", rel_path)
-    text = proc.stdout.decode("utf-8", errors="replace")
-    cur_line = 0
-    in_hunk = False
-    for raw_line in text.splitlines():
+    cur_line, in_hunk = 0, False
+    for raw_line in proc.stdout.decode("utf-8", errors="replace").splitlines():
         if raw_line.startswith("diff --git "):
             in_hunk = False
             continue
         hunk = HUNK_RE.match(raw_line)
         if hunk:
-            cur_line = int(hunk.group(1))
-            in_hunk = True
+            cur_line, in_hunk = int(hunk.group(1)), True
             continue
-        if not in_hunk:
-            continue
-        if raw_line.startswith("+"):
-            content = raw_line[1:]
-            match = SHORTCUT_RE.match(content)
-            if match:
-                body = match.group(2).strip()
-                found.append({
-                    "file": rel_path,
-                    "line": cur_line,
-                    "marker": match.group(1).lower(),
-                    "text": body,
-                    "has_trigger": has_upgrade_trigger(body),
-                })
+        if in_hunk and raw_line.startswith("+"):
+            hit = _shortcut_match(rel_path, cur_line, raw_line[1:])
+            if hit:
+                found.append(hit)
             cur_line += 1
     return found
 
@@ -362,61 +481,168 @@ def top_level_areas(file_stats: dict[str, tuple[int, int]]) -> list[dict]:
     return sorted(buckets.values(), key=lambda r: (-(r["added"] + r["deleted"]), r["area"]))
 
 
-def compute_course_context(
+def load_spec_guard_approvals(root: Path, guard_prefix: str | None = None) -> list[dict]:
+    """Load `allow-path` records strictly for the active spec_guard invocation."""
+    if guard_prefix:
+        tree_ref = f"{guard_prefix.rstrip('/')}/start-tree"
+    else:
+        br = run_git(root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+        branch = br.stdout.decode("utf-8", errors="replace").strip() if br.returncode == 0 else ""
+        if not branch:
+            return []
+        ns = f"refs/spec-guard/branch/{branch.replace('%', '%25').replace('/', '%2F')}/"
+        proc = run_git(root, "for-each-ref", "--format=%(refname)", ns, check=False)
+        refs = [r.strip() for r in proc.stdout.decode("utf-8", errors="replace").splitlines() if r.strip().endswith("/start-tree")] if proc.returncode == 0 else []
+        if len(refs) != 1:
+            return []
+        tree_ref = refs[0]
+    blob = run_git(root, "cat-file", "-p", f"{tree_ref}:approvals.json", check=False)
+    if blob.returncode != 0:
+        return []
+    try:
+        items = json.loads(blob.stdout.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return []
+    return [i for i in items if isinstance(i, dict) and i.get("kind") == "allow-path"] if isinstance(items, list) else []
+
+
+def git_tree_entry(root: Path, rev: str, rel: str) -> str:
+    """Return `<mode>:<oid>` for `rel` at commit `rev`, or `absent`."""
+    proc = run_git(root, "ls-tree", "-z", rev, "--", rel, check=False)
+    if proc.returncode != 0 or not proc.stdout:
+        return "absent"
+    first = proc.stdout.split(b"\x00", 1)[0]
+    if not first:
+        return "absent"
+    meta = first.split(b"\t", 1)[0].decode("utf-8", errors="replace").split()
+    if len(meta) < 3:
+        return "absent"
+    return f"{meta[0]}:{meta[2]}"
+
+
+def worktree_entry(root: Path, rel: str) -> str:
+    """Return `<mode>:<oid>` for `rel` in the current working tree, or `absent`."""
+    full = root / rel
+    if not full.exists() and not full.is_symlink():
+        return "absent"
+    if full.is_symlink():
+        mode = "120000"
+        proc = subprocess.run(
+            ["git", "-C", str(root), "hash-object", "--stdin"],
+            input=str(full.readlink()).encode("utf-8"), capture_output=True, check=False,
+        )
+    elif full.is_file():
+        mode = "100755" if (full.stat().st_mode & 0o111) else "100644"
+        proc = run_git(root, "hash-object", "--", rel, check=False)
+    else:
+        return "absent"
+    oid = proc.stdout.decode("utf-8", errors="replace").strip() if proc.returncode == 0 else ""
+    return f"{mode}:{oid}" if oid else "absent"
+
+
+def match_approved_protected_hits(
     root: Path,
-    file_stats: dict[str, tuple[int, int]],
-    parser_path: Path = COURSE_PARSER_PATH,
+    base_sha: str | None,
+    protected_hits: list[str],
+    guard_prefix: str | None = None,
+) -> tuple[list[str], list[str]]:
+    """Split `protected_hits` into `(approved, unapproved)` using blob-pinned spec_guard records."""
+    if not protected_hits or not base_sha:
+        return [], list(protected_hits)
+    approvals = load_spec_guard_approvals(root, guard_prefix)
+    if not approvals:
+        return [], list(protected_hits)
+    approved: list[str] = []
+    unapproved: list[str] = []
+    for rel in protected_hits:
+        from_entry = git_tree_entry(root, base_sha, rel)
+        to_entry = worktree_entry(root, rel)
+        matched = any(
+            item.get("path") == rel
+            and item.get("from_entry") == from_entry
+            and item.get("to_entry") == to_entry
+            for item in approvals
+        )
+        (approved if matched else unapproved).append(rel)
+    return approved, unapproved
+
+
+def compute_course_context(
+    root: Path, file_stats: dict[str, tuple[int, int]], parser_path: Path = COURSE_PARSER_PATH,
+    base_sha: str | None = None, guard_prefix: str | None = None,
 ) -> tuple[dict | None, list[dict]]:
     course_file = root / "specs" / "COURSE.md"
-    if not course_file.is_file():
-        return None, top_level_areas(file_stats)
-    course_parser = load_course_parser(parser_path)
+    course_parser = load_course_parser(parser_path) if course_file.is_file() else None
     if course_parser is None:
         return None, top_level_areas(file_stats)
     try:
-        text = course_file.read_text(encoding="utf-8")
-        course = course_parser.parse_course(text, repo_root=root)
+        course = course_parser.parse_course(course_file.read_text(encoding="utf-8"), repo_root=root)
     except Exception:
         return None, top_level_areas(file_stats)
     area_defs: list[tuple[str, list[str]]] = []
     for row in course.area_map:
-        norms = []
-        for token in row.get("paths", []):
-            norm = course_parser.repo_relative(token)
-            if norm:
-                norms.append(norm.rstrip("/"))
+        norms = [norm.rstrip("/") for tok in row.get("paths", []) for norm in [course_parser.repo_relative(tok)] if norm]
         if norms:
             area_defs.append((row["area"], norms))
 
     buckets: dict[str, dict] = {}
     unmapped: list[str] = []
     for rel, (add_n, del_n) in file_stats.items():
-        matched_area = None
-        for area_name, norms in area_defs:
-            if any(rel == n or rel.startswith(f"{n}/") for n in norms):
-                matched_area = area_name
-                break
-        if matched_area is None:
+        matched = next((a for a, ns in area_defs if any(rel == n or rel.startswith(f"{n}/") for n in ns)), None)
+        if matched is None:
             unmapped.append(rel)
             continue
-        row = buckets.setdefault(matched_area, {"area": matched_area, "added": 0, "deleted": 0, "files": 0})
+        row = buckets.setdefault(matched, {"area": matched, "added": 0, "deleted": 0, "files": 0})
         row["added"] += add_n
         row["deleted"] += del_n
         row["files"] += 1
 
     boundaries = course_parser.protected_paths(course)
-    protected_hits = sorted(
-        rel for rel in file_stats
-        if any(course_parser.match_protected_path(rel, b) for b in boundaries)
-    )
+    protected_hits = sorted(rel for rel in file_stats if any(course_parser.match_protected_path(rel, b) for b in boundaries))
+    approved_hits, unapproved_hits = match_approved_protected_hits(root, base_sha, protected_hits, guard_prefix=guard_prefix)
     areas = sorted(buckets.values(), key=lambda r: (-(r["added"] + r["deleted"]), r["area"]))
     course_info = {
-        "north_star": course.accepted.get("north_star"),
-        "areas": areas,
-        "unmapped_files": sorted(unmapped),
-        "protected_hits": protected_hits,
+        "north_star": course.accepted.get("north_star"), "areas": areas,
+        "unmapped_files": sorted(unmapped), "protected_hits": protected_hits,
+        "approved_protected_hits": approved_hits, "unapproved_protected_hits": unapproved_hits,
     }
     return course_info, (areas if area_defs else top_level_areas(file_stats))
+
+
+PAREN_NOTE_RE = re.compile(r"\s*\([^)]*\)\s*$")
+
+
+def extract_plan_files(raw: str) -> tuple[set[str], set[str]]:
+    """Extract declared file paths and directory prefixes from a planf3 `Files:` field.
+
+    Accepts both backtick-quoted spans and plain comma-separated paths with optional trailing
+    parenthetical notes such as `(new)` or `(deleted)`. Trailing `/` declares a directory prefix.
+    """
+    files: set[str] = set()
+    dirs: set[str] = set()
+
+    def add_token(raw_tok: str) -> None:
+        tok = PAREN_NOTE_RE.sub("", raw_tok.strip()).strip().strip("`").strip()
+        if not tok or tok.lower() == "none":
+            return
+        if any(ch in tok for ch in "*<>{}~") or tok.startswith("/") or any(ch.isspace() for ch in tok):
+            return
+        if "/" not in tok and "." not in tok and tok.lower() not in INSTALL_POLICY_NAMES:
+            return
+        is_dir = tok.endswith("/")
+        norm = posixpath.normpath(tok).strip("/")
+        if not norm or norm == "." or norm.startswith(".."):
+            return
+        if is_dir:
+            dirs.add(norm)
+        else:
+            files.add(norm)
+
+    for span in CODE_SPAN_RE.findall(raw):
+        add_token(span)
+    for part in re.sub(r"\([^)]*\)", "", raw).split(","):
+        add_token(part)
+    return files, dirs
 
 
 def compute_plan_drift(
@@ -434,6 +660,7 @@ def compute_plan_drift(
         raise InputError(f"cannot read plan {plan_path}: {exc}") from exc
 
     declared: set[str] = set()
+    declared_dirs: set[str] = set()
     plan_course_fit: str | None = None
     parsed = None
     plan_mod = load_sibling_module("_sol_loop_plan_parser", plan_parser_path)
@@ -447,10 +674,9 @@ def compute_plan_drift(
         if cf_entry and cf_entry[0].strip():
             plan_course_fit = cf_entry[0].strip()
         for task in parsed.tasks:
-            for token in CODE_SPAN_RE.findall(task.files):
-                if any(ch in token for ch in "*<>{}~") or token.startswith("/"):
-                    continue
-                declared.add(posixpath.normpath(token))
+            f_set, d_set = extract_plan_files(task.files)
+            declared.update(f_set)
+            declared_dirs.update(d_set)
     else:
         in_phase = False
         in_files = False
@@ -486,122 +712,66 @@ def compute_plan_drift(
             else:
                 in_files = False
                 continue
-            for token in CODE_SPAN_RE.findall(target):
-                if any(ch in token for ch in "*<>{}~") or token.startswith("/"):
-                    continue
-                declared.add(posixpath.normpath(token))
+            f_set, d_set = extract_plan_files(target)
+            declared.update(f_set)
+            declared_dirs.update(d_set)
 
     try:
         plan_rel = resolved.resolve().relative_to(root).as_posix()
     except ValueError:
         plan_rel = str(plan_path)
-    unplanned = sorted(rel for rel in touched if rel != plan_rel and rel not in declared)
+
+    def is_declared(rel: str) -> bool:
+        return rel in declared or any(rel == d or rel.startswith(f"{d}/") for d in declared_dirs)
+
+    unplanned = sorted(rel for rel in touched if rel != plan_rel and not is_declared(rel))
     return {
         "plan": plan_rel,
-        "declared_count": len(declared),
+        "declared_count": len(declared) + len(declared_dirs),
+        "declared_files": sorted(declared),
         "unplanned_files": unplanned,
         "course_fit": plan_course_fit,
     }
 
 
-def parse_reviewers(raw_items: list[str] | None) -> list[dict]:
-    parsed: list[dict] = []
-    for raw in raw_items or []:
-        parts = [p.strip() for p in raw.split("|", 2)]
-        if len(parts) == 1:
-            parsed.append({"model": parts[0], "verdict": "REVIEWED", "drift": "ok"})
-        elif len(parts) == 2:
-            parsed.append({"model": parts[0], "verdict": parts[1], "drift": "ok"})
-        else:
-            parsed.append({"model": parts[0], "verdict": parts[1], "drift": parts[2]})
-    return parsed
+def build_tripwires(
+    new_deps: list[dict], new_dev_deps: list[dict], lockfile_deltas: list[dict],
+    install_policy_hits: list[str], oversized: list[dict], unplanned_code: list[str],
+    shortcuts: list[dict], max_lines: int,
+) -> list[dict]:
+    size_tag = f"over-{max_lines}"
+    trips: list[dict] = []
+    add = lambda k, p, d, l: trips.append({"kind": k, "pause": p, "detail": d, "label": l})
+    for dep in new_deps:
+        add("new-dep", True, f"{dep['name']} ({dep['manifest']})", f"new-dep({dep['name']})")
+    for dep in new_dev_deps:
+        add("new-dev-dep", True, f"{dep['name']} ({dep['manifest']})", f"new-dev-dep({dep['name']})")
+    for lf in lockfile_deltas:
+        msg = f"{lf['file']}: +{lf['delta']} pkgs"
+        add("lockfile-delta", True, msg, f"lockfile-delta({msg})")
+    for pol in install_policy_hits:
+        add("install-policy", True, pol, f"install-policy({pol})")
+    for item in oversized:
+        is_pause = item["kind"] == "crossed" or (item["after"] - item["before"] > MAX_OVERSIZED_GROWTH)
+        msg = f"{item['file']}: {item['before']}->{item['after']}"
+        add(size_tag, is_pause, msg, f"{size_tag}({msg})")
+    for code_rel in unplanned_code:
+        add("unplanned-code", True, code_rel, f"unplanned-code({code_rel})")
+    for sc in shortcuts:
+        if not sc["has_trigger"]:
+            loc = f"{sc['file']}:{sc['line']}"
+            add("shortcut-no-trigger", False, loc, f"shortcut-no-trigger({loc})")
+    return trips
 
 
-def overall_status(result: dict, reviewers: list[dict]) -> str:
-    has_drift_warn = any(r["drift"].lower().startswith("warn") for r in reviewers)
-    has_pause = any(t.get("pause") for t in result.get("tripwires", []))
-    has_protected = bool((result.get("course") or {}).get("protected_hits"))
-    if has_drift_warn or has_pause or has_protected:
-        return "warn"
-    has_unplanned = bool((result.get("plan_drift") or {}).get("unplanned_files"))
-    if result.get("tripwires") or has_unplanned:
-        return "caution"
-    return "ok"
+_RENDER = load_sibling_module("_sol_loop_footprint_render", RENDER_PATH)
+if _RENDER is None:
+    raise RuntimeError(f"footprint renderer missing: {RENDER_PATH}")
 
-
-def render_markdown(
-    result: dict,
-    reviewers: list[dict] | None = None,
-    course_fit: str | None = None,
-    fixes: str | None = None,
-) -> str:
-    revs = reviewers or []
-    status = overall_status(result, revs)
-    areas = result.get("areas") or []
-    trips = result.get("tripwires") or []
-    course = result.get("course")
-    plan_drift = result.get("plan_drift")
-
-    area_word = "area" if len(areas) == 1 else "areas"
-    trip_word = "tripwire" if len(trips) == 1 else "tripwires"
-    summary = f"Architecture &amp; Course Drift: {status} · {len(areas)} {area_word} · {len(trips)} {trip_word}"
-
-    md_esc = lambda s: html.escape(str(s), quote=False)
-
-    def code_span(s: object) -> str:
-        t = str(s).replace("\r", "\\r").replace("\n", "\\n").replace("`", "'")
-        return f"`{t}`"
-    fit_text = course_fit or (plan_drift.get("course_fit") if plan_drift else None)
-    if not fit_text:
-        if course and course.get("north_star"):
-            fit_text = f"North Star: {course['north_star']}"
-        else:
-            fit_text = "no specs/COURSE.md in repo"
-    fit_text = md_esc(fit_text)
-    if course:
-        hits = course.get("protected_hits") or []
-        prot_note = f"Protected Boundary hits: {', '.join(code_span(h) for h in hits)}" if hits else "0 Protected Boundary hits"
-        fit_line = f"- **Course fit:** {fit_text} ({prot_note})"
-    else:
-        fit_line = f"- **Course fit:** {fit_text}"
-
-    if areas:
-        area_parts = [f"{code_span(a['area'])} (+{a['added']}/-{a['deleted']})" for a in areas]
-        areas_text = ", ".join(area_parts)
-    else:
-        areas_text = "none"
-    if course is not None:
-        unmapped = course.get("unmapped_files") or []
-        areas_text += f"; unmapped: {', '.join(code_span(u) for u in unmapped) if unmapped else 'none'}"
-    area_line = f"- **Areas touched:** {areas_text}"
-
-    lines = [f"<details>", f"<summary>{summary}</summary>", "", fit_line, area_line]
-    if plan_drift is not None:
-        unplanned = plan_drift.get("unplanned_files") or []
-        if unplanned:
-            plan_text = f"unplanned files vs {code_span(plan_drift['plan'])}: {', '.join(code_span(u) for u in unplanned)}"
-        else:
-            plan_text = f"all touched files declared in {code_span(plan_drift['plan'])}"
-        lines.append(f"- **Plan vs. actual:** {plan_text}")
-
-    dep_count = len(result.get("new_deps") or [])
-    over_count = len(result.get("oversized_files") or [])
-    sc_count = len(result.get("shortcuts") or [])
-    no_trig = sum(1 for s in (result.get("shortcuts") or []) if not s.get("has_trigger"))
-    sc_note = f"{sc_count} `simplicity:`/`ponytail:` markers" + (f" ({no_trig} missing trigger)" if no_trig else "")
-    lines.append(f"- **Structure & shortcuts:** {dep_count} new deps, {over_count} files >1k lines, {sc_note}")
-
-    if revs:
-        rev_parts = [f"{code_span(r['model'])} ({md_esc(r['verdict'])}): {md_esc(r['drift'])}" for r in revs]
-        rev_line = "- **Reviewers:** " + "; ".join(rev_parts)
-        if fixes:
-            rev_line += f"; {md_esc(fixes)}"
-        lines.append(rev_line)
-    elif fixes:
-        lines.append(f"- **Review fixes:** {md_esc(fixes)}")
-
-    lines.append("</details>")
-    return "\n".join(lines)
+TEMPLATE = _RENDER.TEMPLATE
+parse_reviewers = _RENDER.parse_reviewers
+overall_status = _RENDER.overall_status
+render_markdown = _RENDER.render_markdown
 
 
 def render_t3_html(
@@ -611,106 +781,10 @@ def render_t3_html(
     fixes: str | None = None,
     template_path: Path = TEMPLATE,
 ) -> str:
-    if not template_path.is_file():
-        raise InputError(f"drift-card template missing: {template_path}")
-    esc = lambda s: html.escape(str(s), quote=True)
-    revs = reviewers or []
-    status = overall_status(result, revs)
-    pill_label = {"ok": "DRIFT OK", "caution": "CAUTION", "warn": "DRIFT WARN"}[status]
-    net = result["net"]
-    net_str = f"+{net}" if net > 0 else str(net)
-    areas = result.get("areas") or []
-    course = result.get("course")
-    plan_drift = result.get("plan_drift")
-    trips = result.get("tripwires") or []
-    shortcuts = result.get("shortcuts") or []
-
-    # 1. Summary & Metrics box
-    metrics_html = (
-        f'<div class="box"><div class="head">'
-        f'<span class="pill pill-{status}">{pill_label}</span>'
-        f'<span class="mono">base {esc(result["base"][:7])}</span></div>'
-        f'<div class="metrics">'
-        f'<div class="m"><b>+{result["added"]}/-{result["deleted"]}</b><span>net {esc(net_str)} lines</span></div>'
-        f'<div class="m"><b>{result["files_changed"]}</b><span>files ({len(result["new_files"])} new)</span></div>'
-        f'<div class="m"><b>{len(result["new_deps"])}</b><span>new runtime deps</span></div>'
-        f'<div class="m"><b>{len(trips)}</b><span>tripwires</span></div>'
-        f'</div></div>'
-    )
-
-    # 2. Course & Plan alignment box
-    fit_text = course_fit or (plan_drift.get("course_fit") if plan_drift else None)
-    if not fit_text:
-        fit_text = (course or {}).get("north_star") or "No specs/COURSE.md in repository"
-    kv_rows = [f"<dt>Course fit</dt><dd>{esc(fit_text)}</dd>"]
-    if course is not None:
-        hits = course.get("protected_hits") or []
-        kv_rows.append(
-            f"<dt>Protected</dt><dd>{esc(', '.join(hits)) if hits else '0 boundary hits'}</dd>"
-        )
-    if plan_drift is not None:
-        unplanned = plan_drift.get("unplanned_files") or []
-        if unplanned:
-            kv_rows.append(f"<dt>Plan drift</dt><dd>Unplanned: {esc(', '.join(unplanned))}</dd>")
-        else:
-            kv_rows.append(f"<dt>Plan drift</dt><dd>All touched files declared in {esc(plan_drift['plan'])}</dd>")
-    align_html = f'<div class="box"><div class="sec-title">Course &amp; Plan Alignment</div><dl class="kv">{"".join(kv_rows)}</dl></div>'
-
-    # 3. Area Impact bars box
-    max_churn = max(((a["added"] + a["deleted"]) for a in areas), default=1) or 1
-    area_rows = []
-    for a in areas:
-        churn = a["added"] + a["deleted"]
-        pct = max(4, round(100 * churn / max_churn)) if churn else 4
-        fword = "file" if a["files"] == 1 else "files"
-        area_rows.append(
-            f'<div class="area-row">'
-            f'<span class="area-name" title="{esc(a["area"])}">{esc(a["area"])}</span>'
-            f'<div class="bar-track"><div class="bar-fill" style="width:{pct}%"></div></div>'
-            f'<span class="mono">+{a["added"]}/-{a["deleted"]} ({a["files"]} {fword})</span>'
-            f'</div>'
-        )
-    if not area_rows:
-        empty_msg = "No mapped areas touched." if result["files_changed"] > 0 else "No files changed."
-        area_rows.append(f'<span class="muted">{empty_msg}</span>')
-    unmapped_html = ""
-    if course is not None and course.get("unmapped_files"):
-        chips = "".join(f'<span class="chip">{esc(u)}</span>' for u in course["unmapped_files"])
-        unmapped_html = f'<div class="chips"><span class="muted">Unmapped:</span>{chips}</div>'
-    area_title = "Course Area Impact" if course is not None else "Directory Impact (no specs/COURSE.md)"
-    areas_html = f'<div class="box"><div class="sec-title">{area_title}</div><div class="areas">{"".join(area_rows)}</div>{unmapped_html}</div>'
-
-    # 4. Tripwires & Shortcuts box
-    trip_chips = []
-    for t in trips:
-        cls = "chip-warn" if t.get("pause") else "chip-caution"
-        trip_chips.append(f'<span class="chip {cls}">{esc(t["label"])}</span>')
-    for s in shortcuts:
-        if s.get("has_trigger"):
-            trip_chips.append(f'<span class="chip">{esc(s["marker"])}({esc(s["file"])}:{s["line"]})</span>')
-    trips_body = f'<div class="chips">{"".join(trip_chips)}</div>' if trip_chips else '<span class="muted">No tripwires or shortcut markers triggered.</span>'
-    trips_html = f'<div class="box"><div class="sec-title">Tripwires &amp; Shortcuts</div>{trips_body}</div>'
-
-    # 5. Reviewers box
-    rev_rows = []
-    for r in revs:
-        r_cls = "pill-warn" if r["drift"].lower().startswith("warn") else ("pill-caution" if r["verdict"].upper() == "CHANGES" else "pill-ok")
-        rev_rows.append(
-            f'<div class="rev">'
-            f'<span class="rev-model">{esc(r["model"])}</span>'
-            f'<span class="pill {r_cls}">{esc(r["verdict"])}</span>'
-            f'<span class="rev-note">{esc(r["drift"])}</span>'
-            f'</div>'
-        )
-    if fixes:
-        rev_rows.append(f'<div class="rev"><span class="muted">Fixes: {esc(fixes)}</span></div>')
-    revs_body = f'<div class="revs">{"".join(rev_rows)}</div>' if rev_rows else '<span class="muted">No reviewer verdicts supplied.</span>'
-    revs_html = f'<div class="box"><div class="sec-title">Independent Reviewers</div>{revs_body}</div>'
-
-    tpl = template_path.read_text(encoding="utf-8")
-    return tpl.replace("{{title}}", f"Architecture & Course Drift ({pill_label})").replace(
-        "{{body}}", "\n".join([metrics_html, align_html, areas_html, trips_html, revs_html])
-    )
+    try:
+        return _RENDER.render_t3_html(result, reviewers, course_fit, fixes, template_path=template_path)
+    except FileNotFoundError as exc:
+        raise InputError(str(exc)) from exc
 
 
 def compute_footprint(
@@ -719,47 +793,40 @@ def compute_footprint(
     paths: list[str] | None = None,
     max_lines: int = 1000,
     plan_path: Path | None = None,
+    guard_prefix: str | None = None,
+    history_count: int = 0,
 ) -> dict:
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise InputError(f"repo root is not a readable directory: {root}")
     if max_lines < 0:
         raise InputError("--max-lines must be >= 0")
+    if history_count < 0:
+        raise InputError("--history must be >= 0")
 
     base_sha = run_git(root, "rev-parse", "--verify", f"{base}^{{commit}}").stdout.decode("utf-8").strip()
     pathspec = ["--", *paths] if paths else []
 
     numstat_raw = run_git(root, "diff", "--numstat", "--no-renames", "-z", base_sha, *pathspec).stdout
-    added = 0
-    deleted = 0
+    added = deleted = 0
     touched: list[str] = []
     seen: set[str] = set()
     file_stats: dict[str, tuple[int, int]] = {}
-
     for token in numstat_raw.split(b"\x00"):
-        if not token:
-            continue
-        parts = token.decode("utf-8", errors="surrogateescape").split("\t", 2)
+        parts = token.decode("utf-8", errors="surrogateescape").split("\t", 2) if token else []
         if len(parts) != 3:
             continue
-        add_s, del_s, rel = parts
-        a_n = int(add_s) if add_s.isdigit() else 0
-        d_n = int(del_s) if del_s.isdigit() else 0
-        added += a_n
-        deleted += d_n
-        file_stats[rel] = (a_n, d_n)
+        a_n = int(parts[0]) if parts[0].isdigit() else 0
+        d_n = int(parts[1]) if parts[1].isdigit() else 0
+        rel = parts[2]
+        added, deleted, file_stats[rel] = added + a_n, deleted + d_n, (a_n, d_n)
         if rel not in seen:
             seen.add(rel)
             touched.append(rel)
 
-    added_status_raw = run_git(
-        root, "diff", "--name-status", "--diff-filter=A", "--no-renames", "-z", base_sha, *pathspec
-    ).stdout
-    status_tokens = [t.decode("utf-8", errors="surrogateescape") for t in added_status_raw.split(b"\x00") if t]
-    new_files_set: set[str] = set()
-    for idx in range(0, len(status_tokens) - 1, 2):
-        if status_tokens[idx].startswith("A"):
-            new_files_set.add(status_tokens[idx + 1])
+    added_raw = run_git(root, "diff", "--name-status", "--diff-filter=A", "--no-renames", "-z", base_sha, *pathspec).stdout
+    status_tokens = [t.decode("utf-8", errors="surrogateescape") for t in added_raw.split(b"\x00") if t]
+    new_files_set = {status_tokens[i + 1] for i in range(0, len(status_tokens) - 1, 2) if status_tokens[i].startswith("A")}
 
     untracked_raw = run_git(root, "ls-files", "--others", "--exclude-standard", "-z", *pathspec).stdout
     untracked_set: set[str] = set()
@@ -775,19 +842,24 @@ def compute_footprint(
         if rel not in seen:
             seen.add(rel)
             touched.append(rel)
-            lines = count_text_lines(full.read_bytes())
-            if lines is not None:
-                added += lines
-                file_stats[rel] = (lines, 0)
-            else:
-                file_stats[rel] = (0, 0)
+            lines = count_text_lines(full.read_bytes()) or 0
+            added += lines
+            file_stats[rel] = (lines, 0)
 
     touched.sort()
     new_files = sorted(new_files_set)
     net = added - deleted
 
+    plan_drift = compute_plan_drift(root, plan_path, touched) if plan_path is not None else None
+    unplanned_set = set(plan_drift["unplanned_files"]) if plan_drift is not None else set()
+    exact_declared = set(plan_drift["declared_files"]) if plan_drift is not None else set()
+
     oversized: list[dict] = []
     new_deps: list[dict] = []
+    new_dev_deps: list[dict] = []
+    lockfile_deltas: list[dict] = []
+    install_policy_hits: list[str] = []
+    unplanned_code: list[str] = []
     shortcuts: list[dict] = []
 
     for rel in touched:
@@ -810,60 +882,58 @@ def compute_footprint(
                 head_text = ""
             old_raw = base_blob(root, base_sha, rel)
             base_text = old_raw.decode("utf-8", errors="replace") if old_raw is not None else ""
-            added_pkgs = sorted(parse_manifest_deps(rel, head_text) - parse_manifest_deps(rel, base_text))
-            for pkg in added_pkgs:
-                new_deps.append({"manifest": rel, "name": pkg})
+            head_rt, head_dev = parse_manifest_all(rel, head_text)
+            base_rt, base_dev = parse_manifest_all(rel, base_text)
+            new_deps.extend({"manifest": rel, "name": pkg} for pkg in sorted(head_rt - base_rt))
+            new_dev_deps.extend({"manifest": rel, "name": pkg} for pkg in sorted(head_dev - base_dev))
+
+        if Path(rel).name.lower() in LOCKFILES and full.is_file() and rel not in exact_declared:
+            raw_lock = full.read_bytes()
+            if not is_binary_bytes(raw_lock):
+                head_cnt = count_lockfile_packages(rel, raw_lock.decode("utf-8", errors="replace"))
+                if head_cnt is not None:
+                    old_raw = base_blob(root, base_sha, rel)
+                    if old_raw is None:
+                        base_cnt: int | None = 0
+                    elif is_binary_bytes(old_raw):
+                        base_cnt = None
+                    else:
+                        base_cnt = count_lockfile_packages(rel, old_raw.decode("utf-8", errors="replace"))
+                    if base_cnt is not None and head_cnt - base_cnt > MAX_LOCKFILE_PKGS:
+                        lockfile_deltas.append({"file": rel, "base_count": base_cnt, "head_count": head_cnt, "delta": head_cnt - base_cnt})
+
+        if is_install_policy(rel) and rel not in exact_declared:
+            install_policy_hits.append(rel)
+
+        if plan_drift is not None and rel in unplanned_set and rel in new_files_set and is_code_file(rel):
+            unplanned_code.append(rel)
 
         if full.is_file() and not skip_size_check(rel):
             shortcuts.extend(scan_shortcuts_in_diff(root, base_sha, rel, rel in untracked_set))
 
-    size_tag = f"over-{max_lines}"
-    tripwires: list[dict] = []
-    for dep in new_deps:
-        tripwires.append({"kind": "new-dep", "pause": True, "detail": f"{dep['name']} ({dep['manifest']})",
-                          "label": f"new-dep({dep['name']})"})
-    for item in oversized:
-        tripwires.append({"kind": size_tag, "pause": False,
-                          "detail": f"{item['file']}: {item['before']}->{item['after']}",
-                          "label": f"{size_tag}({item['file']}: {item['before']}->{item['after']})"})
-    for sc in shortcuts:
-        if not sc["has_trigger"]:
-            tripwires.append({"kind": "shortcut-no-trigger", "pause": False,
-                              "detail": f"{sc['file']}:{sc['line']}",
-                              "label": f"shortcut-no-trigger({sc['file']}:{sc['line']})"})
+    prod_lines, test_lines, doc_lines = tally_path_lines([(rel, a + d) for rel, (a, d) in file_stats.items()])
+    test_or_docs_only = prod_lines == 0 and (test_lines > 0 or doc_lines > 0)
 
-    net_str = f"+{net}" if net > 0 else str(net)
-    file_word = "file" if len(touched) == 1 else "files"
-    if not new_deps:
-        dep_str = "0 new deps"
-    else:
-        dep_word = "dep" if len(new_deps) == 1 else "deps"
-        dep_names = ", ".join(d["name"] for d in new_deps)
-        dep_str = f"+{len(new_deps)} {dep_word} ({dep_names})"
-    trip_str = ", ".join(t["label"] for t in tripwires) if tripwires else "none"
-    line = (
-        f"Footprint: +{added}/-{deleted} (net {net_str}), "
-        f"{len(touched)} {file_word} ({len(new_files)} new), {dep_str}; tripwires: {trip_str}"
+    tripwires = build_tripwires(
+        new_deps, new_dev_deps, lockfile_deltas, install_policy_hits,
+        oversized, unplanned_code, shortcuts, max_lines,
     )
+    line = _RENDER.format_footprint_line(added, deleted, net, len(touched), len(new_files), new_deps, tripwires)
 
-    course_info, areas = compute_course_context(root, file_stats)
-    plan_drift = compute_plan_drift(root, plan_path, touched) if plan_path is not None else None
+    course_info, areas = compute_course_context(root, file_stats, base_sha=base_sha, guard_prefix=guard_prefix)
+    history = compute_recent_history(root, base_sha, history_count) if history_count > 0 else None
 
     return {
-        "base": base_sha,
-        "added": added,
-        "deleted": deleted,
-        "net": net,
-        "files_changed": len(touched),
-        "new_files": new_files,
-        "new_deps": new_deps,
-        "oversized_files": oversized,
-        "shortcuts": shortcuts,
-        "tripwires": tripwires,
-        "areas": areas,
-        "course": course_info,
-        "plan_drift": plan_drift,
-        "line": line,
+        "base": base_sha, "added": added, "deleted": deleted, "net": net,
+        "files_changed": len(touched), "new_files": new_files,
+        "new_deps": new_deps, "new_dev_deps": new_dev_deps,
+        "lockfile_deltas": lockfile_deltas, "install_policy_hits": install_policy_hits,
+        "unplanned_code": unplanned_code,
+        "prod_lines": prod_lines, "test_lines": test_lines, "doc_lines": doc_lines,
+        "test_or_docs_only": test_or_docs_only,
+        "oversized_files": oversized, "shortcuts": shortcuts, "tripwires": tripwires,
+        "areas": areas, "course": course_info, "plan_drift": plan_drift,
+        "history": history, "line": line,
     }
 
 
@@ -874,6 +944,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--paths", nargs="*", help="optional repo-relative paths to scope the diff")
     parser.add_argument("--max-lines", type=int, default=1000, help="file line threshold (default: 1000; 0 disables)")
     parser.add_argument("--plan", type=Path, help="optional planf3 .plan.md file to check for unplanned files")
+    parser.add_argument("--guard-prefix", help="optional refs/spec-guard/... prefix to read allow-path approvals from")
+    parser.add_argument("--history", type=int, default=0, help="summarize last N first-parent commits on base (default: 0)")
     parser.add_argument("--reviewer", action="append", default=[], help='repeatable "model|verdict|drift" entry')
     parser.add_argument("--course-fit", help="short course/milestone alignment note for drift summary")
     parser.add_argument("--fixes", help="short summary of review findings fixed or deferred")
@@ -882,7 +954,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="json_output", help="print structured JSON")
     args = parser.parse_args(argv)
     try:
-        result = compute_footprint(args.repo_root, args.base, args.paths, args.max_lines, plan_path=args.plan)
+        result = compute_footprint(
+            args.repo_root, args.base, args.paths, args.max_lines,
+            plan_path=args.plan, guard_prefix=args.guard_prefix, history_count=args.history,
+        )
         revs = parse_reviewers(args.reviewer)
         if args.render_t3 is not None:
             rendered = render_t3_html(result, revs, args.course_fit, args.fixes)
