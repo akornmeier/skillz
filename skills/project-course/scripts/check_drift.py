@@ -123,17 +123,17 @@ def is_markdown(plan_md, path: Path) -> bool:
     return path.name.endswith(plan_md.SUFFIX)
 
 
-def classify_markdown(parsed) -> str:
+def classify_markdown(plan_md, parsed) -> str:
     """Return 'retired', 'completed', or 'active' for a parsed Markdown plan."""
     if RETIRED_SEGMENT.match(parsed.status):
         return "retired"
-    if parsed.tasks and all(task.marker == "x" for task in parsed.tasks):
+    if plan_md.evaluate_plan(parsed)["complete"]:
         return "completed"
     return "active"
 
 
-def linked_statuses(path: Path, legacy_html, plan_md, plan_cache: dict) -> list[str] | None:
-    """Task markers ('', 'x', 'f', ...) of a linked plan file, or None when it is not a readable plan."""
+def linked_done(path: Path, legacy_html, plan_md, plan_cache: dict) -> bool | None:
+    """Whether a linked plan is complete per unified evaluator (or legacy HTML markers), or None if unreadable."""
     markdown = is_markdown(plan_md, path)
     if not path.is_file() or not (markdown or path.suffix.lower() == ".html"):
         return None
@@ -146,8 +146,9 @@ def linked_statuses(path: Path, legacy_html, plan_md, plan_cache: dict) -> list[
         parsed = plan_md.parse(source) if markdown else parse_plan(legacy_html, source)
         plan_cache[path] = parsed
     if markdown:
-        return [task.marker.strip() for task in parsed.tasks]
-    return task_statuses(legacy_html, parsed)
+        return plan_md.evaluate_plan(parsed)["complete"]
+    statuses = task_statuses(legacy_html, parsed)
+    return bool(statuses) and all(s == "x" for s in statuses)
 
 
 def check_course(report: Report, course, course_file: Path, legacy_html, plan_md, plan_cache: dict) -> set[Path]:
@@ -161,7 +162,7 @@ def check_course(report: Report, course, course_file: Path, legacy_html, plan_md
             report.warn("milestone-status-unknown", name,
                         f"milestone {row['milestone']!r} has status {status!r}; use Planned, Active, Done, or Dropped",
                         row["line"])
-        spec_statuses = []
+        spec_done = []
         for spec in row["specs"]:
             path = resolve(spec, root, doc_dir)
             if path is None:
@@ -169,20 +170,20 @@ def check_course(report: Report, course, course_file: Path, legacy_html, plan_md
                             f"milestone {row['milestone']!r} links spec {spec!r}, which does not exist", row["line"])
                 continue
             linked.add(path)
-            statuses = linked_statuses(path, legacy_html, plan_md, plan_cache)
-            if statuses is not None:
-                spec_statuses.append((spec, statuses))
+            done = linked_done(path, legacy_html, plan_md, plan_cache)
+            if done is not None:
+                spec_done.append((spec, done))
         lowered = status.lower()
         if lowered == "done":
-            open_specs = [spec for spec, statuses in spec_statuses if any(s != "x" for s in statuses)]
+            open_specs = [spec for spec, done in spec_done if not done]
             if open_specs:
                 report.warn("milestone-done-mismatch", name,
-                            f"milestone {row['milestone']!r} is Done but {', '.join(open_specs)} has tasks not marked [x]",
+                            f"milestone {row['milestone']!r} is Done but {', '.join(open_specs)} is not complete",
                             row["line"])
         elif lowered in ("planned", "active"):
-            if spec_statuses and all(statuses and all(s == "x" for s in statuses) for _, statuses in spec_statuses):
+            if spec_done and all(done for _, done in spec_done):
                 report.warn("milestone-open-mismatch", name,
-                            f"milestone {row['milestone']!r} is {status} but every linked task is marked [x]",
+                            f"milestone {row['milestone']!r} is {status} but every linked plan is complete",
                             row["line"])
 
     for row in course.area_map:
@@ -224,10 +225,16 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
     specs = report.root / "specs"
     if not specs.is_dir():
         return
-    for path in sorted([*specs.glob("*.html"), *specs.glob("*" + plan_md.SUFFIX)]):
+    candidates = [*specs.glob("*.html"), *specs.glob("*" + plan_md.SUFFIX)]
+    completed_dir = specs / "completed"
+    completed_resolved = completed_dir.resolve() if completed_dir.is_dir() else None
+    if completed_resolved is not None:
+        candidates += [*completed_dir.glob("*" + plan_md.SUFFIX)]
+    for path in sorted(candidates):
         path = path.resolve()
         name = report.rel(path)
         markdown = is_markdown(plan_md, path)
+        in_completed = completed_resolved is not None and path.parent == completed_resolved
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
@@ -235,7 +242,7 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
             continue
         if markdown:
             parsed = plan_cache.get(path) or plan_md.parse(source)
-            kind = classify_markdown(parsed)
+            kind = classify_markdown(plan_md, parsed)
         else:
             parser = plan_cache.get(path) or parse_plan(legacy_html, source)
             kind = classify(legacy_html, parser)
@@ -253,7 +260,7 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
             continue
 
         repo_root = report.root if kind == "active" else None
-        diagnostics = plan_md.validate(parsed, None, repo_root) if markdown else []
+        diagnostics = plan_md.validate(parsed, None, repo_root, include_warnings=True) if markdown else []
         if kind == "retired":
             where = "Status marks" if markdown else "forward refs mark"
             report.skipped.append({"file": name, "classification": kind,
@@ -271,6 +278,11 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
             else:
                 report.warn(item.code, name, item.message, item.line)
                 entry["warnings"] += 1
+        if in_completed and kind == "active":
+            ev_state = plan_md.evaluate_plan(parsed)["state"]
+            report.fail("archived-plan-unfinished", name,
+                        f"plan in specs/completed/ is not complete (state={ev_state})")
+            entry["errors"] += 1
         if kind != "active":
             continue
 

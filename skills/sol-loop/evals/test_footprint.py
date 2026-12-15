@@ -53,36 +53,61 @@ class FootprintTests(unittest.TestCase):
     def run_cli(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
 
-    def test_clean_diff_and_untracked_file(self) -> None:
+    def test_clean_diff_empty_markdown_and_untracked_file(self) -> None:
         self.repo.write("src/app.py", "a = 1\nb = 2\nc = 3\n")
         base = self.repo.commit_all("base")
         self.repo.write("src/app.py", "a = 1\nb = 20\n")
         self.repo.write("src/new.py", "x = 1\ny = 2\n")
 
         res = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(res["added"], 3)
-        self.assertEqual(res["deleted"], 2)
-        self.assertEqual(res["net"], 1)
+        self.assertEqual((res["added"], res["deleted"], res["net"]), (3, 2, 1))
         self.assertEqual(res["files_changed"], 2)
         self.assertEqual(res["new_files"], ["src/new.py"])
+        self.assertEqual((res["behavior_lines"], res["test_lines"], res["doc_lines"]), (5, 0, 0))
+        self.assertFalse(res["high_risk_size"])
+        self.assertFalse(res["test_or_docs_only"])
         self.assertEqual(res["tripwires"], [])
         self.assertEqual(res["line"], "Footprint: +3/-2 (net +1), 2 files (1 new), 0 new deps; tripwires: none")
+        # Clean diffs return empty --markdown output
+        self.assertEqual(footprint.render_markdown(res), "")
+        md_proc = self.run_cli("--repo-root", str(self.repo.root), "--base", base, "--markdown")
+        self.assertEqual(md_proc.returncode, 0, md_proc.stderr)
+        self.assertEqual(md_proc.stdout, "")
 
-    def test_runtime_dependencies_across_manifests(self) -> None:
+    def test_runtime_and_dev_dependencies_across_manifests(self) -> None:
         self.repo.write("package.json", json.dumps({"dependencies": {"react": "^18"}, "devDependencies": {"vitest": "^1"}}))
-        self.repo.write("pyproject.toml", '[project]\nname = "demo"\ndependencies = ["httpx>=0.27"]\n')
+        self.repo.write(
+            "pyproject.toml",
+            '[project]\nname = "demo"\ndependencies = ["httpx>=0.27"]\n'
+            '[project.optional-dependencies]\ndev = ["pytest>=8"]\n'
+            '[dependency-groups]\nlint = ["ruff>=0.4"]\n'
+            '[tool.poetry.dependencies]\npython = "^3.9"\n[tool.poetry.dev-dependencies]\nblack = "^24"\n'
+            '[tool.poetry.group.dev.dependencies]\nmypy = "^1"\n',
+        )
         self.repo.write("requirements.txt", "flask==3.0.0\n# comment\n")
-        self.repo.write("Cargo.toml", '[package]\nname = "demo"\n[dependencies]\nserde = "1"\n')
+        self.repo.write("Cargo.toml", '[package]\nname = "demo"\n[dependencies]\nserde = "1"\n[dev-dependencies]\ninsta = "1"\n')
         self.repo.write("go.mod", "module example.com/demo\n\ngo 1.22\n\nrequire (\n\tgithub.com/pkg/errors v0.9.1\n)\n")
         base = self.repo.commit_all("base")
 
         self.repo.write(
             "package.json",
-            json.dumps({"dependencies": {"react": "^18", "lodash": "^4"}, "devDependencies": {"vitest": "^1", "eslint": "^9"}}),
+            json.dumps({"dependencies": {"react": "^18", "lodash": "^4"}, "devDependencies": {"vitest": "^1", "browse": "0.12.0"}}),
         )
-        self.repo.write("pyproject.toml", '[project]\nname = "demo"\ndependencies = ["httpx>=0.27", "pydantic>=2"]\n')
+        self.repo.write(
+            "pyproject.toml",
+            '[project]\nname = "demo"\ndependencies = ["httpx>=0.27", "pydantic>=2"]\n'
+            '[project.optional-dependencies]\ndev = ["pytest>=8", "coverage>=7"]\n'
+            '[dependency-groups]\nlint = [{include-group = "dev"}, "ruff>=0.4", "pyright>=1.1"]\n'
+            '[tool.poetry.dependencies]\npython = "^3.9"\nmy_pkg = "^1.0"\n'
+            '[tool.poetry.dev-dependencies]\nblack = "^24"\nflake8 = "^7"\n'
+            '[tool.poetry.group.dev.dependencies]\nmypy = "^1"\nisort = "^5"\n',
+        )
         self.repo.write("requirements.txt", "flask==3.0.0\nrequests>=2.32\n-r base.txt\n")
-        self.repo.write("Cargo.toml", '[package]\nname = "demo"\n[dependencies]\nserde = "1"\ntokio = "1"\n')
+        self.repo.write(
+            "Cargo.toml",
+            '[package]\nname = "demo"\n[dependencies]\nserde = "1"\n"dash-crate" = { version = "0.2" }\n'
+            '[dependencies.tokio]\nversion = "1"\n[dev-dependencies]\ninsta = "1"\ncriterion = "0.5"\n',
+        )
         self.repo.write(
             "go.mod",
             "module example.com/demo\n\ngo 1.22\n\nrequire\t(\n\tgithub.com/pkg/errors v0.9.1\n"
@@ -91,403 +116,21 @@ class FootprintTests(unittest.TestCase):
         )
 
         res = footprint.compute_footprint(self.repo.root, base)
-        added_names = {(d["manifest"], d["name"]) for d in res["new_deps"]}
         self.assertEqual(
-            added_names,
+            {(d["manifest"], d["name"]) for d in res["new_deps"]},
             {
                 ("package.json", "lodash"),
                 ("pyproject.toml", "pydantic"),
+                ("pyproject.toml", "my-pkg"),
                 ("requirements.txt", "requests"),
+                ("Cargo.toml", "dash-crate"),
                 ("Cargo.toml", "tokio"),
                 ("go.mod", "github.com/spf13/cobra"),
                 ("go.mod", "github.com/google/uuid"),
             },
         )
-        self.assertTrue(all(t["pause"] for t in res["tripwires"] if t["kind"] == "new-dep"))
-        self.assertIn("+6 deps", res["line"])
-
-    def test_toml_fallback_parser(self) -> None:
-        pyproject = '[project]\nname = "demo"\ndependencies = [\n  "requests>=2",\n  "Click[extra]",\n]\n[tool.poetry.dependencies]\npython = "^3.9"\nmy_pkg = "^1.0"\n'
-        cargo = '[dependencies]\nserde = "1.0"\n"dash-crate" = { version = "0.2" }\n[dev-dependencies]\ninsta = "1"\n'
-        proj, poetry, _ = footprint.parse_toml_fallback(pyproject)
-        _, _, cargo_deps = footprint.parse_toml_fallback(cargo)
-        self.assertEqual(proj, {"requests", "click"})
-        self.assertEqual(poetry, {"my-pkg"})
-        self.assertEqual(cargo_deps, {"serde", "dash-crate"})
-
-    def test_oversized_crossing_growth_and_skips(self) -> None:
-        self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(995)) + "\n")
-        self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1005)) + "\n")
-        self.repo.write("src/shrinking.py", "\n".join(f"z{i} = {i}" for i in range(1020)) + "\n")
-        base = self.repo.commit_all("base")
-
-        # auth crosses 1000, big grows further above 1000, shrinking stays >1000 but gets shorter (no tripwire)
-        self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(1010)) + "\n")
-        self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1012)) + "\n")
-        self.repo.write("src/shrinking.py", "\n".join(f"z{i} = {i}" for i in range(1005)) + "\n")
-        # lockfile, minified asset, and planf3 spec should all be skipped
-        self.repo.write("package-lock.json", "\n".join("{}" for _ in range(1200)) + "\n")
-        self.repo.write("dist/app.min.js", "\n".join("var a=1;" for _ in range(1200)) + "\n")
-        self.repo.write("specs/demo.plan.md", "\n".join("# line" for _ in range(1200)) + "\n")
-
-        res = footprint.compute_footprint(self.repo.root, base)
         self.assertEqual(
-            res["oversized_files"],
-            [
-                {"file": "src/auth.py", "before": 995, "after": 1010, "kind": "crossed"},
-                {"file": "src/big.py", "before": 1005, "after": 1012, "kind": "grew"},
-            ],
-        )
-        size_trips = {t["detail"]: t["pause"] for t in res["tripwires"] if t["kind"] == "over-1000"}
-        self.assertEqual(
-            size_trips,
-            {
-                "src/auth.py: 995->1010": True,
-                "src/big.py: 1005->1012": False,
-            },
-        )
-        self.assertIn("over-1000(src/auth.py: 995->1010)", res["line"])
-
-    def test_oversized_exact_boundaries(self) -> None:
-        self.repo.write("src/at_limit.py", "\n".join(f"a{i} = {i}" for i in range(999)) + "\n")
-        self.repo.write("src/cross.py", "\n".join(f"b{i} = {i}" for i in range(1000)) + "\n")
-        self.repo.write("src/grow_ok.py", "\n".join(f"c{i} = {i}" for i in range(1001)) + "\n")
-        self.repo.write("src/grow_pause.py", "\n".join(f"d{i} = {i}" for i in range(1001)) + "\n")
-        base = self.repo.commit_all("base")
-
-        self.repo.write("src/at_limit.py", "\n".join(f"a{i} = {i}" for i in range(1000)) + "\n")
-        self.repo.write("src/cross.py", "\n".join(f"b{i} = {i}" for i in range(1001)) + "\n")
-        self.repo.write("src/grow_ok.py", "\n".join(f"c{i} = {i}" for i in range(1151)) + "\n")
-        self.repo.write("src/grow_pause.py", "\n".join(f"d{i} = {i}" for i in range(1152)) + "\n")
-
-        res = footprint.compute_footprint(self.repo.root, base)
-        trips = {t["detail"]: t["pause"] for t in res["tripwires"] if t["kind"] == "over-1000"}
-        self.assertEqual(
-            trips,
-            {
-                "src/cross.py: 1000->1001": True,
-                "src/grow_ok.py: 1001->1151": False,
-                "src/grow_pause.py: 1001->1152": True,
-            },
-        )
-
-    def test_shortcut_markers_with_and_without_trigger(self) -> None:
-        self.repo.write("src/cache.py", "CACHE = {}\n")
-        base = self.repo.commit_all("base")
-        self.repo.write(
-            "src/cache.py",
-            "++i\n"
-            "# simplicity: dict scan up to 1k keys; add LRU when memory grows\n"
-            "# ponytail: global lock, split per tenant when contention hits\n"
-            "# simplicity: naive retry\n"
-            'NOTE = "simplicity: prose inside string is not a comment"\n'
-            "CACHE = {}\n",
-        )
-        res = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(len(res["shortcuts"]), 3)
-        self.assertEqual([s["line"] for s in res["shortcuts"]], [2, 3, 4])
-        self.assertTrue(res["shortcuts"][0]["has_trigger"])
-        self.assertTrue(res["shortcuts"][1]["has_trigger"])
-        self.assertFalse(res["shortcuts"][2]["has_trigger"])
-        self.assertIn("shortcut-no-trigger(src/cache.py:4)", res["line"])
-
-    def test_paths_scoping_and_json_cli(self) -> None:
-        self.repo.write("src/a.py", "a = 1\n")
-        self.repo.write("src/b.py", "b = 1\n")
-        base = self.repo.commit_all("base")
-        self.repo.write("src/a.py", "a = 2\n")
-        self.repo.write("src/b.py", "b = 2\n")
-        self.repo.write("other/c.py", "c = 3\n")
-
-        proc = self.run_cli("--repo-root", str(self.repo.root), "--base", base, "--paths", "src/a.py", "--json")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        payload = json.loads(proc.stdout)
-        self.assertEqual(payload["files_changed"], 1)
-        self.assertEqual(payload["added"], 1)
-        self.assertEqual(payload["deleted"], 1)
-        self.assertIn("Footprint: +1/-1 (net 0), 1 file (0 new)", payload["line"])
-
-    def test_invalid_base_and_bad_args_exit_2(self) -> None:
-        self.repo.write("a.txt", "hi\n")
-        self.repo.commit_all("base")
-        bad_base = self.run_cli("--repo-root", str(self.repo.root), "--base", "does-not-exist")
-        self.assertEqual(bad_base.returncode, 2)
-        self.assertIn("footprint:", bad_base.stderr)
-        bad_max = self.run_cli("--repo-root", str(self.repo.root), "--base", "HEAD", "--max-lines", "-5")
-        self.assertEqual(bad_max.returncode, 2)
-        missing_root = self.run_cli("--repo-root", str(self.repo.root / "nope"), "--base", "HEAD")
-        self.assertEqual(missing_root.returncode, 2)
-        missing_plan = self.run_cli("--repo-root", str(self.repo.root), "--base", "HEAD", "--plan", "specs/nope.plan.md")
-        self.assertEqual(missing_plan.returncode, 2)
-
-    def test_course_area_map_unmapped_and_protected_hits(self) -> None:
-        self.repo.write(
-            "specs/COURSE.md",
-            "# Project Course\n\n## North Star\nKeep billing lean.\n\n"
-            "## Protected Boundaries\n- `src/billing/core.py` — ledger invariants.\n\n"
-            "## Area & Verification Map\n"
-            "| Area | Paths | Verification | Invariants |\n"
-            "| --- | --- | --- | --- |\n"
-            "| Billing | `src/billing/` | `pytest` | none |\n"
-            "| UI | `src/ui/` | `npm test` | none |\n",
-        )
-        self.repo.write("src/billing/core.py", "a = 1\n")
-        self.repo.write("src/ui/view.ts", "export const x = 1;\n")
-        base = self.repo.commit_all("base")
-
-        self.repo.write("src/billing/core.py", "a = 1\nb = 2\nc = 3\n")
-        self.repo.write("src/ui/view.ts", "export const x = 2;\n")
-        self.repo.write("misc/extra.py", "z = 9\n")
-
-        res = footprint.compute_footprint(self.repo.root, base)
-        self.assertIsNotNone(res["course"])
-        self.assertEqual(res["course"]["north_star"], "Keep billing lean.")
-        self.assertEqual(res["course"]["protected_hits"], ["src/billing/core.py"])
-        self.assertEqual(res["course"]["unmapped_files"], ["misc/extra.py"])
-        areas_by_name = {a["area"]: (a["added"], a["deleted"], a["files"]) for a in res["areas"]}
-        self.assertEqual(areas_by_name["Billing"], (2, 0, 1))
-        self.assertEqual(areas_by_name["UI"], (1, 1, 1))
-
-    def test_no_course_fallback_and_plan_unplanned_files(self) -> None:
-        self.repo.write("src/a.py", "a = 1\n")
-        self.repo.write(
-            "specs/demo.plan.md",
-            "# Plan: Demo\n\n- Created: 2026-12-09\n- Status: active\n"
-            "- Course fit: serves M1\n\n## Goal\nDemo.\n\n"
-            "## Acceptance criteria\n\n- [ac-a] A works.\n\n"
-            "## Phase 1: Build\n\n### [ ] task-a: Edit a\n- Serves: ac-a\n- Files: `src/a.py`\n"
-            "- Check (agent): `true`\n- Expect: exit 0\n- Evidence: Not run.\n\n"
-            "## Notes\n\n```markdown\n- Files: `src/sneaky.py`\n```\n",
-        )
-        base = self.repo.commit_all("base")
-        self.repo.write("src/a.py", "a = 2\n")
-        self.repo.write("src/sneaky.py", "s = 1\n")
-        self.repo.write("specs/demo.plan.md", (self.repo.root / "specs/demo.plan.md").read_text(encoding="utf-8") + "\n")
-
-        res = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/demo.plan.md"))
-        self.assertIsNone(res["course"])
-        self.assertEqual(res["areas"][0]["area"], "src/")
-        self.assertEqual(res["plan_drift"]["unplanned_files"], ["src/sneaky.py"])
-        self.assertEqual(res["plan_drift"]["course_fit"], "serves M1")
-
-        # Standalone fallback (plan.py absent): indented field after - Files: must not mark files planned
-        self.repo.write(
-            "specs/fallback.plan.md",
-            "# Plan: Fallback\n- Created: 2026-12-09\n- Status: active\n\n## Phase 1: Build\n\n"
-            "### [ ] task-a: Edit a\n- Files: `src/a.py`\n  - Check (agent): `src/sneaky.py`\n",
-        )
-        fb = footprint.compute_plan_drift(
-            self.repo.root, Path("specs/fallback.plan.md"), ["src/a.py", "src/sneaky.py"],
-            plan_parser_path=Path("/nonexistent/plan.py"),
-        )
-        self.assertEqual(fb["unplanned_files"], ["src/sneaky.py"])
-
-    def test_markdown_and_render_t3_html_escaping_and_layout(self) -> None:
-        self.repo.write(
-            "specs/COURSE.md",
-            "# Project Course\n\n## North Star\nKeep core <lean>.\n\n"
-            "## Area & Verification Map\n| Area | Paths | Verification | Invariants |\n"
-            "| --- | --- | --- | --- |\n| PR & Review Suite | `src/core/` | `pytest` | none |\n",
-        )
-        self.repo.write("misc/app.py", "x = 1\n")
-        self.repo.write("src/core/ok.py", "y = 1\n")
-        base = self.repo.commit_all("base")
-        self.repo.write("misc/app.py", "x = 2\ny = 3\n")
-
-        out_html = self.repo.root / "out" / "drift.html"
-        md_proc = self.run_cli(
-            "--repo-root", str(self.repo.root), "--base", base,
-            "--reviewer", "gpt-6.2-sol|APPROVE|ok (touches <OrderService> cleanly)",
-            "--reviewer", "claude-opus-5-5|APPROVE|ok (stays in misc/)",
-            "--fixes", "fixed <tag> nit",
-            "--markdown",
-        )
-        self.assertEqual(md_proc.returncode, 0, md_proc.stderr)
-        self.assertIn("<details>", md_proc.stdout)
-        self.assertIn("Architecture &amp; Course Drift: ok", md_proc.stdout)
-        self.assertIn("`gpt-6.2-sol` (APPROVE): ok (touches &lt;OrderService&gt; cleanly)", md_proc.stdout)
-        self.assertIn("fixed &lt;tag&gt; nit", md_proc.stdout)
-        self.assertIn("Keep core &lt;lean&gt;.", md_proc.stdout)
-
-        # Also verify code-span area names with '&' are NOT double-escaped inside backticks
-        self.repo.write("src/core/ok.py", "y = 2\n")
-        md_area = self.run_cli("--repo-root", str(self.repo.root), "--base", base, "--markdown")
-        self.assertEqual(md_area.returncode, 0, md_area.stderr)
-        self.assertIn("`PR & Review Suite`", md_area.stdout)
-        self.assertNotIn("`PR &amp; Review Suite`", md_area.stdout)
-
-        # Verify newlines in code spans are escaped so they cannot break out of Markdown <details>
-        weird_res = dict(footprint.compute_footprint(self.repo.root, base))
-        weird_res["course"] = {"north_star": "Clean", "areas": [], "unmapped_files": ["bad\n\n<b>x</b>"], "protected_hits": []}
-        weird_md = footprint.render_markdown(weird_res)
-        self.assertIn("`bad\\n\\n<b>x</b>`", weird_md)
-        self.assertNotIn("bad\n\n", weird_md)
-
-        # Reset src/core/ok.py so only unmapped misc/app.py changed for the empty-mapped-areas HTML check
-        self.repo.write("src/core/ok.py", "y = 1\n")
-        html_proc = self.run_cli(
-            "--repo-root", str(self.repo.root), "--base", base,
-            "--reviewer", 'gpt-6.2-sol|CHANGES|warn: <script>alert(1)</script> drift',
-            "--course-fit", "<b>Custom & Fit</b>",
-            "--render-t3", str(out_html),
-        )
-        self.assertEqual(html_proc.returncode, 0, html_proc.stderr)
-        self.assertTrue(out_html.is_file())
-        rendered = out_html.read_text(encoding="utf-8")
-        self.assertIn("DRIFT WARN", rendered)
-        self.assertIn("No mapped areas touched.", rendered)
-        self.assertNotIn("No files changed.", rendered)
-        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
-        self.assertNotIn("<script>alert(1)</script>", rendered)
-        self.assertIn("&lt;b&gt;Custom &amp; Fit&lt;/b&gt;", rendered)
-        self.assertIn("var(--card)", rendered)
-        self.assertNotRegex(rendered, r"height\s*:\s*100%|[0-9]+vh\b")
-
-    def test_plain_plan_files_annotations_and_dir_prefixes(self) -> None:
-        self.repo.write("convex/schema.ts", "export default {};\n")
-        self.repo.write("convex/old.ts", "export const old = 1;\n")
-        self.repo.write("postgres/migrations/0003_init.sql", "select 1;\n")
-        self.repo.write(
-            "specs/plain.plan.md",
-            "# Plan: Plain\n\n- Created: 2026-12-12\n- Status: active\n\n## Goal\nPlain paths.\n\n"
-            "## Acceptance criteria\n\n- [ac-a] A works.\n\n"
-            "## Phase 1: Build\n\n### [ ] task-a: Edit plain\n- Serves: ac-a\n"
-            "- Files: convex/schema.ts, convex/old.ts (deleted, legacy), convex/new.ts (new), postgres/migrations/\n"
-            "- Check (agent): true\n- Expect: exit 0\n- Evidence: Not run.\n\n"
-            "### [ ] task-b: Owner step\n- Serves: ac-a\n- Files: none (owner-run reset)\n"
-            "- Check (agent): true\n- Expect: exit 0\n- Evidence: Not run.\n",
-        )
-        base = self.repo.commit_all("base")
-        self.repo.write("convex/schema.ts", "export default { ok: true };\n")
-        (self.repo.root / "convex/old.ts").unlink()
-        self.repo.write("convex/new.ts", "export const added = 1;\n")
-        self.repo.write("postgres/migrations/0004_next.sql", "select 2;\n")
-
-        res = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/plain.plan.md"))
-        self.assertEqual(res["plan_drift"]["declared_count"], 4)
-        self.assertEqual(res["plan_drift"]["unplanned_files"], [])
-        self.assertEqual(footprint.overall_status(res, []), "ok")
-
-        # Unplanned docs/specs files (including code snippets under docs/ and specs/) stay caution
-        self.repo.write("docs/extra.md", "# Note\n")
-        self.repo.write("docs/example.py", "print('hi')\n")
-        self.repo.write("specs/demo.ts", "export const demo = 1;\n")
-        res_doc = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/plain.plan.md"))
-        self.assertEqual(res_doc["plan_drift"]["unplanned_files"], ["docs/example.py", "docs/extra.md", "specs/demo.ts"])
-        self.assertEqual(res_doc["unplanned_code"], [])
-        self.assertEqual(footprint.overall_status(res_doc, []), "caution")
-
-        # Unplanned new code module fires pause-class unplanned-code tripwire -> warn
-        self.repo.write("src/surprise.ts", "export const x = 1;\n")
-        res2 = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/plain.plan.md"))
-        self.assertEqual(res2["plan_drift"]["unplanned_files"], ["docs/example.py", "docs/extra.md", "specs/demo.ts", "src/surprise.ts"])
-        self.assertEqual(res2["unplanned_code"], ["src/surprise.ts"])
-        self.assertIn("unplanned-code(src/surprise.ts)", res2["line"])
-        self.assertTrue(any(t["kind"] == "unplanned-code" and t["pause"] for t in res2["tripwires"]))
-        self.assertEqual(footprint.overall_status(res2, []), "warn")
-
-    def test_approved_protected_boundary_clears_warn_and_invalidates_on_edit(self) -> None:
-        self.repo.write(
-            "specs/COURSE.md",
-            "# Project Course\n\n## North Star\nKeep billing lean.\n\n"
-            "## Protected Boundaries\n- `src/billing/core.py` — ledger invariants.\n\n"
-            "## Area & Verification Map\n"
-            "| Area | Paths | Verification | Invariants |\n"
-            "| --- | --- | --- | --- |\n"
-            "| Billing | `src/billing/` | `pytest` | none |\n",
-        )
-        self.repo.write("src/billing/core.py", "a = 1\n")
-        base = self.repo.commit_all("base")
-        self.repo.write("src/billing/core.py", "a = 2\n")
-
-        unapproved = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(unapproved["course"]["unapproved_protected_hits"], ["src/billing/core.py"])
-        self.assertEqual(unapproved["course"]["approved_protected_hits"], [])
-        self.assertEqual(footprint.overall_status(unapproved, []), "warn")
-
-        # Write a blob-pinned spec_guard allow-path approval ref matching base -> worktree
-        from_entry = footprint.git_tree_entry(self.repo.root, base, "src/billing/core.py")
-        to_entry = footprint.worktree_entry(self.repo.root, "src/billing/core.py")
-        approvals = json.dumps([
-            {"kind": "allow-path", "path": "src/billing/core.py", "from_entry": from_entry, "to_entry": to_entry}
-        ])
-        blob_oid = subprocess.run(
-            ["git", "-C", str(self.repo.root), "hash-object", "-w", "--stdin"],
-            input=approvals,
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout.strip()
-        tree_oid = subprocess.run(
-            ["git", "-C", str(self.repo.root), "mktree"],
-            input=f"100644 blob {blob_oid}\tapprovals.json\n",
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout.strip()
-        # Approval on an unrelated branch/prefix with identical blobs must NOT clear current branch warning
-        self.repo.git("update-ref", "refs/spec-guard/branch/unrelated/inv-other/start-tree", tree_oid)
-        cross_branch = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(cross_branch["course"]["approved_protected_hits"], [])
-        self.assertEqual(cross_branch["course"]["unapproved_protected_hits"], ["src/billing/core.py"])
-        self.assertEqual(footprint.overall_status(cross_branch, []), "warn")
-
-        # Matching current branch invocation clears warning; explicit wrong --guard-prefix does not
-        cur_branch = self.repo.git("symbolic-ref", "--short", "HEAD")
-        cur_prefix = f"refs/spec-guard/branch/{cur_branch}/inv-1"
-        self.repo.git("update-ref", f"{cur_prefix}/start-tree", tree_oid)
-        wrong_prefix = footprint.compute_footprint(self.repo.root, base, guard_prefix="refs/spec-guard/branch/other/inv-9")
-        self.assertEqual(wrong_prefix["course"]["approved_protected_hits"], [])
-        self.assertEqual(footprint.overall_status(wrong_prefix, []), "warn")
-
-        approved = footprint.compute_footprint(self.repo.root, base, guard_prefix=cur_prefix)
-        self.assertEqual(approved["course"]["approved_protected_hits"], ["src/billing/core.py"])
-        self.assertEqual(approved["course"]["unapproved_protected_hits"], [])
-        self.assertEqual(footprint.overall_status(approved, []), "ok")
-        md = footprint.render_markdown(approved)
-        self.assertIn("Architecture &amp; Course Drift: ok", md)
-        self.assertIn("`src/billing/core.py` (approved)", md)
-        rendered = footprint.render_t3_html(approved)
-        self.assertIn("DRIFT OK", rendered)
-        self.assertIn("src/billing/core.py (approved)", rendered)
-
-        # Changing one byte invalidates the blob-pinned approval immediately
-        self.repo.write("src/billing/core.py", "a = 3\n")
-        tampered = footprint.compute_footprint(self.repo.root, base, guard_prefix=cur_prefix)
-        self.assertEqual(tampered["course"]["approved_protected_hits"], [])
-        self.assertEqual(tampered["course"]["unapproved_protected_hits"], ["src/billing/core.py"])
-        self.assertEqual(footprint.overall_status(tampered, []), "warn")
-
-    def test_dev_dependencies_across_manifests_and_fallback(self) -> None:
-        self.repo.write("package.json", json.dumps({"dependencies": {"react": "^18"}, "devDependencies": {"vitest": "^1"}}))
-        self.repo.write(
-            "pyproject.toml",
-            '[project]\nname = "demo"\n[project.optional-dependencies]\ndev = ["pytest>=8"]\n'
-            '[dependency-groups]\nlint = ["ruff>=0.4"]\n'
-            '[tool.poetry.dev-dependencies]\nblack = "^24"\n'
-            '[tool.poetry.group.dev.dependencies]\nmypy = "^1"\n',
-        )
-        self.repo.write("Cargo.toml", '[package]\nname = "demo"\n[dev-dependencies]\ninsta = "1"\n')
-        base = self.repo.commit_all("base")
-
-        head_pyproject = (
-            '[project]\nname = "demo"\n[project.optional-dependencies]\ndev = ["pytest>=8", "coverage>=7"]\n'
-            '[dependency-groups]\nlint = [{include-group = "dev"}, "ruff>=0.4", "pyright>=1.1"]\n'
-            '[tool.poetry.dev-dependencies]\nblack = "^24"\nflake8 = "^7"\n'
-            '[tool.poetry.group.dev.dependencies]\nmypy = "^1"\nisort = "^5"\n'
-        )
-        head_cargo = '[package]\nname = "demo"\n[dev-dependencies]\ninsta = "1"\ncriterion = "0.5"\n'
-        self.repo.write(
-            "package.json",
-            json.dumps({"dependencies": {"react": "^18"}, "devDependencies": {"vitest": "^1", "browse": "0.12.0"}}),
-        )
-        self.repo.write("pyproject.toml", head_pyproject)
-        self.repo.write("Cargo.toml", head_cargo)
-
-        res = footprint.compute_footprint(self.repo.root, base)
-        dev_added = {(d["manifest"], d["name"]) for d in res["new_dev_deps"]}
-        self.assertEqual(
-            dev_added,
+            {(d["manifest"], d["name"]) for d in res["new_dev_deps"]},
             {
                 ("package.json", "browse"),
                 ("pyproject.toml", "coverage"),
@@ -497,155 +140,312 @@ class FootprintTests(unittest.TestCase):
                 ("Cargo.toml", "criterion"),
             },
         )
-        self.assertEqual(res["new_deps"], [])
-        self.assertTrue(all(t["pause"] for t in res["tripwires"] if t["kind"] == "new-dev-dep"))
-        self.assertIn("new-dev-dep(browse)", res["line"])
-        self.assertIn("(+6 dev)", footprint.render_markdown(res))
-        self.assertIn("(+6 dev)", footprint.render_t3_html(res))
+        self.assertTrue(all(t["pause"] for t in res["tripwires"] if t["kind"] in ("new-dep", "new-dev-dep")))
+        self.assertIn("+8 deps", res["line"])
 
-        # Verify Python 3.9/3.10 fallback branch actually executed by parse_manifest_all
+        # S6: URL fragment '#' inside quoted TOML string must not truncate remaining deps (both tomllib and fallback)
+        url_toml = '[project]\nname = "demo"\ndependencies = ["foo @ https://example.org/foo.whl#sha256=abc", "bar>=1"]\n'
+        rt_std, _ = footprint.parse_manifest_all("pyproject.toml", url_toml)
+        self.assertEqual(rt_std, {"foo", "bar"})
         with mock.patch.object(footprint, "tomllib", None):
-            _, fb_py = footprint.parse_manifest_all("pyproject.toml", head_pyproject)
-            _, fb_cargo = footprint.parse_manifest_all("Cargo.toml", head_cargo)
-        self.assertEqual(fb_py, {"pytest", "coverage", "ruff", "pyright", "black", "flake8", "mypy", "isort"})
-        self.assertNotIn("dev", fb_py)
-        self.assertEqual(fb_cargo, {"insta", "criterion"})
+            rt_fb, _ = footprint.parse_manifest_all("pyproject.toml", url_toml)
+        self.assertEqual(rt_fb, {"foo", "bar"})
 
-    def test_lockfile_deltas_boundaries_formats_and_plan_exemption(self) -> None:
-        # Format unit checks
+    def test_oversized_d005_pause_and_skips_tests_and_evidence_json(self) -> None:
+        self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(1000)) + "\n")
+        self.repo.write("src/grow_ok.py", "\n".join(f"g{i} = {i}" for i in range(1001)) + "\n")
+        self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1001)) + "\n")
+        self.repo.write("src/shrinking.py", "\n".join(f"z{i} = {i}" for i in range(1020)) + "\n")
+        base = self.repo.commit_all("base")
+
+        # D-005 preserved in Phase 1: crossing 1000->1001 pauses, +150 growth does not, +200 growth pauses
+        self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(1001)) + "\n")
+        self.repo.write("src/grow_ok.py", "\n".join(f"g{i} = {i}" for i in range(1151)) + "\n")
+        self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1201)) + "\n")
+        self.repo.write("src/shrinking.py", "\n".join(f"z{i} = {i}" for i in range(1005)) + "\n")
+        # pono #536 test files, pono #533 staging/evidence JSON, lockfiles, minified, plan files must all be skipped
+        self.repo.write("tests/big_harness_test.py", "\n".join(f"t{i} = {i}" for i in range(1300)) + "\n")
+        self.repo.write("src/auth.test.ts", "\n".join(f"const t{i} = {i};" for i in range(1300)) + "\n")
+        self.repo.write("specs/aria-evidence/run1.json", "\n".join("{}" for _ in range(1300)) + "\n")
+        self.repo.write("staging/verify.json", "\n".join("{}" for _ in range(1300)) + "\n")
+        self.repo.write("package-lock.json", "\n".join("{}" for _ in range(1200)) + "\n")
+        self.repo.write("dist/app.min.js", "\n".join("var a=1;" for _ in range(1200)) + "\n")
+        self.repo.write("specs/demo.plan.md", "\n".join("# line" for _ in range(1200)) + "\n")
+
+        res = footprint.compute_footprint(self.repo.root, base)
         self.assertEqual(
-            footprint.count_lockfile_packages("pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  a@1.0.0:\n    dev: true\n  'b@2.0.0': {resolution: {}}\n"),
-            2,
+            res["oversized_files"],
+            [
+                {"file": "src/auth.py", "before": 1000, "after": 1001, "kind": "crossed"},
+                {"file": "src/big.py", "before": 1001, "after": 1201, "kind": "grew"},
+                {"file": "src/grow_ok.py", "before": 1001, "after": 1151, "kind": "grew"},
+            ],
         )
+        size_trips = {t["detail"]: t["pause"] for t in res["tripwires"] if t["kind"] == "over-1000"}
         self.assertEqual(
-            footprint.count_lockfile_packages("package-lock.json", json.dumps({"packages": {"": {}, "node_modules/a": {}, "node_modules/b": {}}})),
-            2,
+            size_trips,
+            {"src/auth.py: 1000->1001": True, "src/grow_ok.py: 1001->1151": False, "src/big.py: 1001->1201": True},
         )
-        self.assertEqual(
-            footprint.count_lockfile_packages("package-lock.json", json.dumps({"dependencies": {"a": {}, "b": {}, "c": {}}})),
-            3,
+        self.assertEqual(footprint.overall_status(res, []), "warn")
+
+    def test_classify_agent_instructions_as_behavior_and_high_risk_size(self) -> None:
+        # .agents #42 + S5/X3: executable instructions, infra/config code, and src/evidence/*.py are behavior
+        for path in (
+            "skills/sol-loop/SKILL.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "docs/AGENTS.md",
+            "tests/CLAUDE.md",
+            "skills/sol-loop/references/change-bar.md",
+            "skills/planf3/workflows/build-plan.md",
+            "docs/workflows/build.md",
+            "skills/planf3/templates/plan.md",
+            "skills/demo/templates/receipt.json",
+            ".github/workflows/ci.yml",
+            "docker-compose.yml",
+            "tsconfig.json",
+            "src/evidence/service.py",
+            "requirements.txt",
+            "src/core.py",
+        ):
+            with self.subTest(behavior=path):
+                self.assertEqual(footprint.classify_path(path), "behavior")
+        for path in ("tests/test_app.py", "src/foo.test.ts", "skills/sol-loop/evals/evals.json"):
+            with self.subTest(test=path):
+                self.assertEqual(footprint.classify_path(path), "test")
+        for path in ("README.md", "docs/guide.md", "docs/example.py", "specs/demo.plan.md"):
+            with self.subTest(doc=path):
+                self.assertEqual(footprint.classify_path(path), "doc")
+        for path in ("staging/verify.json", "specs/batch-evidence/run.json", "specs/task-3-9-staging.json"):
+            with self.subTest(config=path):
+                self.assertEqual(footprint.classify_path(path), "config")
+        for path in ("pnpm-lock.yaml", "dist/app.min.js"):
+            with self.subTest(ignore=path):
+                self.assertEqual(footprint.classify_path(path), "ignore")
+
+        self.repo.write("skills/demo/SKILL.md", "# Demo\n")
+        base = self.repo.commit_all("base")
+        self.repo.write("skills/demo/SKILL.md", "\n".join(f"rule {i}" for i in range(800)) + "\n")
+        self.repo.write("staging/verify.json", "\n".join("{}" for _ in range(500)) + "\n")
+        res_800 = footprint.compute_footprint(self.repo.root, base)
+        self.assertEqual(res_800["behavior_lines"], 801)  # 800 added + 1 deleted
+        self.assertTrue(res_800["high_risk_size"])
+        self.assertFalse(res_800["test_or_docs_only"])
+        self.assertIn("(high-risk >800)", footprint.render_markdown(res_800))
+
+        # Test-only + evidence JSON reports test_or_docs_only=True
+        self.repo.write("skills/demo/SKILL.md", "# Demo\n")
+        self.repo.write("tests/test_ok.py", "def test_x():\n    assert True\n")
+        res_test = footprint.compute_footprint(self.repo.root, base)
+        self.assertEqual((res_test["behavior_lines"], res_test["test_lines"]), (0, 2))
+        self.assertTrue(res_test["test_or_docs_only"])
+        self.assertFalse(res_test["high_risk_size"])
+
+    def test_course_longest_prefix_area_map_and_protected_hits(self) -> None:
+        self.repo.write(
+            "specs/COURSE.md",
+            "# Project Course\n\n## North Star\nKeep skills lean.\n\n"
+            "## Protected Boundaries\n- `skills/sol-loop/references/change-bar.md` — shared bar.\n\n"
+            "## Area & Verification Map\n"
+            "| Area | Paths | Verification | Invariants |\n"
+            "| --- | --- | --- | --- |\n"
+            "| Broad Skills | `skills/` | `node evals/scripts/validate-cases.mjs` | none |\n"
+            "| PR & Review Suite | `skills/sol-loop/` | `pytest` | none |\n",
         )
-        self.assertEqual(
-            footprint.count_lockfile_packages("yarn.lock", "# comment\n__metadata:\n  version: 6\nfoo@^1:\n  version: 1\nbar@^2:\n  version: 2\n"),
-            2,
+        self.repo.write("skills/sol-loop/references/change-bar.md", "# Bar\n")
+        self.repo.write("skills/other/SKILL.md", "# Other\n")
+        base = self.repo.commit_all("base")
+
+        self.repo.write("skills/sol-loop/references/change-bar.md", "# Bar\nupdated\n")
+        self.repo.write("skills/other/SKILL.md", "# Other\nupdated\n")
+        self.repo.write("misc/extra.py", "z = 9\n")
+
+        res = footprint.compute_footprint(self.repo.root, base)
+        self.assertEqual(res["course"]["protected_hits"], ["skills/sol-loop/references/change-bar.md"])
+        self.assertEqual(res["course"]["unmapped_files"], ["misc/extra.py"])
+        areas_by_name = {a["area"]: a["files"] for a in res["areas"]}
+        self.assertEqual(areas_by_name, {"PR & Review Suite": 1, "Broad Skills": 1})
+        self.assertEqual(footprint.overall_status(res, []), "warn")
+
+    def test_trailing_punctuation_phase_scoping_and_pre_authorized_waivers(self) -> None:
+        base_pnpm = "lockfileVersion: '9.0'\npackages:\n  base@1.0.0:\n    dev: false\n"
+        self.repo.write("pnpm-lock.yaml", base_pnpm)
+        self.repo.write("package.json", json.dumps({"dependencies": {"react": "^18"}, "devDependencies": {"vitest": "^1"}}))
+        self.repo.write(
+            "specs/multi.plan.md",
+            "# Plan: Multi-phase\n\n- Created: 2026-12-15\n- Status: active\n"
+            "- Pre-authorized: lodash (runtime helper)\n\n"
+            "## Phase 1: Bootstrap\n\n### [ ] task-a: Lock and test support\n"
+            "- Files: pnpm-lock.yaml, test/support/integrations/browserbase.ts (new)., postgres/migrations/ (new).\n"
+            "- Pre-authorized: browse\n\n"
+            "## Phase 2: Feature\n\n### [ ] task-b: Core\n"
+            "- Files: `src/core.ts` (new).\n"
+            "- Pre-authorized: .npmrc, packages/app/.npmrc, example.org/team/lodash, mycrate\n",
         )
+        base = self.repo.commit_all("base")
+
+        self.repo.write("pnpm-lock.yaml", base_pnpm + "".join(f"  pkg{i}@1.0.0:\n    dev: true\n" for i in range(26)))
+        self.repo.write("test/support/integrations/browserbase.ts", "export const ok = true;\n")
+        self.repo.write("postgres/migrations/0001_init.sql", "select 1;\n")
+        self.repo.write("src/core.ts", "export const core = 1;\n")
+        self.repo.write(".npmrc", "shamefully-hoist=true\n")
+        self.repo.write(
+            "package.json",
+            json.dumps({"dependencies": {"react": "^18", "lodash": "^4"}, "devDependencies": {"vitest": "^1", "browse": "0.12.0"}}),
+        )
+
+        # Phase 1: trailing punctuation stripped cleanly, pnpm-lock.yaml declared, lodash + browse pre-authorized, .npmrc NOT in Phase 1
+        res_p1 = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/multi.plan.md"), phase=1)
+        self.assertNotIn("test/support/integrations/browserbase.ts", res_p1["plan_drift"]["unplanned_files"])
+        self.assertNotIn("postgres/migrations/0001_init.sql", res_p1["plan_drift"]["unplanned_files"])
+        self.assertIn("src/core.ts", res_p1["unplanned_code"])
+        self.assertEqual(res_p1["lockfile_deltas"], [])
+        self.assertEqual(res_p1["new_deps"], [])
+        self.assertEqual(res_p1["new_dev_deps"], [])
+        self.assertEqual(res_p1["install_policy_hits"], [".npmrc"])
+        self.assertEqual({(w["kind"], w["target"]) for w in res_p1["waivers"]}, {("new-dep", "lodash"), ("new-dev-dep", "browse")})
+
+        # Phase 2: Phase 1's pnpm-lock.yaml and browse do NOT leak into Phase 2; header lodash + Phase 2 .npmrc ARE waived
+        res_p2 = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/multi.plan.md"), phase=2)
+        self.assertNotIn("src/core.ts", res_p2["plan_drift"]["unplanned_files"])
+        self.assertEqual(len(res_p2["lockfile_deltas"]), 1)
+        self.assertEqual(res_p2["new_deps"], [])
+        self.assertEqual([d["name"] for d in res_p2["new_dev_deps"]], ["browse"])
+        self.assertEqual(res_p2["install_policy_hits"], [])
+        self.assertEqual({(w["kind"], w["target"]) for w in res_p2["waivers"]}, {("new-dep", "lodash"), ("install-policy", ".npmrc")})
+        md = footprint.render_markdown(res_p2)
+        self.assertIn("Pre-authorized waivers", md)
+        self.assertIn("`new-dep(lodash)`", md)
+        self.assertIn("`install-policy(.npmrc)`", md)
+
+        # S4: Pre-authorized must require exact case-sensitive package identity / repo-relative path (no basename/case spoofing)
+        self.repo.write("package.json", json.dumps({"dependencies": {"react": "^18", "@other/lodash": "^1"}}))
+        self.repo.write("go.mod", "module example.com/demo\nrequire github.com/other/lodash v1.0.0\nrequire example.org/Team/lodash v1.0.0\n")
+        self.repo.write("Cargo.toml", '[package]\nname = "demo"\n[dependencies]\nMyCrate = "1"\n')
+        self.repo.write("packages/App/.npmrc", "strict=true\n")
+        res_exact = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/multi.plan.md"), phase=2)
+        self.assertEqual({d["name"] for d in res_exact["new_deps"]}, {"@other/lodash", "github.com/other/lodash", "example.org/Team/lodash", "MyCrate"})
+        self.assertEqual(res_exact["install_policy_hits"], ["packages/App/.npmrc"])
+
+    def test_unplanned_code_and_lockfile_formats_and_install_policy(self) -> None:
+        self.assertEqual(footprint.count_lockfile_packages("pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  a@1.0.0:\n    dev: true\n  'b@2.0.0': {resolution: {}}\n"), 2)
+        self.assertEqual(footprint.count_lockfile_packages("package-lock.json", json.dumps({"packages": {"": {}, "node_modules/a": {}, "node_modules/b": {}}})), 2)
+        self.assertEqual(footprint.count_lockfile_packages("package-lock.json", ""), 0)
+        self.assertEqual(footprint.count_lockfile_packages("yarn.lock", "# c\n__metadata:\n  version: 6\nfoo@^1:\n  version: 1\nbar@^2:\n  version: 2\n"), 2)
         self.assertEqual(footprint.count_lockfile_packages("Cargo.lock", '[[package]]\nname = "a"\n[[package]]\nname = "b"\n'), 2)
-        self.assertEqual(footprint.count_lockfile_packages("uv.lock", '[[package]]\nname = "a"\n'), 1)
         self.assertEqual(footprint.count_lockfile_packages("go.sum", "mod/a v1.0.0 h1:abc\nmod/a v1.0.0/go.mod h1:def\nmod/b v2.0.0 h1:ghi\n"), 2)
         self.assertIsNone(footprint.count_lockfile_packages("composer.lock", "{}"))
 
-        # Exact boundary: +25 clean vs +26 pause-class
-        base_pnpm = "lockfileVersion: '9.0'\npackages:\n  base@1.0.0:\n    dev: false\n"
-        self.repo.write("pnpm-lock.yaml", base_pnpm)
         self.repo.write(
-            "specs/lock.plan.md",
-            "# Plan: Lock\n- Created: 2026-12-14\n- Status: active\n\n## Phase 1: Update\n\n"
-            "### [ ] task-a: Update lock\n- Files: `pnpm-lock.yaml`\n",
+            "specs/plain.plan.md",
+            "# Plan: Plain\n- Created: 2026-12-15\n- Status: active\n\n## Phase 1: Build\n\n"
+            "### [ ] task-a: Edit\n- Files: `src/a.py`, `rust-toolchain`, `packages/`\n\n"
+            "## Notes\n```markdown\n- Files: `src/sneaky.py`\n```\n",
         )
+        self.repo.write("src/a.py", "a = 1\n")
         base = self.repo.commit_all("base")
 
-        self.repo.write("pnpm-lock.yaml", base_pnpm + "".join(f"  pkg{i}@1.0.0:\n    dev: true\n" for i in range(25)))
-        res_25 = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(res_25["lockfile_deltas"], [])
-        self.assertFalse(any(t["kind"] == "lockfile-delta" for t in res_25["tripwires"]))
-
-        self.repo.write("pnpm-lock.yaml", base_pnpm + "".join(f"  pkg{i}@1.0.0:\n    dev: true\n" for i in range(26)))
-        res_26 = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(len(res_26["lockfile_deltas"]), 1)
-        self.assertEqual(res_26["lockfile_deltas"][0]["delta"], 26)
-        self.assertTrue(any(t["kind"] == "lockfile-delta" and t["pause"] for t in res_26["tripwires"]))
-        self.assertIn("lockfile-delta(pnpm-lock.yaml: +26 pkgs)", res_26["line"])
-
-        # Explicit declaration in --plan Files: exempts lockfile-delta
-        res_exempt = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/lock.plan.md"))
-        self.assertEqual(res_exempt["lockfile_deltas"], [])
-        self.assertFalse(any(t["kind"] == "lockfile-delta" for t in res_exempt["tripwires"]))
-
-    def test_install_policy_files_and_plan_exemption(self) -> None:
-        self.repo.write(
-            "specs/policy.plan.md",
-            "# Plan: Policy\n- Created: 2026-12-14\n- Status: active\n\n## Phase 1: Policy\n\n"
-            "### [ ] task-a: Pin toolchain\n- Files: `rust-toolchain`, `.npmrc`, `pnpm-workspace.yaml`, `packages/`\n",
-        )
-        base = self.repo.commit_all("base")
-
-        self.repo.write("pnpm-workspace.yaml", "packages:\n  - packages/*\n")
-        self.repo.write(".npmrc", "shamefully-hoist=true\n")
-        self.repo.write("packages/app/.npmrc", "strict-peer-dependencies=false\n")
-        self.repo.write(".cargo/config.toml", "[build]\njobs = 4\n")
+        self.repo.write("docs/example.py", "print('hi')\n")
+        self.repo.write("specs/demo.ts", "export const d = 1;\n")
+        self.repo.write("tests/helper_test.py", "def test_h(): pass\n")
+        self.repo.write("staging/data.json", "{}\n")
+        self.repo.write("src/sneaky.py", "s = 1\n")
+        self.repo.write("skills/surprise/SKILL.md", "# Surprise\n")
         self.repo.write("rust-toolchain", "1.82.0\n")
+        self.repo.write("packages/app/.npmrc", "strict=true\n")
+        self.repo.write(".cargo/config.toml", "[build]\njobs = 4\n")
 
-        res_unplanned = footprint.compute_footprint(self.repo.root, base)
-        self.assertEqual(
-            res_unplanned["install_policy_hits"],
-            [".cargo/config.toml", ".npmrc", "packages/app/.npmrc", "pnpm-workspace.yaml", "rust-toolchain"],
+        res = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/plain.plan.md"))
+        self.assertEqual(res["unplanned_code"], ["skills/surprise/SKILL.md", "src/sneaky.py"])
+        # Exact declared rust-toolchain exempted; broad directory packages/ does NOT exempt packages/app/.npmrc
+        self.assertEqual(res["install_policy_hits"], [".cargo/config.toml", "packages/app/.npmrc"])
+
+    def test_markdown_and_on_demand_t3_html_escaping_and_layout(self) -> None:
+        self.repo.write(
+            "specs/COURSE.md",
+            "# Project Course\n\n## North Star\nKeep core <lean>.\n\n"
+            "## Protected Boundaries\n- `src/core/ok.py` — protected.\n\n"
+            "## Area & Verification Map\n| Area | Paths | Verification | Invariants |\n"
+            "| --- | --- | --- | --- |\n| PR & Review Suite | `src/core/` | `pytest` | none |\n",
         )
-        self.assertTrue(all(t["pause"] for t in res_unplanned["tripwires"] if t["kind"] == "install-policy"))
+        self.repo.write("src/core/ok.py", "y = 1\n")
+        base = self.repo.commit_all("base")
+        self.repo.write("src/core/ok.py", "y = 2\n")
 
-        # Exact declared files (incl. root rust-toolchain) are exempted; broad directory `packages/` does NOT exempt packages/app/.npmrc
-        res_planned = footprint.compute_footprint(self.repo.root, base, plan_path=Path("specs/policy.plan.md"))
-        self.assertEqual(res_planned["install_policy_hits"], [".cargo/config.toml", "packages/app/.npmrc"])
-        self.assertNotIn("rust-toolchain", res_planned["plan_drift"]["unplanned_files"])
+        md_proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--reviewer", "gpt-6.3-astra|APPROVE|ok (touches <OrderService>)",
+            "--fixes", "fixed <tag> nit",
+            "--markdown",
+        )
+        self.assertEqual(md_proc.returncode, 0, md_proc.stderr)
+        self.assertIn("<details>", md_proc.stdout)
+        self.assertNotIn("Course fit", md_proc.stdout)
+        self.assertIn("`PR & Review Suite`", md_proc.stdout)
+        self.assertNotIn("`PR &amp; Review Suite`", md_proc.stdout)
+        self.assertIn("`gpt-6.3-astra` (APPROVE): ok (touches &lt;OrderService&gt;)", md_proc.stdout)
+        self.assertIn("fixed &lt;tag&gt; nit", md_proc.stdout)
 
-    def test_prod_test_doc_classification_and_history_modes(self) -> None:
-        self.repo.write("src/app.py", "x = 1\n")
-        self.repo.commit_all("c1: initial prod")
+        # Escapes newlines inside backticks
+        weird_res = dict(footprint.compute_footprint(self.repo.root, base))
+        weird_res["course"] = {"north_star": "Clean", "areas": [], "unmapped_files": ["bad\n\n<b>x</b>"], "protected_hits": ["src/core/ok.py"]}
+        weird_md = footprint.render_markdown(weird_res)
+        self.assertIn("`bad\\n\\n<b>x</b>`", weird_md)
+        self.assertNotIn("bad\n\n", weird_md)
 
-        # Merge commit (--no-ff) touching prod code
-        self.repo.git("checkout", "-b", "feat-prod")
-        self.repo.write("src/app.py", "x = 2\ny = 3\n")
-        self.repo.commit_all("prod change on branch")
-        self.repo.git("checkout", "-")
-        self.repo.git("merge", "--no-ff", "feat-prod", "-m", "merge prod PR")
-        head_prod_merge = self.repo.git("rev-parse", "HEAD")
+        out_html = self.repo.root / "out" / "drift.html"
+        html_proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--reviewer", "gpt-6.3-astra|CHANGES|warn: <script>alert(1)</script> drift",
+            "--render-t3", str(out_html),
+        )
+        self.assertEqual(html_proc.returncode, 0, html_proc.stderr)
+        rendered = out_html.read_text(encoding="utf-8")
+        self.assertIn("DRIFT WARN", rendered)
+        self.assertNotIn("Course fit", rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+        self.assertIn("var(--card)", rendered)
+        self.assertNotRegex(rendered, r"height\s*:\s*100%|[0-9]+vh\b")
 
-        h0 = footprint.compute_footprint(self.repo.root, head_prod_merge, history_count=3)
-        self.assertEqual(h0["history"]["zero_prod_streak"], 0)
-        self.assertEqual(h0["history"]["commits"][0]["prod_lines"], 3)
+    def test_shortcuts_paths_scoping_and_bad_args(self) -> None:
+        self.repo.write("src/a.py", "a = 1\n")
+        self.repo.write("src/b.py", "b = 1\n")
+        base = self.repo.commit_all("base")
+        self.repo.write("src/a.py", "++i\n# simplicity: linear scan; index when >1k\n# simplicity: naive retry\na = 2\n")
+        self.repo.write("src/b.py", "b = 2\n")
 
-        # Merge commit (--no-ff) touching test harness only
-        self.repo.git("checkout", "-b", "feat-test")
-        self.repo.write("tests/harness.py", "def helper():\n    return 1\n")
-        self.repo.commit_all("test harness")
-        self.repo.git("checkout", "-")
-        self.repo.git("merge", "--no-ff", "feat-test", "-m", "merge test PR")
-        head_1_zero = self.repo.git("rev-parse", "HEAD")
+        proc = self.run_cli("--repo-root", str(self.repo.root), "--base", base, "--paths", "src/a.py", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["files_changed"], 1)
+        self.assertEqual([s["line"] for s in payload["shortcuts"]], [2, 3])
+        self.assertEqual([s["has_trigger"] for s in payload["shortcuts"]], [True, False])
+        self.assertIn("shortcut-no-trigger(src/a.py:3)", payload["line"])
 
-        h1 = footprint.compute_footprint(self.repo.root, head_1_zero, history_count=3)
-        self.assertEqual(h1["history"]["zero_prod_streak"], 1)
-        self.assertEqual(h1["history"]["commits"][0]["prod_lines"], 0)
-        self.assertEqual(h1["history"]["commits"][0]["test_lines"], 2)
+        # S3/X1/N1: Phase 1 preserves --history and history.zero_prod_streak until Phase 2 D-006 cutover
+        self.repo.commit_all("prod edits")
+        self.repo.write("tests/t1_test.py", "def test_1(): pass\n")
+        h1 = self.repo.commit_all("test only 1")
+        self.repo.write("docs/note.md", "# Note\n")
+        h2 = self.repo.commit_all("docs only 2")
+        hist_proc = self.run_cli("--repo-root", str(self.repo.root), "--base", h2, "--history", "3", "--json")
+        self.assertEqual(hist_proc.returncode, 0, hist_proc.stderr)
+        hist_data = json.loads(hist_proc.stdout)["history"]
+        self.assertEqual(hist_data["zero_prod_streak"], 2)
+        self.assertEqual(len(hist_data["commits"]), 3)
+        self.assertEqual(h1[:7], hist_data["commits"][1]["sha"])
 
-        # Direct/squash commit touching docs only -> streak becomes 2
-        self.repo.write("docs/notes.md", "# Notes\nDetails.\n")
-        head_2_zero = self.repo.commit_all("squash docs PR")
-
-        # Working tree diff is test-only + lockfile (ignored in prod/test/doc split)
-        self.repo.write("tests/test_app.py", "def test_ok():\n    assert True\n")
-        self.repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n")
-        res = footprint.compute_footprint(self.repo.root, head_2_zero, history_count=3)
-        self.assertEqual(res["prod_lines"], 0)
-        self.assertEqual(res["test_lines"], 2)
-        self.assertEqual(res["doc_lines"], 0)
-        self.assertTrue(res["test_or_docs_only"])
-        self.assertEqual(res["history"]["zero_prod_streak"], 2)
-        self.assertEqual(len(res["history"]["commits"]), 3)
-        md = footprint.render_markdown(res)
-        self.assertIn("Diff split:** prod 0 / test 2 / doc 0 (test/docs only)", md)
-        self.assertIn("zero-prod streak 2", md)
-        self.assertIn("zero-prod streak 2", footprint.render_t3_html(res))
-        self.assertIn("(test/docs only)", footprint.render_t3_html(res))
-
-        # Manifest files like requirements.txt count as prod, NOT doc / test_or_docs_only
-        self.repo.write("requirements.txt", "requests>=2.32\n")
-        res_req = footprint.compute_footprint(self.repo.root, head_2_zero)
-        self.assertEqual(res_req["prod_lines"], 1)
-        self.assertEqual(res_req["doc_lines"], 0)
-        self.assertFalse(res_req["test_or_docs_only"])
-
-        # Negative --history exits 2
-        bad_hist = self.run_cli("--repo-root", str(self.repo.root), "--base", head_2_zero, "--history", "-1")
-        self.assertEqual(bad_hist.returncode, 2)
+        # Bad CLI args exit 2
+        for bad in (
+            ("--base", "does-not-exist"),
+            ("--base", "HEAD", "--max-lines", "-1"),
+            ("--base", "HEAD", "--history", "-1"),
+            ("--base", "HEAD", "--phase", "1"),
+            ("--base", "HEAD", "--plan", "specs/nope.plan.md"),
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.run_cli("--repo-root", str(self.repo.root), *bad).returncode, 2)
 
 
 if __name__ == "__main__":

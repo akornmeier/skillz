@@ -170,9 +170,83 @@ class ParseTests(unittest.TestCase):
 class ValidateTests(Workspace):
     def test_fixture_and_this_spec_are_valid(self) -> None:
         self.assertEqual(codes(fixture()), [])
-        self.assertEqual(codes(THIS_SPEC.read_text(encoding="utf-8")), [])
+        self.assertEqual(codes(THIS_SPEC.read_text(encoding="utf-8")), [], "default validate stays error-only for spec_guard")
+        spec_diags = plan.validate(plan.parse(THIS_SPEC.read_text(encoding="utf-8")), include_warnings=True)
+        self.assertEqual([d.code for d in spec_diags if d.severity == "error"], [])
+        self.assertEqual([d.code for d in spec_diags if d.severity == "warning"], ["PF3_PLAN_LONG"])
         result = run("validate", str(THIS_SPEC), "--repo-root", str(ROOT))
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_plan_over_200_lines_warns_without_failing(self) -> None:
+        padded = fixture() + "\n".join(f"Note line {i}." for i in range(160)) + "\n"
+        self.assertEqual(plan.validate(plan.parse(padded)), [], "error-only default must not break unmodified spec_guard")
+        diags = plan.validate(plan.parse(padded), include_warnings=True)
+        self.assertEqual([(d.code, d.severity) for d in diags], [("PF3_PLAN_LONG", "warning")])
+        path = self.write(padded)
+        res = run("validate", str(path))
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("PF3_PLAN_LONG", res.stderr)
+        # Non-blocking warning must not prevent plan.py set from saving
+        self.assertEqual(run("set", str(path), "task-docs", "x", "--evidence", "1 match").returncode, 0)
+
+    def test_proven_rejects_failure_evidence_and_evaluate_plan_states(self) -> None:
+        for bad in (
+            "FAIL: exit 1", "FAILED: 2 errors", "ERROR: boom", "2026-12-15: FAIL: exit 1",
+            "exit 1", "pytest: exit code 2", "lint exit 0; pytest exit 1", "lint exit 0; pytest (exit 1)",
+            "pytest exits 1", "pytest: FAILED", "Ran 5 tests: FAILED (failures=1)",
+            "pytest: 2 failed, 3 passed", "grep: no matches, exit 2", "grep: no matches, exit 1; pytest exit 1",
+            "before fix exit 1; rerun pending", "ruff exit 0; first run of pytest exit 1",
+            "first run of pytest exit 1; lint exit 0", "lint exit 0; pytest returns exit 1",
+            "first run of pytest exit 1; rerun did not pass", "first run of pytest exit 1; lint rerun exit 0",
+            "first run of pytest exit 1, lint rerun exit 0", "first run of pytest exit 1; rerun did not actually pass",
+            "initially pytest exit 1; docs printed", "pytest exit 0 initially; e2e exit 2",
+            "Stale: passed earlier", "Blocked: no creds", "Not run.", "Pending",
+        ):
+            with self.subTest(bad=bad):
+                self.assertFalse(plan.proven(bad))
+        for good in (
+            "12 passed, 0 failed.", "exited with 2 warnings", "before fix exit 1; after fix exit 0",
+            "first run of pytest exit 1; rerun 12 passed, 0 failed",
+            "found no matches, exit 1", "Waived: owner approved skip",
+        ):
+            with self.subTest(good=good):
+                self.assertTrue(plan.proven(good))
+        self.assertEqual(plan.check_state("FAIL: exit 1"), "failed")
+        self.assertEqual(plan.check_state("lint exit 0; pytest exit 1"), "failed")
+        self.assertEqual(plan.check_state("Stale: 1 match"), "stale")
+        self.assertEqual(plan.check_state("Blocked: waiting"), "blocked")
+        self.assertEqual(plan.check_state("Waived: owner ok"), "waived")
+        self.assertEqual(plan.check_state("Not run."), "pending")
+        self.assertEqual(plan.check_state("12 passed, 0 failed."), "passed")
+
+        path = self.write(fixture())
+        # Refuses recording failing evidence as [x]
+        bad_set = run("set", str(path), "task-docs", "x", "--evidence", "FAIL: exit 1")
+        self.assertEqual(bad_set.returncode, 1)
+        self.assertIn("PF3_DONE_WITHOUT_EVIDENCE", bad_set.stderr)
+
+        # Unified evaluate_plan transitions across states without git
+        self.assertEqual(plan.evaluate_plan(plan.parse(path.read_text(encoding="utf-8")))["state"], "pending")
+        run("set", str(path), "task-docs", "f", "--reason", "blocked on infra")
+        self.assertEqual(plan.evaluate_plan(plan.parse(path.read_text(encoding="utf-8")))["state"], "blocked")
+        run("set", str(path), "task-docs", "x", "--evidence", "1 match")
+        run("reset", str(path), "task-docs", "--stale")
+        self.assertEqual(plan.evaluate_plan(plan.parse(path.read_text(encoding="utf-8")))["state"], "stale")
+        run("set", str(path), "task-docs", "x", "--evidence", "Waived: owner approved")
+        run("set", str(path), "task-parser", "x", "--evidence", "passed")
+        run("set", str(path), "task-parser", "x", "--check", "2", "--evidence", "CI green")
+        run("set", str(path), "validation", "x", "--evidence", "all green")
+        ev = plan.evaluate_plan(plan.parse(path.read_text(encoding="utf-8")))
+        self.assertEqual((ev["state"], ev["built"], ev["complete"]), ("waived", True, True))
+        # Direct failed evidence in file produces state == "failed" and renders ev-failed
+        failed_text = path.read_text(encoding="utf-8").replace("all green", "FAIL: exit 1")
+        ev_fail = plan.evaluate_plan(plan.parse(failed_text))
+        self.assertEqual((ev_fail["state"], ev_fail["built"], ev_fail["complete"]), ("failed", False, False))
+        self.assertIn("ev-failed", plan.render(plan.parse(failed_text)))
+        # Invalid plan (missing criteria) must NEVER report passed/waived or complete
+        invalid_text = re.sub(r"- \[ac-[^\n]*\n(  [^\n]*\n)?", "", path.read_text(encoding="utf-8"))
+        ev_inv = plan.evaluate_plan(plan.parse(invalid_text))
+        self.assertEqual((ev_inv["state"], ev_inv["valid"], ev_inv["complete"]), ("pending", False, False))
 
     def test_header_rules(self) -> None:
         self.assertIn("PF3_TITLE_MISSING", codes(fixture().replace("# Plan: Pagination", "# Pagination")))
@@ -345,6 +419,58 @@ class StateTests(Workspace):
         self.assertEqual(run("status", str(path), "--complete").returncode, 1, "ci check still open")
         run("set", str(path), "task-parser", "x", "--check", "2", "--evidence", "CI green")
         self.assertEqual(run("status", str(path), "--complete").returncode, 0)
+
+    def test_archive_moves_complete_plan_only_and_guards_symlinks(self) -> None:
+        specs = self.dir / "specs"
+        specs.mkdir()
+        path = specs / "demo.plan.md"
+        path.write_text(fixture(), encoding="utf-8")
+        course = specs / "COURSE.md"
+        course.write_bytes(
+            (
+                "# Course\r\n\r\n## Milestones\r\n| Milestone | Status | Spec | Notes |\r\n| --- | --- | --- | --- |\r\n"
+                "| M1 \\| Core | Done | `specs/demo.plan.md`, ./specs/demo.plan.md, demo.plan.md | See specs/demo.plan.md |\r\n\r\n"
+                "## Non-Goals\r\n- Keep `specs/demo.plan.md` reference intact.\r\n"
+            ).encode("utf-8")
+        )
+        # Incomplete plan is refused
+        refused = run("archive", str(path))
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("REFUSED", refused.stderr)
+        self.assertTrue(path.exists())
+        # Non-specs/ path is refused
+        outside = self.write(fixture(), "outside.plan.md")
+        self.assertEqual(run("archive", str(outside)).returncode, 2)
+        # Complete all agent + ci checks
+        run("set", str(path), "task-parser", "x", "--evidence", "passed")
+        run("set", str(path), "task-parser", "x", "--check", "2", "--evidence", "CI green")
+        run("set", str(path), "task-docs", "x", "--evidence", "1 match")
+        run("set", str(path), "validation", "x", "--evidence", "all green")
+        # Symlinked source plan is refused
+        sym_src = specs / "link.plan.md"
+        sym_src.symlink_to(path)
+        self.assertEqual(run("archive", str(sym_src)).returncode, 2)
+        sym_src.unlink()
+        # Symlinked completed/ directory is refused
+        ext_dir = self.dir / "external"
+        ext_dir.mkdir()
+        (specs / "completed").symlink_to(ext_dir)
+        self.assertEqual(run("archive", str(path)).returncode, 2)
+        (specs / "completed").unlink()
+        # Normal archive moves file and updates ONLY Milestone table in COURSE.md
+        archived = run("archive", str(path))
+        self.assertEqual(archived.returncode, 0, archived.stderr)
+        dest = specs / "completed" / "demo.plan.md"
+        self.assertFalse(path.exists())
+        self.assertTrue(dest.is_file())
+        course_bytes = course.read_bytes()
+        self.assertIn(b"\r\n", course_bytes)
+        self.assertNotIn(b"\n", course_bytes.replace(b"\r\n", b""))
+        course_after = course_bytes.decode("utf-8")
+        self.assertIn("| M1 \\| Core | Done | `specs/completed/demo.plan.md`, specs/completed/demo.plan.md, specs/completed/demo.plan.md | See specs/demo.plan.md |", course_after)
+        self.assertIn("- Keep `specs/demo.plan.md` reference intact.", course_after)
+        # Archiving an already archived plan exits 2
+        self.assertEqual(run("archive", str(dest)).returncode, 2)
 
     def test_status_built_needs_a_valid_plan(self) -> None:
         empty = self.write("", "empty.plan.md")
