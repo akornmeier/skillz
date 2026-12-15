@@ -16,6 +16,10 @@ an ad-hoc patch. Guard against scope creep and don't be scared to push back.
 
 - Default: 3 rounds total. Round 1 is full. Later rounds check only
   changed code and open findings.
+- Test-only / docs-only PRs (`test_or_docs_only` from `footprint.py`, `0`
+  production-code lines): cap at 2 rounds (1 finding + 1 confirmation),
+  overriding extension; any blocker or should still open after round 2 ends
+  Stuck, never ships.
 - Extend to 5 only for security, permissions, auth, data loss, or
   state/concurrency, while a blocker or should stays open with evidence. Or when
   the user asks.
@@ -52,9 +56,11 @@ Find the base after `git fetch origin`:
 The change is base to working tree in those paths, with untracked files.
 Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences, folding in any caller-supplied spec/course paths and non-goals.
-Run the [change bar](references/change-bar.md), `scripts/footprint.py --base <base>`
+Run the [change bar](references/change-bar.md), `scripts/footprint.py --base <base> --history 3 --json`
 (with `--paths` when scoped and `--plan <spec>` when a linked plan is supplied),
-and its pre-push checks; put their results and `Footprint:` line in the brief. When `specs/COURSE.md` exists, include an
+and its pre-push checks; put their results and `line` (`Footprint:`) in the brief,
+and read `test_or_docs_only`, `tripwires[*].pause`, and `history` (forwarding
+`history` to Course Check when triggered). When `specs/COURSE.md` exists, include an
 inline `Course:` block with only accepted text (North Star, relevant Non-Goals,
 and touched-area Invariants; never `Inferred` or `> PROPOSED` text). Do not
 send code this change breaks. If the whole diff is non-behavior, stop before
@@ -115,6 +121,9 @@ single-implementation abstraction or pass-through wrapper, ad-hoc branching in a
 busy flow, wrong-layer logic, or violating an accepted Course Non-Goal, Decision,
 or Invariant). Tag each structural finding (delete, reuse, stdlib/native, yagni,
 wrong-layer, spaghetti-branch) and name a concrete replacement; skip vague notes.
+In test/harness/fixture code, only false-pass/false-fail bugs, secret leaks,
+unclosed-resource leaks, or security/data-loss bugs are blocker/should; defensive
+handling of improbable harness failures is a nit.
 nit = rest, including style preferences.
 Reply:
 VERDICT: APPROVE or CHANGES
@@ -125,7 +134,8 @@ DRIFT: ok (<1-line fit note against North Star, Non-Goals, and architecture>) | 
 
 ## 3. Answer findings
 
-Check each finding and severity yourself. Another path, rare case, or
+Check each finding and severity yourself (applying the change bar's test-code
+severity rule to `test/` support and harness files). Another path, rare case, or
 small cost is a nit, whatever label it came with, unless it can cause a
 security hole, data loss, or corrupted state in the intended change. A
 reviewer's blocker or should that you downgrade and the reviewer still
@@ -164,12 +174,13 @@ stops counting. Replacing a reviewer never resets the run's round budget.
 Agreed: every reviewer still in the loop gives APPROVE on the current
 behavior diff, at least the required number of independent providers
 approved, no blocker or should open, no unwaived pause-class tripwire
-(unrequested `new-dep` from `footprint.py` or reviewer `DRIFT: warn`), and no
-concern of your own. A dropped reviewer's open findings stay in the ledger for
-you to resolve. Stuck: a blocker or should stays disputed after two replies,
-a pause-class tripwire stays unwaived, or budget ends. Show the change bar's
-stuck summary. The user decides. Budget end is not approval. Warn-only
-`over-1000` tripwires do not block agreement; surface them in `Footprint:`.
+(`pause: true` from `footprint.py` or reviewer `DRIFT: warn`, per the change
+bar), and no concern of your own. A dropped reviewer's open findings stay in
+the ledger for you to resolve. Stuck: a blocker or should stays disputed after
+two replies, a pause-class tripwire stays unwaived, or budget ends (including
+round 2 on a test-only/docs-only PR). Show the change bar's stuck summary. The
+user decides. Budget end is not approval. Warn-only (`pause: false`) tripwires
+do not block agreement; surface them in `Footprint:`.
 
 Do not push during the loop. Push after agreement only if the user asked
 to push, ship, or update the PR. Report agreement for the reviewed tree.

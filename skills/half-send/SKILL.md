@@ -46,10 +46,12 @@ unreviewed handoff), and not set to merge without the user. If someone else merg
   that this is the actual blocker.
 - **Blocked:** explain what prevents readiness, what you tried, and what is
   needed. Follow full-send's rules for asking the user. A stuck or
-  `UNREVIEWED` sol-loop — or a pause-class systemic tripwire (unrequested
-  runtime dependency or `DRIFT: warn`) — is Blocked, with or without a PR. Hand
-  off with the change bar's stuck summary or unreviewed options; an unreviewed
-  PR stays a draft.
+  `UNREVIEWED` sol-loop, any `full-send` budget/quota stop or Layer-2 Course
+  Check `PAUSE`, or any pause-class tripwire from the change bar (`pause: true`
+  or `DRIFT: warn`, attaching the Course Check note without ever silently
+  waiving Layer-1 pauses even on `PROCEED`) is Blocked, with or without a PR.
+  Hand off with the change bar's stuck summary or unreviewed options; an
+  unreviewed PR stays a draft.
 - **Open proposals:** list unresolved `> PROPOSED` blocks and review requests
   that conflict with the spec or course as decisions left to the user.
 
@@ -59,6 +61,7 @@ Card rendered by `sol-loop` Step 5 (invoking `footprint.py --render-t3` to a
 scratch path outside the repo only if the exit skipped `sol-loop` or the
 publish candidate changed). Report the PR link, final head, verdict, proof,
 `Footprint:`, reviewer outcome, decisions made without asking, docs/plan updated
-(or proposed changes), and remaining risks (including any warn-only `over-1000`
-tripwires; never edit `specs/COURSE.md` solely to log a file-size warning).
+(or proposed changes), and remaining risks (including any warn-only
+`pause: false` tripwires; never edit `specs/COURSE.md` solely to log a
+file-size warning). Prefer a fresh thread per phase/PR across multi-PR runs.
 State whether the PR is still open and unmerged.
