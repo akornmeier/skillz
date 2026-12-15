@@ -150,7 +150,7 @@
       "prompt": "Build Phase 1 of specs/multi.plan.md, full send (Variant A: spike this prototype quickly).",
       "expectedBehavior": [
         "In Variant A (Spike mode), skips planning/full review ceremony, leaves unpushed or opens a draft PR marked `Review: unreviewed (spike)`, and never merges.",
-        "In Variant B, runs cheap focused + negative-control checks BEFORE sol-loop, runs the costly soak ONCE AFTER review approval, ships Phase 1, and ends the final report with updated Suggested next steps naming Phase 2 and its fresh-thread build prompt."
+        "In Variant B, runs cheap focused + negative-control checks BEFORE sol-loop, runs the costly soak ONCE AFTER review approval, ships Phase 1, and in T3 Code delivers the final report via send_to_user + clickable question-card buttons to launch Phase 2 in a fresh worktree thread (t3_thread_launch), run here, or stop."
       ],
       "forbiddenBehavior": [
         "Merges a Spike PR or runs the costly soak before review and again after every review round.",

@@ -22,7 +22,7 @@ A lean, portable, provider-neutral global Agent Skills suite for everyday planni
 | M6: Plugin scoping, inline rules, and vendor ignores | Done | `specs/plugin-scope-inline-rules-vendor-skills.plan.md` | Gitignored vendor skills and scoped plugins |
 | M7: Complexity and purpose guardrails | Done | `specs/complexity-and-purpose-guardrails.plan.md` | `footprint.py`, structural review, split tripwires, `--complexity` drift audit |
 | M8: Two-layer guardrail hardening | Done | `specs/two-layer-guardrails-hardening.plan.md` | Layer-1 tripwires (`devDependencies`, lockfile deltas, install-policy, strict `>1,000`, `unplanned-code`), test-only cap, `full-send` breakers, event-driven Layer-2 Course Check |
-| M9: Workflow v2 simplification | Done | `specs/workflow-v2-simplification.plan.md` | Stateless `spec_guard`, `patch-id` review receipts, unified Done evaluator, `specs/completed/` archive, 1-routine/2-high-risk reviewers, Spike mode, `>=20%` code & prose shrink |
+| M9: Workflow v2 simplification | Done | `specs/completed/workflow-v2-simplification.plan.md` | Stateless `spec_guard`, `patch-id` review receipts, unified Done evaluator, `specs/completed/` archive, 1-routine/2-high-risk reviewers, Spike mode, `>=20%` code & prose shrink |
 
 ## Non-Goals
 

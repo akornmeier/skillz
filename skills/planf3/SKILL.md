@@ -47,6 +47,13 @@ Never hand-edit markers or Evidence; validate after edits. A valid plan is well 
 - **Show a plan:** in T3 Code run `render --target t3 --out <file>` then `html_preview` + `html_render`; with an artifact tool use `--target artifact`; elsewhere use `view`.
 - **Convert legacy plans:** run `plan.py convert specs/*.html` before editing legacy HTML plans, update old `.html` references (`COURSE.md` Spec cells, plan `Refs`/`Status`, docs), and report any kept file with its reason.
 
+## T3 Code Next-Step Buttons
+
+In T3 Code, after finishing a build-ready plan, a plan batch, or a completed plan (`plan.py status <plan> --complete` exit `0`), deliver the full summary/report via `send_to_user` (never repeating it after) and call `unwatch_pull_request` if watching, then present clickable choices via the harness question tool (`ask_question`, `AskUserQuestion`, `request_user_input`, or `request_user_input_async`) and execute **only** the option the user explicitly selects. Outside T3 Code (or if no question tool answers), print plain-text **Suggested next steps** naming the next remaining batch with its concrete fresh-thread `/planf3 build <plan> ...` command, or `plan.py archive <plan>` + a `project-course` drift audit once all phases are done.
+
+- **Next batch available:** confirm the worktree base contains the plan file and any prerequisite batch commits before offering a fresh worktree (`origin/<default>` with `startFromOrigin: true` for merged/independent work, or the local branch with `startFromOrigin: false` for committed unmerged/dependent work such as `half-send`; if the plan or prerequisites are uncommitted, recommend running in this thread or committing first). Offer **(1) Launch `<next batch>` in a fresh worktree thread (Recommended when base has plan + prerequisites)** (on click, call `t3_thread_launch` with that `workspaceStrategy` and the exact `/planf3 build <plan> ...` prompt, then report its `link` verbatim), **(2) Run `<next batch>` in this thread**, and **(3) Stop here**.
+- **All phases complete (`--complete`):** offer **(1) Archive plan to `specs/completed/` and run drift audit (Recommended)** (run `plan.py archive <plan>` and a read-only `project-course` drift audit), **(2) Archive plan only**, and **(3) Leave unarchived**. Never auto-merge an archive commit under `half-send`.
+
 ## Workflows & Resources
 
 | Workflow | Use when | File |
