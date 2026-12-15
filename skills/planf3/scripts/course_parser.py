@@ -108,12 +108,17 @@ def repo_relative(path: str, base_dir: str = "specs") -> str | None:
     return None if path == ".." or path.startswith("../") else path
 
 
+PLAN_DOC = re.compile(r"^(?:specs/(?:completed/)?|completed/)[^/]+\.plan\.md$")
+MD_FRAGMENT = re.compile(r"(\.md)#[^\s`\"'()[\]<>{},;:!?]+", re.I)
+
+
 def adr_links(text: str) -> list[str]:
-    """Decision Log links: Markdown link targets and .md path tokens, never other paths named in prose."""
-    links = [path for match in MD_LINK.finditer(text) for path in path_tokens(match.group(1))]
-    links += [path for path in path_tokens(MD_LINK.sub(" ", text)) if path.lower().endswith(".md")]
+    """Decision Log links: Markdown link targets and .md path tokens, stripping #fragments and excluding plan files."""
+    links = [path for match in MD_LINK.finditer(text) for path in path_tokens(match.group(1).split("#", 1)[0])]
+    inline = MD_FRAGMENT.sub(r"\1", MD_LINK.sub(" ", text))
+    links += [path for path in path_tokens(inline) if path.lower().endswith(".md")]
     canonical = (repo_relative(path) for path in links)
-    return list(dict.fromkeys(path for path in canonical if path))
+    return list(dict.fromkeys(path for path in canonical if path and not PLAN_DOC.match(path)))
 
 
 def match_protected_path(changed_path: str, boundary: str) -> bool:

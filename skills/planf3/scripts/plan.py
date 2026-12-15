@@ -6,6 +6,7 @@
   status    summarize progress; --built and --complete exit 1 until done
   set       record a result: x with evidence, or f with a reason
   reset     reopen a task; --stale marks its evidence stale
+  archive   move a completed plan to specs/completed/<name>.plan.md
   render    write the HTML review view (--target file, t3 or artifact)
   view      write the review view and open it in the browser
   convert   turn legacy HTML plans into <stem>.plan.md, keeping any that is not a plan or would not validate
@@ -34,7 +35,19 @@ VIEW = HERE.parent / "templates" / "view.html"
 SUFFIX = ".plan.md"
 TAGS = ("agent", "ci", "owner", "post-merge")
 MARKERS = {" ": "Open", "x": "Done", "f": "Failed"}
-UNPROVEN = ("not run", "stale:", "deferred:")
+UNPROVEN = ("not run", "pending", "deferred:")
+MAX_PLAN_LINES = 200
+DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ][\d:.Z+-]+)?\s*[:,-]?\s*")
+FAIL_PREFIX = re.compile(r"^(?:fail|failed|error)(?:\b|[:\s-])", re.I)
+UPPER_FAIL = re.compile(r"\bFAIL(?:ED|URES?)?\b")
+NONZERO_FAILED_COUNT = re.compile(r"\b[1-9]\d*\s+(?:tests?\s+)?fail(?:ed|ures?)\b", re.I)
+EXIT_CODE = re.compile(r"\b(?:exit(?:ed|s)?(?:\s+(?:code|status|with\s+(?:code|status)))?|rc\s*=)\s*:?\s*(\d+)\b", re.I)
+RETRY_BEFORE = re.compile(r"\b(?:before\s+(?:fix|repair|edit\w*)|first\s+run|initially|prior\s+run)\b", re.I)
+RETRY_AFTER = re.compile(r"(?:^|[;,]\s*|\bthen\s+)(?:(?:the|it)\s+)?(?:after\s+(?:fix|repair|rmdir|add\w*|edit\w*|updating)|rerun|re-run|now\s+\w+)\b", re.I)
+PASSED_COUNT = re.compile(r"\b[1-9]\d*\s+(?:tests?\s+)?passed\b", re.I)
+ZERO_FAILED = re.compile(r"\b0\s+fail(?:ed|ures?)\b", re.I)
+PROSE_EXIT_PREFIX = re.compile(r"\b(?:cover|covers|verif(?:y|ies)|propagate\s+to)\s+$", re.I)
+EXPECTED_NO_MATCH = re.compile(r"\b(?:no\s+match(?:es)?|matches\s+nothing|zero\s+matches|0\s+matches)\b", re.I)
 START, FINISH = "[planf3:build-start]", "[planf3:build-finish]"
 
 TITLE = re.compile(r"^# Plan:\s*(\S.*?)\s*$")
@@ -73,7 +86,7 @@ class Check:
 
     @property
     def proven(self) -> bool:
-        return proven(self.evidence)
+        return proven(self.evidence, self.expect)
 
 
 @dataclass
@@ -151,9 +164,62 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def proven(text: str | None) -> bool:
+def _split_clauses(text: str) -> list[str]:
+    clauses, start, depth = [], 0, 0
+    for i, ch in enumerate(text):
+        depth += 1 if ch == "(" else (-1 if ch == ")" and depth > 0 else 0)
+        if depth == 0 and (ch in ";\n" or (ch == "." and text[i + 1:i + 2] == " ")):
+            clauses.append(text[start:i + 1].strip())
+            start = i + 1
+    if text[start:].strip():
+        clauses.append(text[start:].strip())
+    return clauses or [text]
+
+
+def _clause_passed(clause: str, prior_zero: bool = False) -> bool:
+    if re.search(r"\b(?:pending|not run|not|never|didn'?t)\b", clause, re.I) or NONZERO_FAILED_COUNT.search(clause):
+        return False
+    if re.search(r"\bfail(?:ed|s|ure)?\b", clause, re.I) and not ZERO_FAILED.search(clause):
+        return False
+    codes = [int(m.group(1)) for m in EXIT_CODE.finditer(clause) if clause[:m.start()].count("(") <= clause[:m.start()].count(")")]
+    return (0 in codes and all(c == 0 for c in codes)) or (not codes and (bool(PASSED_COUNT.search(clause)) or prior_zero))
+
+
+def check_state(text: str | None, expect: str | None = None) -> str:
+    """Pure-filesystem check state: pending | passed | failed | blocked | waived | stale."""
     value = (text or "").strip()
-    return bool(value) and not value.lower().startswith(UNPROVEN)
+    if not value:
+        return "pending"
+    low = value.lower()
+    for prefix, state in (("stale:", "stale"), ("blocked:", "blocked"), ("waived:", "waived"), ("waiver:", "waived")):
+        if low.startswith(prefix):
+            return state
+    if low.startswith(UNPROVEN):
+        return "pending"
+    if FAIL_PREFIX.match(DATE_PREFIX.sub("", value)) or UPPER_FAIL.search(value):
+        return "failed"
+    expected_codes, clauses = {int(m.group(1)) for m in EXIT_CODE.finditer(expect or "")}, _split_clauses(value)
+    in_p = lambda s, p: s[:p].count("(") > s[:p].count(")")
+    any_zero = any(int(m.group(1)) == 0 and not in_p(c, m.start()) for c in clauses for m in EXIT_CODE.finditer(c))
+    for idx, clause in enumerate(clauses):
+        c_zero = any(int(m.group(1)) == 0 and not in_p(clause, m.start()) for m in EXIT_CODE.finditer(clause))
+        no_match, retry = bool(EXPECTED_NO_MATCH.search(clause)), RETRY_BEFORE.search(clause)
+        after = RETRY_AFTER.search(clause, retry.end()) if retry else None
+        prior_zero = any(int(m.group(1)) == 0 and not in_p(c, m.start()) for c in clauses[:idx] for m in EXIT_CODE.finditer(c))
+        retry_ok = bool(retry and (bool(after and _clause_passed(clause[after.start():], prior_zero)) or any(RETRY_AFTER.match(c) and _clause_passed(c, prior_zero) for c in clauses[idx + 1:])))
+        retry_end = after.start() if after else len(clause)
+        for m in EXIT_CODE.finditer(clause):
+            code = int(m.group(1))
+            if code == 0 or code in expected_codes or (code == 1 and no_match) or (c_zero and in_p(clause, m.start())) or (any_zero and PROSE_EXIT_PREFIX.search(clause[:m.start()])) or (retry_ok and retry.start() <= m.start() < retry_end):
+                continue
+            return "failed"
+        if any(not (retry_ok and retry.start() <= m.start() < retry_end) for m in NONZERO_FAILED_COUNT.finditer(clause)):
+            return "failed"
+    return "passed"
+
+
+def proven(text: str | None, expect: str | None = None) -> bool:
+    return check_state(text, expect) in ("passed", "waived")
 
 
 # ---------------------------------------------------------------- parse
@@ -338,7 +404,8 @@ def compare_previous(plan: Plan, previous: Plan, diagnostics: list) -> None:
                                           f"{key} {change} without a new amendment naming it with a reason"))
 
 
-def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = None) -> list[Diagnostic]:
+def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = None,
+             include_warnings: bool = False) -> list[Diagnostic]:
     diagnostics = list(plan.problems)
 
     def add(line: int, code: str, message: str) -> None:
@@ -388,6 +455,10 @@ def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = 
                 add(check.line, "PF3_CHECK_FIELD", "a Check needs '- Expect: ...'")
             if not (check.evidence or "").strip():
                 add(check.line, "PF3_CHECK_FIELD", "a Check needs '- Evidence: ...' (start with 'Not run.')")
+        if include_warnings and len(plan.lines) > MAX_PLAN_LINES:
+            diagnostics.append(Diagnostic(1, "PF3_PLAN_LONG",
+                                          f"plan has {len(plan.lines)} lines (recommended <= {MAX_PLAN_LINES})",
+                                          severity="warning"))
         if repo_root is not None and not any(task.marker == "x" for task in plan.tasks):
             root = repo_root.resolve()
             for task, token in existing_paths(plan):
@@ -413,15 +484,30 @@ def previous_from_git(path: Path) -> str | None:
 
 # ---------------------------------------------------------------- state
 
-def checks_state(plan: Plan) -> dict:
-    tasks = plan.tasks
-    handoff = [(task, check) for task in tasks for check in task.checks if check.tag in ("owner", "post-merge")]
-    handoff += [(None, check) for check in plan.validation if check.tag in ("owner", "post-merge")]
-    open_validation = [check for check in plan.validation if check.tag == "agent" and not check.proven]
-    ci_open = [check for check in plan.checks if check.tag == "ci" and not check.proven]
-    built = all(task.marker == "x" for task in tasks) and not open_validation
-    return {"built": built, "complete": built and not ci_open, "open_validation": open_validation,
-            "ci_open": ci_open, "handoff": handoff}
+def evaluate_plan(plan: Plan) -> dict:
+    """Pure-filesystem (zero-git) unified completion evaluator for plan.py, check_drift.py, and finish-line."""
+    task_results = []
+    for task in plan.tasks:
+        checks = [{"tag": c.tag, "command": c.command, "state": check_state(c.evidence, c.expect)} for c in task.checks]
+        a_st = [item["state"] for item in checks if item["tag"] == "agent"]
+        t_st = ("blocked" if task.marker == "f" else "failed" if "failed" in a_st else "stale" if "stale" in a_st
+                else "blocked" if "blocked" in a_st else ("waived" if "waived" in a_st else "passed")
+                if (task.marker == "x" and all(s in ("passed", "waived") for s in a_st)) else "pending")
+        task_results.append({"id": task.id, "marker": task.marker, "state": t_st, "checks": checks})
+
+    val_results = [{"tag": c.tag, "command": c.command, "state": check_state(c.evidence, c.expect)} for c in plan.validation]
+    enforced = ([t["state"] for t in task_results] + [c["state"] for t in task_results for c in t["checks"] if c["tag"] in ("agent", "ci")]
+                + [c["state"] for c in val_results if c["tag"] in ("agent", "ci")])
+    handoff = [(t, c) for t in plan.tasks for c in t.checks if c.tag in ("owner", "post-merge")] + [(None, c) for c in plan.validation if c.tag in ("owner", "post-merge")]
+    open_val = [c for c in plan.validation if c.tag == "agent" and not c.proven]
+    ci_open = [c for c in plan.checks if c.tag == "ci" and not c.proven]
+    checks_built = bool(plan.tasks) and all(t["state"] in ("passed", "waived") for t in task_results) and not open_val
+    checks_complete = checks_built and not ci_open
+    valid = not any(item.severity == "error" for item in validate(plan))
+    overall = ("failed" if "failed" in enforced else "blocked" if "blocked" in enforced else "stale" if "stale" in enforced
+               else ("waived" if "waived" in enforced else "passed") if (valid and checks_complete) else "pending")
+    return {"state": overall, "valid": valid, "built": valid and checks_built, "complete": valid and checks_complete,
+            "tasks": task_results, "validation": val_results, "open_validation": open_val, "ci_open": ci_open, "handoff": handoff}
 
 
 def one_line(text: str) -> str:
@@ -443,8 +529,8 @@ def drop_continuation(lines: list, index: int, ops: dict) -> None:
 
 
 def save_if_clean(path: Path, before: str, after: str) -> int:
-    known = {(item.code, item.message) for item in validate(parse(before))}
-    fresh = [item for item in validate(parse(after)) if (item.code, item.message) not in known]
+    known = {(item.code, item.message) for item in validate(parse(before)) if item.severity == "error"}
+    fresh = [item for item in validate(parse(after)) if item.severity == "error" and (item.code, item.message) not in known]
     if fresh:
         for item in fresh:
             print(f"{item.code} {path}:{item.line} {item.severity}: {item.message}", file=sys.stderr)
@@ -519,10 +605,13 @@ def blocks(lines: list) -> str:
     return "\n".join(out)
 
 
+EV_CLASS = {"passed": "done", "waived": "done", "stale": "stale", "failed": "failed", "blocked": "failed", "pending": "pending"}
+
+
 def render_checks(checks: list) -> str:
     rows = []
     for check in checks:
-        state = "stale" if (check.evidence or "").startswith("Stale:") else "done" if check.proven else "pending"
+        state = EV_CLASS[check_state(check.evidence, check.expect)]
         rows.append(f'<div class="check"><div class="check-head"><span class="pill">{html.escape(check.tag)}</span>'
                     f'<span class="cmd">{inline(check.command)}</span></div><dl>'
                     f'<dt>Expect</dt><dd>{inline(check.expect or "")}</dd>'
@@ -550,7 +639,7 @@ def render(plan: Plan, target: str = "file", today: str | None = None) -> str:
     tasks = plan.tasks
     served = {key: [task for task in tasks if key in task.serves] for key in plan.criteria}
     serving = {key: {task.id for task in value} for key, value in served.items()}
-    state = checks_state(plan)
+    state = evaluate_plan(plan)
     done = sum(task.marker == "x" for task in tasks)
     failed = sum(task.marker == "f" for task in tasks)
     agent = sum(check.tag == "agent" for check in plan.checks)
@@ -833,7 +922,7 @@ def cmd_validate(args) -> int:
     text = read(path)
     previous = read(args.previous) if args.previous else previous_from_git(path)
     root = args.repo_root.resolve() if args.repo_root else None
-    return report(path, validate(parse(text), parse(previous) if previous else None, root), args.json)
+    return report(path, validate(parse(text), parse(previous) if previous else None, root, include_warnings=True), args.json)
 
 
 def cmd_next(args) -> int:
@@ -842,7 +931,7 @@ def cmd_next(args) -> int:
     out += [f"{key}: {value}" for key, value in plan.fields.items()]
     task = next((t for t in plan.tasks if t.marker == " "), None)
     if task is None:
-        state = checks_state(plan)
+        state = evaluate_plan(plan)
         out += ["", "No open tasks."]
         if state["open_validation"]:
             out += ["Validation checks without evidence (record with: set <plan> validation x --check N --evidence ...):"]
@@ -858,14 +947,13 @@ def cmd_next(args) -> int:
 
 def cmd_status(args) -> int:
     plan = parse(read(args.plan))
-    state = checks_state(plan)
-    if any(item.severity == "error" for item in validate(plan)):
-        state["built"] = state["complete"] = False
+    state = evaluate_plan(plan)
     tasks = plan.tasks
     summary = {
-        "plan": str(args.plan), "status": plan.status,
+        "plan": str(args.plan), "status": plan.status, "state": state["state"],
         "phases": [{"phase": p.number, "name": p.name, "done": sum(t.marker == "x" for t in p.tasks), "tasks": len(p.tasks)}
                    for p in plan.phases],
+        "tasks": {t["id"]: t["state"] for t in state["tasks"]},
         "open": [t.id for t in tasks if t.marker == " "],
         "failed": {t.id: t.blocked for t in tasks if t.marker == "f"},
         "validation_open": [c.command for c in state["open_validation"]],
@@ -883,7 +971,7 @@ def cmd_status(args) -> int:
         lines += [f"Validation without evidence: {c}" for c in summary["validation_open"]]
         lines += [f"CI pending: {c}" for c in summary["ci_open"]]
         lines += [f"Handoff ({h['tag']}, {h['task']}): {h['check']}" for h in summary["handoff"]]
-        lines += [f"Built: {'yes' if state['built'] else 'no'}; complete: {'yes' if state['complete'] else 'no'}"]
+        lines += [f"Built: {'yes' if state['built'] else 'no'}; complete: {'yes' if state['complete'] else 'no'}; state: {state['state']}"]
         print("\n".join(lines))
     if args.complete:
         return 0 if state["complete"] else 1
@@ -958,6 +1046,65 @@ def cmd_reset(args) -> int:
         evidence_ops(lines, [(c, f"Stale: {one_line(c.evidence)}") for c in task.checks if c.proven], ops)
     path.write_text(apply(lines, ops), encoding="utf-8")
     print(f"{task.id}: reopened{' with stale evidence' if args.stale else ''} in {path}")
+    return 0
+
+
+def _rewrite_course_milestone_spec(course_path: Path, filename: str, new_rel: str) -> bool:
+    """Update only Milestone table Spec cells resolving to specs/<filename> without touching Notes or governed sections."""
+    if not course_path.is_file() or course_path.is_symlink():
+        return False
+    pat = re.compile(rf"(?<![\w/.-])(?:\./)?(?:specs/)?{re.escape(filename)}(?![\w/.-])")
+    lines = course_path.read_bytes().decode("utf-8").splitlines(keepends=True)
+    in_ms, spec_col, changed, out = False, None, False, []
+    for line in lines:
+        s = line.strip()
+        if s.startswith("## "):
+            in_ms, spec_col = "milestone" in s.lower(), None
+        elif in_ms and s.startswith("|"):
+            nl = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+            parts = re.split(r"(?<!\\)\|", line.rstrip("\r\n"))
+            if spec_col is None:
+                spec_col = next((i for i, c in enumerate(parts) if c.strip().strip("`*_ ").lower().startswith("spec")), -1)
+            elif 0 < spec_col < len(parts) and not re.fullmatch(r"[\s:-]+", parts[spec_col]):
+                updated = pat.sub(new_rel, parts[spec_col])
+                if updated != parts[spec_col]:
+                    parts[spec_col], changed = updated, True
+                    line = "|".join(parts) + nl
+        out.append(line)
+    if changed:
+        course_path.write_bytes("".join(out).encode("utf-8"))
+    return changed
+
+
+def cmd_archive(args) -> int:
+    raw = args.plan
+    if raw.is_symlink() or raw.parent.is_symlink() or not raw.name.endswith(SUFFIX):
+        return fail(f"{raw}: archive requires a non-symlink {SUFFIX} plan")
+    specs_dir = raw.parent.resolve()
+    if specs_dir.name == "completed":
+        return fail(f"{raw} is already archived in completed/")
+    if specs_dir.name != "specs":
+        return fail(f"{raw}: archive requires a direct specs/<name>{SUFFIX} path")
+    path = specs_dir / raw.name
+    if path.is_symlink():
+        return fail(f"{path}: refusing to archive a symlink")
+    state = evaluate_plan(parse(read(path)))
+    if not state["complete"]:
+        print(f"REFUSED: {path} is not complete (state={state['state']}; built={state['built']}, complete={state['complete']})", file=sys.stderr)
+        return 1
+    completed_dir = specs_dir / "completed"
+    dest = completed_dir / path.name
+    if completed_dir.is_symlink() or dest.exists() or dest.is_symlink():
+        return fail(f"{dest}: destination already exists or completed/ is a symlink")
+    completed_dir.mkdir(exist_ok=True)
+    if completed_dir.resolve() != specs_dir / "completed":
+        return fail(f"{completed_dir}: destination escapes specs/completed/")
+    path.rename(dest)
+    old_rel, new_rel = f"specs/{path.name}", f"specs/completed/{path.name}"
+    updated = _rewrite_course_milestone_spec(specs_dir / "COURSE.md", path.name, new_rel)
+    print(f"ARCHIVED: {path} -> {dest}")
+    if updated:
+        print(f"UPDATED: specs/COURSE.md ({old_rel} -> {new_rel})")
     return 0
 
 
@@ -1106,6 +1253,7 @@ def main(argv: list | None = None) -> int:
     sub = command("reset", cmd_reset)
     sub.add_argument("task")
     sub.add_argument("--stale", action="store_true", help="prefix recorded evidence with 'Stale:'")
+    command("archive", cmd_archive)
     sub = command("render", cmd_render)
     sub.add_argument("--out", type=Path)
     sub.add_argument("--target", choices=("file", "t3", "artifact"), default="file")

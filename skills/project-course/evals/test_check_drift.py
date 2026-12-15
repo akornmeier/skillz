@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_drift.py"
 SPEC = importlib.util.spec_from_file_location("check_drift", SCRIPT)
@@ -192,10 +193,12 @@ class CheckDriftTests(unittest.TestCase):
 
     def test_completed_plan_missing_criteria_fails(self) -> None:
         self.repo.spec("done.plan.md", md_plan(markers=("x",), criteria=False))
+        self.repo.course(milestones="| M1 | Done | specs/done.plan.md | — |")
         code, result = self.run_check()
         self.assertEqual(code, 1)
-        self.assertEqual(self.classification(result, "done.plan.md"), "completed")
+        self.assertEqual(self.classification(result, "done.plan.md"), "active")
         self.assertIn("PF3_CRITERIA_MISSING", self.codes(result, "failures"))
+        self.assertIn("milestone-done-mismatch", self.codes(result, "warnings"))
 
     def test_retired_plan_via_appended_forward_refs(self) -> None:
         self.repo.spec("old.html", plan(forward="None; Retired: replaced by the new flow",
@@ -363,6 +366,68 @@ class CheckDriftTests(unittest.TestCase):
         self.assertEqual(course_parser.protected_paths(course), ["docs/adr/0001-one.md", "docs/adr/0002-two.md"])
         self.assertEqual(course_parser.adr_links("[ADR](./../docs/adr/0001-one.md) `../../outside.md`"),
                          ["docs/adr/0001-one.md"])
+
+    def test_anchored_adr_links_and_plan_exclusion(self) -> None:
+        (self.repo.root / "docs").mkdir(parents=True)
+        (self.repo.root / "docs" / "decisions.md").write_text("# Decisions\n\n## D-003\n", encoding="utf-8")
+        self.repo.spec("active.plan.md", md_plan())
+        completed_dir = self.repo.root / "specs" / "completed"
+        completed_dir.mkdir()
+        (completed_dir / "old.plan.md").write_text(md_plan(markers=("x",)), encoding="utf-8")
+        self.repo.course(
+            milestones="| M1 | Active | specs/active.plan.md | — |\n| M2 | Done | specs/completed/old.plan.md | — |",
+            decisions="| D-001 | 2026-01-01 | Accepted | See [D-003](docs/decisions.md#d-003) and specs/active.plan.md | "
+                      "`docs/decisions.md#extra`, specs/completed/old.plan.md |",
+        )
+        code, result = self.run_check()
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["certain"]["failures"], [])
+        course = course_parser.parse_course((self.repo.root / "specs" / "COURSE.md").read_text(encoding="utf-8"))
+        self.assertEqual(course_parser.protected_paths(course), ["docs/decisions.md"])
+        self.assertEqual(
+            course_parser.adr_links("[D-003](docs/decisions.md#d-003) `specs/demo.plan.md` [p](specs/completed/done.plan.md)"),
+            ["docs/decisions.md"],
+        )
+
+    def test_specs_completed_archive_and_unified_evaluator_zero_git(self) -> None:
+        completed_dir = self.repo.root / "specs" / "completed"
+        completed_dir.mkdir()
+        # Completed archived plan with moved file linked from Done milestone passes cleanly
+        (completed_dir / "done.plan.md").write_text(md_plan(markers=("x",), files="src/moved.py"), encoding="utf-8")
+        # Active plan with all tasks [x] but open Validation check is NOT complete per evaluate_plan
+        open_val = md_plan(markers=("x",)) + "\n## Validation\n\n- Check (agent): `make check`\n- Expect: exit 0.\n- Evidence: Not run.\n"
+        self.repo.spec("open-val.plan.md", open_val)
+        self.repo.course(
+            milestones="| M1 | Done | specs/completed/done.plan.md | — |\n"
+                       "| M2 | Active | specs/open-val.plan.md | — |",
+        )
+        with mock.patch("subprocess.run", side_effect=AssertionError("check_drift must not run subprocesses")), \
+             mock.patch("subprocess.Popen", side_effect=AssertionError("check_drift must not spawn processes")):
+            code, result = check_drift.run(self.repo.root, complexity=True)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["certain"]["failures"], [])
+        self.assertEqual(result["certain"]["warnings"], [])
+        self.assertEqual(self.classification(result, "completed/done.plan.md"), "completed")
+        self.assertEqual(self.classification(result, "open-val.plan.md"), "active")
+
+        # Unfinished active plan placed inside specs/completed/ must fail
+        (completed_dir / "wip.plan.md").write_text(md_plan(markers=(" ",)), encoding="utf-8")
+        code2, result2 = self.run_check()
+        self.assertEqual(code2, 1)
+        self.assertIn("archived-plan-unfinished", self.codes(result2, "failures"))
+
+    def test_archive_then_check_drift_round_trip(self) -> None:
+        self.repo.spec("shipped.plan.md", md_plan(markers=("x",), files="src/moved.py"))
+        self.repo.course(milestones="| M1 | Done | `specs/shipped.plan.md` | — |")
+        plan_script = Path(__file__).resolve().parents[2] / "planf3" / "scripts" / "plan.py"
+        archived = subprocess.run([sys.executable, str(plan_script), "archive", str(self.repo.root / "specs" / "shipped.plan.md")],
+                                  capture_output=True, text=True, check=False)
+        self.assertEqual(archived.returncode, 0, archived.stderr)
+        code, result = self.run_check()
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["certain"]["failures"], [])
+        self.assertEqual(result["certain"]["warnings"], [])
+        self.assertEqual(self.classification(result, "completed/shipped.plan.md"), "completed")
 
     def test_decision_acceptance_comes_from_the_row_status_only(self) -> None:
         (self.repo.root / "docs" / "adr").mkdir(parents=True)
