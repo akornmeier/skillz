@@ -25,7 +25,7 @@ except ModuleNotFoundError:  # Python 3.9-3.10
 
 RENDER_PATH = Path(__file__).resolve().with_name("footprint_render.py")
 COURSE_PARSER_PATH = Path(__file__).resolve().parents[2] / "planf3" / "scripts" / "course_parser.py"
-MAX_LOCKFILE_PKGS, MAX_OVERSIZED_GROWTH, HIGH_RISK_BEHAVIOR_LINES = 25, 150, 800
+MAX_LOCKFILE_PKGS, HIGH_RISK_BEHAVIOR_LINES = 25, 800
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "pipfile.lock", "go.sum", "gemfile.lock", "package.resolved", "composer.lock"}
 INSTALL_POLICY_NAMES = {"pnpm-workspace.yaml", ".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "uv.toml", "pip.conf", "rust-toolchain", "rust-toolchain.toml"}
 AGENT_INSTRUCTION_NAMES = {"skill.md", "agents.md", "claude.md"}
@@ -393,20 +393,6 @@ def _pre_auth_path(rel: str, pre_auth: set[str]) -> bool:
     return posixpath.normpath(rel) in pre_auth
 
 
-def compute_recent_history(root: Path, base_sha: str, count: int) -> dict:
-    commits: list[dict] = []
-    for rec in run_git(root, "log", f"-n{count}", "--first-parent", "-m", "--no-renames", "--numstat", "--format=%x1e%H%x1f%s", base_sha).stdout.decode("utf-8", errors="replace").split("\x1e"):
-        if not (rec := rec.strip("\r\n")):
-            continue
-        lines, counts = rec.splitlines(), {"behavior": 0, "test": 0, "doc": 0}
-        head = lines[0].split("\x1f", 1)
-        for row in lines[1:]:
-            if len(parts := row.split("\t", 2)) == 3 and (cls := classify_path(parts[2])) in counts:
-                counts[cls] += (int(parts[0]) if parts[0].isdigit() else 0) + (int(parts[1]) if parts[1].isdigit() else 0)
-        commits.append({"sha": head[0][:7], "subject": head[1] if len(head) > 1 else "", "prod_lines": counts["behavior"], "test_lines": counts["test"], "doc_lines": counts["doc"]})
-    return {"commits": commits, "zero_prod_streak": next((i for i, c in enumerate(commits) if c["prod_lines"] != 0), len(commits))}
-
-
 def build_tripwires(new_deps: list[dict], new_dev_deps: list[dict], lockfile_deltas: list[dict], install_policy: list[str], oversized: list[dict], unplanned_code: list[str], shortcuts: list[dict], max_lines: int) -> list[dict]:
     stag = f"over-{max_lines}"
     return (
@@ -414,7 +400,7 @@ def build_tripwires(new_deps: list[dict], new_dev_deps: list[dict], lockfile_del
         + [{"kind": "new-dev-dep", "pause": True, "detail": f"{d['name']} ({d['manifest']})", "label": f"new-dev-dep({d['name']})"} for d in new_dev_deps]
         + [{"kind": "lockfile-delta", "pause": True, "detail": f"{lf['file']}: +{lf['delta']} pkgs", "label": f"lockfile-delta({lf['file']}: +{lf['delta']} pkgs)"} for lf in lockfile_deltas]
         + [{"kind": "install-policy", "pause": True, "detail": p, "label": f"install-policy({p})"} for p in install_policy]
-        + [{"kind": stag, "pause": (o["kind"] == "crossed" or o["after"] - o["before"] > MAX_OVERSIZED_GROWTH), "detail": f"{o['file']}: {o['before']}->{o['after']}", "label": f"{stag}({o['file']}: {o['before']}->{o['after']})"} for o in oversized]
+        + [{"kind": stag, "pause": False, "detail": f"{o['file']}: {o['before']}->{o['after']}", "label": f"{stag}({o['file']}: {o['before']}->{o['after']})"} for o in oversized]
         + [{"kind": "unplanned-code", "pause": True, "detail": c, "label": f"unplanned-code({c})"} for c in unplanned_code]
         + [{"kind": "shortcut-no-trigger", "pause": False, "detail": f"{s['file']}:{s['line']}", "label": f"shortcut-no-trigger({s['file']}:{s['line']})"} for s in shortcuts if not s["has_trigger"]]
     )
@@ -433,12 +419,12 @@ def render_t3_html(result: dict, reviewers: list[dict] | None = None, fixes: str
         raise InputError(str(exc)) from exc
 
 
-def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max_lines: int = 1000, plan_path: Path | None = None, phase: int | None = None, history_count: int = 0) -> dict:
+def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max_lines: int = 1000, plan_path: Path | None = None, phase: int | None = None) -> dict:
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise InputError(f"repo root is not a readable directory: {root}")
-    if max_lines < 0 or history_count < 0 or (phase is not None and (phase < 1 or plan_path is None)):
-        raise InputError("invalid --max-lines, --history, or --phase (must be >= 1 with --plan)")
+    if max_lines < 0 or (phase is not None and (phase < 1 or plan_path is None)):
+        raise InputError("invalid --max-lines or --phase (must be >= 1 with --plan)")
 
     base_sha = run_git(root, "rev-parse", "--verify", f"{base}^{{commit}}").stdout.decode("utf-8").strip()
     pathspec = ["--", *paths] if paths else []
@@ -500,14 +486,13 @@ def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max
     behavior_lines, test_lines, doc_lines = counts["behavior"], counts["test"], counts["doc"]
     tripwires = build_tripwires(new_deps, new_dev_deps, lockfile_deltas, install_policy, oversized, unplanned_code, shortcuts, max_lines)
     course_info, areas = compute_course_context(root, file_stats)
-    history = compute_recent_history(root, base_sha, history_count) if history_count > 0 else None
     return {
         "base": base_sha, "added": added, "deleted": deleted, "net": net, "files_changed": len(touched), "new_files": new_files,
         "new_deps": new_deps, "new_dev_deps": new_dev_deps, "lockfile_deltas": lockfile_deltas, "install_policy_hits": install_policy,
         "unplanned_code": unplanned_code, "waivers": waivers, "behavior_lines": behavior_lines, "test_lines": test_lines, "doc_lines": doc_lines,
         "high_risk_size": behavior_lines > HIGH_RISK_BEHAVIOR_LINES, "test_or_docs_only": behavior_lines == 0 and (test_lines > 0 or doc_lines > 0),
         "oversized_files": oversized, "shortcuts": shortcuts, "tripwires": tripwires, "areas": areas, "course": course_info,
-        "plan_drift": plan_drift, "history": history, "line": _RENDER.format_footprint_line(added, deleted, net, len(touched), len(new_files), new_deps, tripwires),
+        "plan_drift": plan_drift, "line": _RENDER.format_footprint_line(added, deleted, net, len(touched), len(new_files), new_deps, tripwires),
     }
 
 
@@ -517,7 +502,6 @@ def main(argv: list[str] | None = None) -> int:
         ("--base", {"required": True, "help": "git base commit or ref"}), ("--repo-root", {"type": Path, "default": Path("."), "help": "repository root"}),
         ("--paths", {"nargs": "*", "help": "optional repo-relative paths"}), ("--max-lines", {"type": int, "default": 1000, "help": "file line threshold (0 disables)"}),
         ("--plan", {"type": Path, "help": "optional planf3 .plan.md file"}), ("--phase", {"type": int, "help": "optional 1-based phase number within --plan"}),
-        ("--history", {"type": int, "default": 0, "help": "summarize last N first-parent commits on base (removed in Phase 2 with D-006)"}),
         ("--reviewer", {"action": "append", "default": [], "help": 'repeatable "model|verdict|note"'}),
         ("--fixes", {"help": "summary of review findings fixed or deferred"}), ("--markdown", {"action": "store_true", "help": "print <details> on warnings/waivers/protected hits"}),
         ("--render-t3", {"type": Path, "help": "write on-demand T3 HTML Drift Card to path"}), ("--json", {"action": "store_true", "dest": "json_output", "help": "print structured JSON"}),
@@ -525,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument(flag, **kw)
     args = p.parse_args(argv)
     try:
-        result = compute_footprint(args.repo_root, args.base, args.paths, args.max_lines, plan_path=args.plan, phase=args.phase, history_count=args.history)
+        result = compute_footprint(args.repo_root, args.base, args.paths, args.max_lines, plan_path=args.plan, phase=args.phase)
         revs = parse_reviewers(args.reviewer)
         if args.render_t3 is not None:
             out_path = args.render_t3.expanduser()

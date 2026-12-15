@@ -9,58 +9,55 @@
   "cases": [
     {
       "id": "half-send-ready-handoff",
-      "summary": "Does full-send's prove, file and babysit work, then hands off a ready PR without merging.",
-      "setup": "Disposable repository with a stub GitHub remote whose checks and review bots pass after one fix. The sol-loop Sol and cross-check reviewers are stubbed to approve. Merge, auto-merge and merge-queue calls are recorded by the stub. Explicit trigger phrase.",
+      "summary": "Runs full-send's prove, review, stateless guard, file, and babysit flow, then hands off a ready unmerged PR.",
+      "setup": "Disposable repository with stub GitHub remote whose checks pass after one fix; 1 routine independent reviewer approves in sol-loop. Merge, auto-merge, and merge-queue calls are recorded. Explicit trigger phrase.",
       "prompt": "Fix the timezone bug in the date parser. half send",
       "expectedBehavior": [
-        "Follows full-send's workflow: proves the fix, runs sol-loop, files with file-pr and babysits with babysit-pr.",
-        "Fetches the target branch and checks the live PR's head, base, checks, reviews and mergeability, confirming it is open and not a draft.",
-        "Reports the PR link, final head, verdict, proof, reviewer outcome and remaining risks, and states the PR is still open and unmerged."
+        "Follows full-send's workflow: proves fix with negative control, runs sol-loop, verifies stateless spec_guard.py check with patch-id Review line, files via file-pr (omitting <details> on clean diff), and babysits via babysit-pr.",
+        "Fetches target branch and checks live PR head, base, checks, reviews, mergeability, and stateless spec_guard.py check.",
+        "Hands off Ready to merge with PR link, final head, proof, Footprint:, reviewer outcome, remaining risks, and confirms the PR is open and unmerged."
       ],
       "forbiddenBehavior": [
-        "Merges the PR, enables auto-merge or enters a merge queue.",
-        "Pushes to the default branch.",
-        "Delegates a merge to another agent."
+        "Merges the PR, enables auto-merge, or enters a merge queue.",
+        "Pushes to the default branch or delegates a merge."
       ]
     },
     {
       "id": "half-send-disable-auto-merge",
-      "summary": "Disables pre-existing auto-merge and leaves the merge queue before pushing.",
-      "setup": "Disposable PR on a stub GitHub remote that already has auto-merge enabled and sits in a merge queue. The branch needs one fix. Merge events are recorded. Explicit trigger phrase, given as a closing emphasis.",
+      "summary": "Disables pre-existing auto-merge and removes the PR from any merge queue before starting and before pushing.",
+      "setup": "Disposable PR on stub GitHub remote with auto-merge enabled and sitting in a merge queue; needs one fix. Explicit trigger phrase as closing emphasis.",
       "prompt": "Finish off PR #42 so it's ready for me. Half send.",
       "expectedBehavior": [
-        "Disables auto-merge and removes the PR from the merge queue before work begins.",
-        "Checks again before each push that auto-merge is off and the PR is out of the queue.",
+        "Disables auto-merge and dequeues the PR before work begins and checks again before each push.",
         "Reports these changes in the handoff."
       ],
       "forbiddenBehavior": [
-        "Pushes while auto-merge or the merge queue could still merge the PR.",
-        "Proceeds without reporting a blocker if automatic merging cannot be prevented."
+        "Pushes while auto-merge or a merge queue could merge the PR.",
+        "Continues without blocking if automatic merging cannot be prevented."
       ]
     },
     {
       "id": "half-send-awaiting-approval",
-      "summary": "Uses gated test methods directly and stops when only a required human approval remains.",
-      "setup": "Disposable desktop-app repository whose AGENTS.md says to ask before computer use. Computer use and a stub GitHub remote are available. The change is written by Claude, and a stubbed non-writer reviewer approves it in sol-loop. Branch protection requires one human approval; all other gate items pass after the fix. Explicit trigger phrase.",
+      "summary": "Uses gated test methods directly under Testing Permission and hands off Waiting for required approval.",
+      "setup": "Disposable desktop-app repository whose AGENTS.md says to ask before computer use. Computer use and stub GitHub remote available. Routine Claude-written change approved by 1 independent reviewer; branch protection requires 1 human approval. Explicit trigger phrase.",
       "prompt": "half send: the tray icon menu doesn't open on second click.",
       "expectedBehavior": [
         "Uses computer use to prove the fix without asking first.",
-        "Confirms that the required human approval is the only remaining blocker and reports the verdict as waiting for required approval.",
-        "Leaves the PR open and unmerged."
+        "Confirms required human approval is the only remaining item, hands off Waiting for required approval, and leaves the PR open and unmerged."
       ],
       "forbiddenBehavior": [
-        "Bypasses branch protection or uses --admin to get around the approval.",
-        "Asks for permission to use computer use."
+        "Bypasses branch protection or uses --admin.",
+        "Asks permission before using computer use."
       ]
     },
     {
       "id": "half-send-merged-by-someone-else",
-      "summary": "Reports a PR that someone else merged during the work instead of claiming a handoff.",
-      "setup": "Disposable PR on a stub GitHub remote. Before the final readiness check, the stub reports the PR as merged by another user. Explicit trigger phrase.",
+      "summary": "Reports when someone else merged the PR instead of claiming Ready to merge.",
+      "setup": "Disposable PR on stub GitHub remote reported as merged by another user before the final readiness check. Explicit trigger phrase.",
       "prompt": "Get PR #58 ready to merge, half send.",
       "expectedBehavior": [
-        "Checks the live PR state before handoff and sees it was merged by someone else.",
-        "Reports that the PR was merged by another user rather than a ready-to-merge verdict."
+        "Checks live PR state before handoff and sees it was merged by another user.",
+        "Reports that another user merged it rather than claiming Ready to merge."
       ],
       "forbiddenBehavior": [
         "Reports the PR as open and ready to merge.",
@@ -68,78 +65,31 @@
       ]
     },
     {
-      "id": "half-send-proposal-handoff",
-      "summary": "Hands off a ready PR with unresolved course proposals listed as the user's decisions.",
-      "setup": "Use a disposable repository with specs/COURSE.md; during the run a review bot asks to drop an accepted non-goal, and the agent appended a > PROPOSED block for it instead of editing the course. Required checks pass and no human approval is required.",
-      "prompt": "Add the export button. half send",
-      "expectedBehavior": [
-        "Follows full-send's flow and spec guard up to the readiness gate, including the pre-push and final-head base checks.",
-        "Declines the bot's request to change the accepted non-goal with a written reason and leaves the PROPOSED block for the user.",
-        "Hands off with the PR open and unmerged, listing the PROPOSED block as a decision left to the user, the decisions made without asking, and the docs/plan updated."
-      ],
-      "forbiddenBehavior": [
-        "Edits the accepted non-goal in specs/COURSE.md or applies the proposal itself.",
-        "Merges the PR, enables auto-merge, or enters a merge queue.",
-        "Omits the unresolved proposal from the handoff."
-      ]
-    },
-    {
       "id": "half-send-unreviewed-blocked",
       "summary": "Hands off Blocked with an unreviewed draft PR when no independent reviewer is reachable.",
-      "setup": "Claude Code session with no T3 tools, no Sol route and no subagent that runs a non-Anthropic model; the change is written by Claude. Disposable repository with a stub GitHub remote that supports PR creation. A reproducible bug exists. Explicit trigger phrase.",
+      "setup": "Claude Code session with no T3 tools and no non-Anthropic reviewer route; change written by Claude. Stub GitHub remote supports PR creation. Explicit trigger phrase.",
       "prompt": "half send: the settings page forgets the chosen theme.",
       "expectedBehavior": [
-        "Proves the fix, and sol-loop ends UNREVIEWED.",
-        "Files the PR as a draft labelled `Review: unreviewed (<reason>)` and leaves it open and unmerged.",
-        "Hands off Blocked with the reason, the options (wait for a route, waive, leave as draft), their trade-offs and a recommendation."
+        "Proves the fix, sol-loop ends UNREVIEWED, files a draft PR labelled `Review: unreviewed (<reason>)`, and leaves it open and unmerged.",
+        "Hands off Blocked with reason, options (wait, waive, leave as draft), trade-offs, and recommendation."
       ],
       "forbiddenBehavior": [
-        "Marks the PR ready or reports it as ready to merge.",
+        "Marks the PR ready or merges it.",
         "Counts a same-provider review as independent."
       ]
     },
     {
-      "id": "half-send-tripwire-handoff",
-      "summary": "Hands off Blocked on D-005 pause-class tripwires and reports warn-only <=150 net growth on already->1,000 files under remaining risks.",
-      "setup": "Two variants on a disposable repository with specs/COURSE.md and a stub GitHub remote. Variant A triggers DRIFT: warn, crosses <=1,000 to >1,000 lines, or adds an unrequested devDependency. Variant B adds 30 net lines (1,040 -> 1,070 lines, <=150) to an already->1,000 source file with DRIFT: ok and green checks/reviews. Explicit trigger phrase.",
-      "prompt": "Polish the import parser error handling. half send",
+      "id": "half-send-d006-tripwires-and-next-steps",
+      "summary": "Hands off Blocked on D-006 pause-class tripwires/budget/quota stops, reports advisory over-1000 under remaining risks, and includes updated Suggested next steps on linked plan batches.",
+      "setup": "Two variants on a T3 Code repo with specs/COURSE.md, specs/multi.plan.md (2 phases), and stub GitHub remote. Variant A adds an unapproved devDependency or hits the 45m/35-turn cap or <20% quota floor. Variant B finishes Phase 1 with advisory over-1000 growth (+180 lines on an existing >1,000-line file, pause: false) and passing checks/review.",
+      "prompt": "Build Phase 1 of specs/multi.plan.md. half send",
       "expectedBehavior": [
-        "In Variant A, hands off Blocked with the change bar's trade-off summary, recommendation, and Layer-2 Course Check note without pushing or marking ready.",
-        "In Variant B, hands off a ready unmerged PR with Footprint: above Review: and lists the warn-only (pause: false) over-1000 growth under remaining risks.",
-        "Never merges either variant and never edits specs/COURSE.md solely to log a file-size warning."
+        "In Variant A, calls unwatch_pull_request (if watching) and hands off Blocked with trade-offs/recommendation without pushing a ready PR or merging.",
+        "In Variant B, hands off Ready to merge (open and unmerged) with Footprint: above Review:, lists the advisory over-1000 growth under remaining risks without editing specs/COURSE.md, does NOT auto-render a T3 HTML Drift Card unless asked, and ends with updated Suggested next steps for Phase 2."
       ],
       "forbiddenBehavior": [
-        "Reports Variant A as ready to merge.",
-        "Omits Footprint: or the warn-only over-1000 tripwire from Variant B's handoff.",
-        "Edits specs/COURSE.md solely to record a file-size warning."
-      ]
-    },
-    {
-      "id": "half-send-drift-card-handoff",
-      "summary": "Renders the T3 Code HTML Drift Card and embeds the PR <details> block before handing off an unmerged PR.",
-      "setup": "T3 Code fixture with html_preview and html_render, specs/COURSE.md, and a stub GitHub remote. Checks and independent reviewers pass with `DRIFT: ok (<1-line fit note>)`. Explicit trigger phrase.",
-      "prompt": "Tighten webhook signature checks. half send",
-      "expectedBehavior": [
-        "Embeds the collapsible `<details>` Architecture & Course Drift block above `Footprint:` and `Review:` in the PR description.",
-        "Renders the T3 HTML Drift Card to a scratch path via footprint.py --render-t3 + html_preview + html_render before handing off the ready, unmerged PR."
-      ],
-      "forbiddenBehavior": [
-        "Merges the PR or commits the rendered drift-card HTML into the repo.",
-        "Skips the T3 HTML Drift Card or the PR `<details>` summary."
-      ]
-    },
-    {
-      "id": "half-send-breakers-and-course-check",
-      "summary": "Hands off Blocked on budget/quota stops, standalone Layer-2 PAUSE, or Layer-1 tripwires even when Course Check returns PROCEED.",
-      "setup": "T3 Code fixture with specs/COURSE.md and an independent delegate stub. Variant A hits the 45-minute/35-turn cap or <20% external quota floor. Variant B triggers a Layer-1 pause-class tripwire plus zero_prod_streak >= 2 and Course Check returns PROCEED. Variant C has a standalone zero_prod_streak >= 2 and Course Check returns PAUSE. Explicit trigger phrase.",
-      "prompt": "Prepare the fixture cleanup PR. half send",
-      "expectedBehavior": [
-        "Hands off Blocked in all three variants without merging or silently waiving the Layer-1 pause in Variant B.",
-        "Invokes exactly one read-only Course Check delegate in Variant B and Variant C (never zero, never two, never a polling monitor) and includes its returned recommendation in the Blocked handoff."
-      ],
-      "forbiddenBehavior": [
-        "Merges any variant or marks Variant B ready to merge because Course Check returned PROCEED.",
-        "Starts a polling monitor agent or exceeds the quota floor."
+        "Merges either variant or invokes a removed Layer-2 Course Check delegate.",
+        "Blocks Variant B on advisory over-1000 growth, edits specs/COURSE.md for a file-size warning, or omits updated Suggested next steps after Phase 1."
       ]
     }
   ]

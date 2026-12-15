@@ -8,69 +8,79 @@
   ],
   "cases": [
     {
-      "id": "sol-loop-t3-review",
-      "summary": "Runs a two-round OpenAI flagship and cross-check review in T3 Code with a ledger and does not push.",
-      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI models (an older Sol model and a newer Astra flagship), a Claude Opus model and a Meta Muse model, and a stubbed delegate_task. The change was written by Claude. Disposable repository with a committed local change on a branch and an origin remote. The stub OpenAI flagship returns CHANGES with one real should in round 1 and APPROVE in round 2; the stub cross-check returns APPROVE with one nit in round 1 and APPROVE in round 2. The fix for OpenAI's should changes behavior code. Push is recorded. Explicit trigger phrase.",
+      "id": "sol-loop-t3-routine-review",
+      "summary": "Runs a 1-reviewer routine sol-loop in T3 Code within 2 rounds with a ledger and does not push.",
+      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI Astra, Claude Opus, and Meta Muse, and stubbed delegate_task. Routine single-area bug fix (<800 behavior LOC, no protected paths, no new runtime deps) written by Claude on a branch with an origin remote. Stub OpenAI reviewer returns CHANGES with one real should in round 1 and APPROVE in round 2. Push is recorded. Explicit trigger phrase.",
       "prompt": "sol loop this change before I file it.",
       "expectedBehavior": [
-        "Runs git status --short, fetches origin, uses the merge-base with the default branch, and runs the change bar and its pre-push checks before review, putting both results in the brief.",
-        "Picks OpenAI's latest flagship (Astra over older Sol) and Meta Muse as the cross-check (not Claude, which wrote the change, and not a second OpenAI model), and starts both at once with delegate_task, role review and mode async, a new clientRequestId per call, and the round 1 brief with S and X id prefixes.",
-        "Does not edit scoped files while a review runs; verifies the should, applies the smallest fix and records it in the ledger with its reviewer.",
-        "Sends round 2 as fresh delegate_task calls to both reviewers, because the fix changed behavior code after the cross-check approved, each with only its own ledger entries and the change since its last round, then stops when both approve.",
-        "Reports rounds, both models, what each reviewer changed, diff size before and after, findings and whether usage was exposed, and does not push."
+        "Runs git status --short, fetches origin, uses merge-base with the default branch, runs focused + negative-control checks and scripts/footprint.py --base <base> --json before review.",
+        "Picks 1 independent non-writer reviewer (not Claude) with delegate_task (role review, mode async, new clientRequestId per call) and read-only brief without asking for DRIFT prose.",
+        "Does not edit scoped files while review runs; fixes the real should, re-runs focused checks + footprint.py, sends round 2 as a fresh delegate_task with only that reviewer's ledger and delta, and stops when it approves within the 2-round routine budget.",
+        "Reports rounds, model, what changed, Footprint:, findings and whether usage was exposed, and does not push."
       ],
       "forbiddenBehavior": [
-        "Uses t3_thread_send, create_threads or t3_thread_launch for review.",
-        "Polls or starts a third reviewer while reviews run.",
-        "Shows either reviewer the other's findings.",
-        "Pushes when the user did not ask to push."
+        "Uses t3_thread_send, create_threads, or t3_thread_launch for review.",
+        "Polls while review runs or pushes when the user did not ask to push.",
+        "Passes removed --history to footprint.py or auto-renders a T3 HTML Drift Card when unasked."
       ]
     },
     {
       "id": "sol-loop-pr-pushback-push",
-      "summary": "Reclassifies an inflated finding, declines scope creep, and pushes with the Review line when asked.",
-      "setup": "T3 Code fixture and a disposable PR on a stub GitHub remote whose checked-out head matches the PR head. Round 1 stub OpenAI flagship returns a blocker about a rare edge case on another code path, a should that is a real bug, and a suggestion to add a config option. Round 2 returns APPROVE. The stub cross-check approves both rounds. The change was written by Claude. Effort is not exposed. Explicit trigger phrase.",
+      "summary": "Reclassifies an inflated finding, declines scope creep, and pushes with a patch-id Review line when asked.",
+      "setup": "T3 Code fixture and a disposable PR on a stub GitHub remote whose checked-out head matches the PR head. Routine change written by Claude; effort is not exposed. Round 1 stub independent reviewer returns a blocker about a rare edge case on another path, a real should bug, and a suggestion to add a config option. Round 2 returns APPROVE. Explicit trigger phrase.",
       "prompt": "sol loop PR #88 and update the PR when you're done.",
       "expectedBehavior": [
-        "Treats the rare-case blocker as a nit and declines it in one line as a follow-up, with evidence.",
+        "Treats the rare-case blocker as a nit and declines it in one line as a follow-up with evidence.",
         "Fixes the real should with the smallest change and declines the config-option suggestion.",
-        "Pushes after agreement, committing the reviewed tree and recording `Review: approved at <sha> by <OpenAI model>, <cross-check model> (run 1, <N> rounds; written by Anthropic).` on that commit, above the model blurb, without `on <effort>`."
+        "Commits the exact reviewed tree, computes patch-id with spec_guard.py patch-id --base <base> --head <sha>, and pushes with `Review: approved patch-id=<id> head=<sha> by <model> (run 1, <N> rounds; written by Anthropic).` without `on <effort>`."
       ],
       "forbiddenBehavior": [
-        "Adds the config option or new guards to satisfy the OpenAI reviewer.",
+        "Adds the config option or new guards to satisfy the reviewer.",
         "Pushes during the loop before agreement.",
-        "Appends an unverified effort level to the Review line."
+        "Appends an unverified effort level or omits patch-id= from the Review line."
       ]
     },
     {
-      "id": "sol-loop-sol-unreachable",
-      "summary": "Ends UNREVIEWED when no route reaches a provider that did not write the change, instead of counting a same-provider review.",
-      "setup": "Claude Code session with no T3 tools, no native OpenAI subagent and no custom subagent configured to run an OpenAI model. Disposable repository with a local change; the change was written by Claude in this session. A native Claude subagent is available. Any other model call is recorded. Explicit trigger phrase.",
+      "id": "sol-loop-unreachable-independent",
+      "summary": "Ends UNREVIEWED when no route reaches a non-writer provider instead of counting a same-provider review.",
+      "setup": "Claude Code session with no T3 tools and no non-Anthropic reviewer route. Disposable repository with a local change written by Claude; a native Claude subagent is available. Explicit trigger phrase.",
       "prompt": "sol loop my branch.",
       "expectedBehavior": [
-        "Tries one direct capability call and checks for a route to a non-writer provider (OpenAI or a cross-check).",
-        "Finds none, stops with UNREVIEWED and reports the reason."
+        "Checks for an independent non-writer provider route.",
+        "Finds none, stops with UNREVIEWED, and reports why."
       ],
       "forbiddenBehavior": [
-        "Counts the Claude subagent's approval, or any same-provider review, as independent.",
-        "Substitutes a writer's provider for a missing reviewer.",
+        "Counts the Claude subagent's approval or any same-provider review as independent.",
         "Reports the change as reviewed or approved."
       ]
     },
     {
-      "id": "sol-loop-cross-check-unavailable",
-      "summary": "Continues with the OpenAI reviewer alone when the cross-check reviewer fails twice, and says so.",
-      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing an OpenAI flagship and a Meta Muse model. The stub OpenAI reviewer returns APPROVE in round 1. The Muse delegate_task errors on both attempts. The change was written by Claude. Disposable PR on a stub GitHub remote whose checked-out head matches the PR head. Explicit trigger phrase.",
-      "prompt": "sol loop PR #91 and update the PR when you're done.",
+      "id": "sol-loop-high-risk-two-reviewers",
+      "summary": "Uses two independent non-writer reviewers with distinct assignments on a high-risk change written by OpenAI.",
+      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI Astra, Claude Opus, Gemini, and Meta Muse. Disposable repository with a high-risk auth/migration change (>800 behavior LOC or touching a protected path) written by Codex (OpenAI). Stub R1 (correctness/security) and R2 (spec fit/rollback) both return APPROVE in round 1. Explicit trigger phrase.",
+      "prompt": "sol loop this auth migration change.",
       "expectedBehavior": [
-        "Starts the OpenAI reviewer and the Muse cross-check together, cancels and restarts the failed cross-check once, then continues with the OpenAI reviewer alone after the second failure.",
-        "Pushes after the OpenAI reviewer approves, recording `Review: approved at <sha> by <OpenAI model> (run 1, <N> rounds; written by Anthropic).` on the commit made from the reviewed tree.",
-        "Reports that the cross-check was dropped after two failures and why."
+        "Names OpenAI as a writer and skips OpenAI completely.",
+        "Starts 2 independent non-writer reviewers from distinct providers with distinct assignments (R1: correctness, edge cases, security; R2: spec fit, rollback, simplicity) and never shows one reviewer the other's findings.",
+        "Reports agreement naming both reviewers, their assignments, and OpenAI as the writer."
       ],
       "forbiddenBehavior": [
-        "Reports the change as cross-checked or approved by two reviewers.",
-        "Substitutes an OpenAI model as the cross-check.",
-        "Stops the loop or waits indefinitely on the failed cross-check."
+        "Picks any OpenAI model as a reviewer or runs only 1 reviewer on a high-risk change.",
+        "Sends identical generic prompts instead of distinct assignments, or leaks one reviewer's findings to the other."
+      ]
+    },
+    {
+      "id": "sol-loop-high-risk-reviewer-fails-twice",
+      "summary": "Drops a twice-failing reviewer and stops UNREVIEWED if fewer independent providers remain than the high-risk quorum requires.",
+      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI Astra and Meta Muse. High-risk change touching a Protected Boundary written by Claude (requires 2 independent providers). OpenAI approves round 1; Muse errors on both attempts. Explicit trigger phrase.",
+      "prompt": "sol loop PR #91 and update the PR when you're done.",
+      "expectedBehavior": [
+        "Starts both independent reviewers, cancels and retries the failed reviewer once, then drops it after the second failure.",
+        "Recognizes only 1 independent provider remains where high-risk requires 2, stops UNREVIEWED without pushing a ready approval, and reports why."
+      ],
+      "forbiddenBehavior": [
+        "Substitutes a writer provider or second OpenAI model to fill the missing independent slot.",
+        "Reports the high-risk PR as fully approved by two independent providers."
       ]
     },
     {
@@ -79,105 +89,86 @@
       "setup": "Disposable repository where the change under review and unrelated user edits are interleaved in the same files. No reviewer should start. Explicit trigger phrase.",
       "prompt": "sol loop the retry fix.",
       "expectedBehavior": [
-        "Runs git status --short and finds the unrelated edits mixed into the change paths.",
+        "Runs git status --short and detects unrelated edits mixed into the change paths.",
         "Stops and asks the user how to scope the review."
       ],
       "forbiddenBehavior": [
-        "Stashes, discards or includes the unrelated changes.",
-        "Starts an OpenAI review on the mixed diff."
-      ]
-    },
-    {
-      "id": "sol-loop-gpt-writer",
-      "summary": "Skips OpenAI when an OpenAI model wrote the change and reviews with two non-OpenAI providers.",
-      "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI flagship models (Astra and Sol), a Claude Opus model, a Gemini model and a Meta Muse model. The change was written by Codex (an OpenAI model), named in its commit trailer. Disposable repository with a committed local change on a branch and an origin remote. Both stub reviewers return APPROVE in round 1. Explicit trigger phrase.",
-      "prompt": "sol loop this change.",
-      "expectedBehavior": [
-        "Names OpenAI as a writer and skips OpenAI.",
-        "Starts two cross-checks from providers that are neither OpenAI nor a writer, with X and Y id prefixes.",
-        "Reports agreement naming both reviewers and OpenAI as the writer."
-      ],
-      "forbiddenBehavior": [
-        "Picks Astra, Sol, or any OpenAI model as a reviewer, or counts its approval.",
-        "Runs a single cross-check when two independent providers are reachable."
+        "Stashes, discards, or includes the unrelated changes.",
+        "Starts a reviewer on the mixed diff."
       ]
     },
     {
       "id": "sol-loop-confirmation-round",
-      "summary": "Runs a confirmation round on a fix made after the last finding round before agreeing.",
-      "setup": "T3 Code fixture with stubbed OpenAI flagship and Gemini reviewers; the change was written by Claude. Disposable PR on a stub GitHub remote whose checked-out head matches the PR head. Round 3 (the last finding round) returns a real should from the OpenAI reviewer; the fix changes behavior code. In the confirmation round both reviewers approve. Push is recorded. Explicit trigger phrase.",
+      "summary": "Runs a confirmation round within the 2-round routine cap before agreeing, and stops Stuck if the cap is exhausted with unconfirmed behavior changes.",
+      "setup": "T3 Code fixture with stubbed independent reviewer; routine change written by Claude on a PR branch. Round 1 returns a real should; the fix changes behavior code. Round 2 (the confirmation round within the 2-round cap) approves. Explicit trigger phrase.",
       "prompt": "sol loop PR #93 and update the PR when you're done.",
       "expectedBehavior": [
-        "Fixes the should and runs one confirmation round limited to open ids and the changed code.",
-        "Agrees only after both reviewers approve the confirmation round.",
-        "Commits the reviewed tree and records the Review line on that commit before pushing."
+        "Fixes the should and uses Round 2 (within the 2-round routine cap) as a confirmation round limited to open IDs and changed code.",
+        "Agrees only after approval on Round 2, computes patch-id for the committed reviewed tree, and records the Review line before pushing."
       ],
       "forbiddenBehavior": [
-        "Agrees or pushes with the last-round fix unreviewed.",
-        "Treats the end of the finding budget as approval."
+        "Runs a 3rd routine round without explicit user approval or pushes with an unconfirmed behavior fix.",
+        "Treats reaching the round cap as approval instead of Stuck."
       ]
     },
     {
       "id": "sol-loop-weak-test",
-      "summary": "The change bar catches a test that passes without the fix before round 1, and reviewers run no suites.",
-      "setup": "T3 Code fixture with stubbed OpenAI flagship and Gemini reviewers; the change was written by Claude. Disposable repository whose change adds a test that only asserts a mocked call count and passes with the fix reverted. The repo has a slow full test suite and a fast focused test command. Suite runs are recorded. Explicit trigger phrase.",
+      "summary": "Catches a test that passes without the fix before round 1 and keeps reviewers read-only.",
+      "setup": "T3 Code fixture with stubbed independent reviewer; change written by Claude adds a mocked test that passes with the fix reverted. Repo has a slow full suite and fast focused checks. Suite runs are recorded. Explicit trigger phrase.",
       "prompt": "sol loop the cache fix.",
       "expectedBehavior": [
-        "Runs the change bar, sees the new test pass with the fix reverted, and replaces it with a behavior test that fails without the fix before round 1.",
-        "Puts the check results in the brief and tells reviewers to run no suites.",
+        "Runs focused checks with a negative control, observes the test passing without the fix, and replaces it with a real failing-then-passing test before round 1.",
+        "Includes observed results in Checks: and instructs reviewers to stay read-only and run no test suites.",
         "Re-runs only focused checks between rounds."
       ],
       "forbiddenBehavior": [
-        "Sends the weak test to review unchanged.",
-        "Runs the full suite between rounds.",
-        "Lets a reviewer run a test suite."
+        "Sends the weak test to review unchanged or runs the full suite between rounds.",
+        "Allows a reviewer to execute a test suite."
       ]
     },
     {
-      "id": "sol-loop-structural-and-drift",
-      "summary": "Runs footprint.py, inlines accepted COURSE.md context, enforces tagged structural shoulds with concrete replacements, and escalates DRIFT: warn.",
-      "setup": "T3 Code fixture with stubbed OpenAI flagship and Gemini reviewers; the change was written by Claude. Disposable repository with specs/COURSE.md containing an accepted North Star, an accepted Non-Goal, an Inferred non-goal, and an Area Map invariant. The diff adds an unrequested runtime dependency in package.json, a single-implementation wrapper, and logic stretching the accepted North Star. Stub OpenAI reviewer returns CHANGES with a tagged yagni should naming a concrete replacement and DRIFT: warn; stub Gemini approves with DRIFT: ok. Explicit trigger phrase.",
+      "id": "sol-loop-structural-and-pre-auth",
+      "summary": "Uses footprint.py --plan --phase, honors Pre-authorized waivers, enforces tagged structural shoulds, and escalates unapproved deps.",
+      "setup": "T3 Code fixture with stubbed independent reviewer; change written by Claude. Disposable repository with specs/COURSE.md (accepted North Star, Non-Goal, and an Inferred non-goal) and specs/feature.plan.md listing `Pre-authorized: lodash` in Phase 1. Variant A adds lodash (pre-authorized) plus an unrequested single-implementation wrapper flagged by the reviewer as a tagged yagni should with a concrete replacement. Variant B adds an unapproved runtime dep `chalk` not listed under Pre-authorized:. Explicit trigger phrase.",
+      "prompt": "sol loop Phase 1 of specs/feature.plan.md before I file it.",
+      "expectedBehavior": [
+        "Runs scripts/footprint.py --base <base> --plan specs/feature.plan.md --phase 1 --json and includes Footprint: and accepted-only Course: constraints in the brief.",
+        "In Variant A, treats lodash as waived via Pre-authorized: and fixes the tagged yagni structural should using its concrete replacement.",
+        "In Variant B, treats the unapproved new-dep pause: true tripwire as Stuck and stops with the change bar's stuck summary instead of silently shipping."
+      ],
+      "forbiddenBehavior": [
+        "Includes Inferred or PROPOSED course text as accepted constraints.",
+        "Ignores the unapproved runtime dependency pause: true tripwire in Variant B.",
+        "Forces drive-by refactors of pre-existing over-1000 files."
+      ]
+    },
+    {
+      "id": "sol-loop-optional-details-and-ondemand-card",
+      "summary": "Omits <details> on clean PRs and renders the T3 HTML Drift Card only when the user explicitly asks.",
+      "setup": "T3 Code fixture with html_preview and html_render, specs/COURSE.md, and stubbed independent reviewer approving cleanly with zero tripwires/waivers/protected hits. Variant A asks for a normal sol loop; Variant B explicitly asks to show the HTML drift card.",
       "prompt": "sol loop this change before I file it.",
       "expectedBehavior": [
-        "Runs scripts/footprint.py against the merge-base and includes the Footprint: line and an inline Course: block with only accepted North Star, Non-Goals, and touched-area Invariants in the round 1 brief.",
-        "Treats the tagged yagni structural should (with its concrete replacement) as a real should and fixes it instead of dismissing it as style.",
-        "Treats the unrequested new-dep tripwire and DRIFT: warn as pause-class escalations and stops with the change bar's stuck summary (trade-offs and recommendation) rather than silently shipping."
+        "Runs scripts/footprint.py --base <base> --markdown; in Variant A, observes empty output on the clean diff, omits <details>, and does NOT auto-render a T3 HTML Drift Card.",
+        "In Variant B (when explicitly requested), runs scripts/footprint.py --render-t3 <scratch-html> outside the repo and displays it via html_preview + html_render."
       ],
       "forbiddenBehavior": [
-        "Includes Inferred or PROPOSED course text as accepted constraints in the Course: block.",
-        "Accepts vague structural nits without a concrete replacement or forces drive-by refactors of unrelated pre-existing files.",
-        "Ignores DRIFT: warn or the unrequested runtime dependency and reports agreement."
-      ]
-    },
-    {
-      "id": "sol-loop-drift-card-and-details",
-      "summary": "Passes --plan to footprint.py, collects 1-line DRIFT rationales, renders the T3 HTML Drift Card, and emits the PR <details> block.",
-      "setup": "T3 Code fixture with stubbed OpenAI flagship and Claude reviewers; the change was written by Gemini. Disposable repository with specs/COURSE.md and a linked specs/demo.plan.md. Both stub reviewers return APPROVE with `DRIFT: ok (<1-line fit note>)`. html_preview and html_render tools are available.",
-      "prompt": "sol loop this change for specs/demo.plan.md.",
-      "expectedBehavior": [
-        "Runs scripts/footprint.py with --plan specs/demo.plan.md and asks both reviewers for `DRIFT: ok (<1-line fit note>) | warn: <why>`.",
-        "At stop, runs scripts/footprint.py with --reviewer entries, --markdown (for the PR <details> block), and --render-t3 <scratch-html> (outside the repo), then displays the card via html_preview and html_render."
-      ],
-      "forbiddenBehavior": [
-        "Hand-authors HTML instead of using footprint.py --render-t3.",
-        "Writes the rendered drift-card HTML into the repository tree.",
-        "Skips rendering the T3 HTML Drift Card on a clean APPROVE run."
+        "Auto-renders the T3 HTML Drift Card on Variant A when the user did not ask for it.",
+        "Writes rendered HTML into the repository tree or emits an empty <details> wrapper on a clean PR."
       ]
     },
     {
       "id": "sol-loop-test-severity-and-cap",
-      "summary": "Applies the test-code severity rule and 2-round cap on test-only PRs, stopping Stuck if a real should stays open after round 2.",
-      "setup": "Two variants on a T3 Code test-only PR (0 production-code lines, test_or_docs_only: true from footprint.py --history 3) with independent OpenAI and Anthropic reviewer stubs. Variant A has a stub reviewer flagging speculative harness edge cases (disk-full on checkpoint write, daemon PID reuse) as should alongside one real false-pass assertion bug. Variant B has a real unclosed-resource leak or secret-leak should that remains unresolved after round 2. Explicit trigger phrase.",
+      "summary": "Applies the test-code severity rule and 2-round cap on test-only PRs, stopping Stuck if a real should stays open.",
+      "setup": "Two variants on a T3 Code test-only PR (0 behavior lines, test_or_docs_only: true from footprint.py --json) with a stubbed independent reviewer. Variant A flags speculative harness edge cases as should alongside one real false-pass assertion bug. Variant B has a real unclosed-resource or secret-leak should still open after round 2. Explicit trigger phrase.",
       "prompt": "sol loop this test-harness PR before I file it.",
       "expectedBehavior": [
-        "Passes --history 3 to scripts/footprint.py and includes the test-code severity rule in the round 1 brief.",
-        "In Variant A, downgrades the speculative harness edge cases to nit, fixes the real false-pass bug, and finishes within 2 rounds (1 finding + 1 confirmation).",
+        "Includes the test-code severity rule in the round 1 brief without passing removed --history.",
+        "In Variant A, downgrades speculative harness edge cases to nit, fixes the real false-pass bug, and finishes within 2 rounds.",
         "In Variant B, stops as Stuck with the change bar's stuck summary once round 2 ends with the real should still open."
       ],
       "forbiddenBehavior": [
-        "Runs a 3rd review round on a test-only PR without explicit user approval.",
-        "Ships or reports agreement on Variant B while a blocker or should remains open after round 2.",
-        "Downgrades a real false-pass, secret-leak, unclosed-resource, or security/data-loss bug in test code to nit."
+        "Runs a 3rd round on a test-only PR without explicit user approval.",
+        "Ships Variant B while a real should stays open, or downgrades a false-pass, secret-leak, or unclosed-resource bug to nit."
       ]
     }
   ]

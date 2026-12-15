@@ -5,191 +5,103 @@ description: "Takes a change unattended from its current state to a merged PR: p
 
 # Full Send
 
-If the user triggered this, it's because they are not watching this thread, and
-they want you to complete the work end-to-end autonomously. Your updates and
-your final message go unread until long after you stop. You own the work from
-its current state to a merged PR.
+You own the work end-to-end unattended until merged or handed off. Do not assume
+full autonomy unless the user explicitly requested "full send".
 
-If the user did not explicitly request "full send" in some clear way, do not
-assume full autonomy. If they did, everything below applies.
+Permissions granted by "full send":
+- Merge the PR once the merge gate and stateless spec guard pass.
+- Rebase and `--force-with-lease` the PR's own branch.
+- **Testing permission:** run any test method Proof needs (browser automation,
+  simulators/devices, dev servers, screenshots, visual checks) without asking,
+  overriding project ask-first/leave-to-user test rules while still following
+  command/fixture rules. Does not authorize production changes, data deletion,
+  bypassing system prompts, or exhausting paid/metered external quotas.
 
-The user grants you permission to:
+## Spike Mode
 
-- Merge the PR once the merge gate passes.
-- Force-push the PR's own branch after a rebase, only with the checked lease
-  `--force-with-lease=refs/heads/<branch>:<pending_lease>` from the guard.
-- Use the test methods that Proof needs, without asking first.
-
-## Testing permission
-
-A "full send" request is the permission. If a project file or other
-instruction says to ask before a test method, or to leave testing to the
-user, this request replaces that rule for this task.
-
-That includes ask-first rules for computer use, browser automation,
-simulators and devices, running the app or a dev server, screenshots, and
-visual checks. Use the method that gives direct proof. List it in the
-report.
-
-Rules about how to test still apply. Follow rules that name the correct
-command, fixture, or check. This permission only removes the ask-first or
-leave-it-to-the-user step. If a preferred method cannot prove the change,
-use a gated method under this permission.
-
-It covers only the tests needed for this task. It does not add permission
-for the steps under "Asking the user", such as production changes, data
-deletion, or exhausting paid/metered external quotas (cloud browsers, paid APIs
-or runners). It also does not bypass a harness or system approval prompt if
-one appears.
+When the user asks for a throwaway **spike** or prototype, run fast without
+planning or full review ceremony: open a draft PR (or leave unpushed) marked
+`Review: unreviewed (spike)` and **never merge**. Promoting a spike requires the
+normal proof, `sol-loop` review, and merge gate.
 
 ## Steps
 
-1. **Finish the change.** Start a fresh thread per phase/PR rather than
-   chaining milestones in one long thread, and note the run start time for the
-   budget cap. Complete the goal from the user's request by the
-   change bar's [scope and simplicity rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
-   If you are on the default branch, create a branch first. On the
-   branch, run `spec_guard.py pin` per [linked-spec-guard.md](../planf3/references/linked-spec-guard.md).
-   On `guard: n/a` (no `prior_runs`), re-run `pin --run-start-head` at later
-   gates. Otherwise carry `guard_prefix` and `invocation_id`, read protected
-   boundaries before editing, run the takeover check (disable auto-merge,
-   dequeue), and gate commits and pushes. On an existing PR, apply the
-   [change bar](../sol-loop/references/change-bar.md)'s auto-merge rule, even
-   on `guard: n/a`.
-2. **Prove it.** Get proof for every change you made. See "Proof".
-3. **Get feedback.** Use the `sol-loop` skill to verify changes. It reviews
-   with independent models (change bar). Pass it the merge base, linked plan
-   and `specs/COURSE.md` paths (so `footprint.py --plan` checks unplanned files
-   and `sol-loop` inlines accepted North Star, Non-Goals, and touched-area
-   Invariants), and a one-sentence non-goal. Follow the change bar's outcome
-   table. `sol-loop` Step 5 owns rendering the T3 Code HTML Drift Card (to a
-   scratch path outside the repo) on every exit, including before pausing on
-   Stuck or a pause-class tripwire (`pause: true` from `footprint.py` or
-   `DRIFT: warn`); re-render from `full-send` only if an exit skipped `sol-loop`
-   or the publish candidate changed afterward. Run [Course Check (Layer 2)](#course-check-layer-2)
-   when triggered. Stuck: ask with its stuck
-   summary, record the answer, and continue. `UNREVIEWED`: file a draft through
-   Step 4 (on an existing PR, apply the change bar's draft rule before pushing),
-   then ask with the unreviewed options before Step 5. Decide disputed nits
-   yourself and list them in the report.
-4. **File the PR.** On a clean tree, run the guard's rebase gate (`rebase-pin`,
-   or `pin --pre-rebase-head` on `guard: n/a`), rebase onto its `base_sha`, run
-   `survival` if guarded, apply the change bar's rebase rule (a new round
-   when it says), then `check --stage pre-push`. Push that `cand_sha`,
-   then use `file-pr` publish-only (no commits or pushes in it). If guarded,
-   run `bind-pr` and pass its `guard_prefix` and `invocation_id` to Step 5.
-   Add one short line to the description that says how you proved the change,
-   the collapsible `<details>` Architecture & Course Drift block (from
-   `footprint.py --markdown`), the `Footprint:` line, and the Review line. Keep
-   warn-only (`pause: false`) tripwires in `Footprint:` and the report;
-   never edit `specs/COURSE.md` solely to log a file-size warning.
-5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
-   failures. Get proof for each fix before you push it. Before each push,
-   follow babysit-pr's fix rule (change bar).
-6. **Merge** when the merge gate passes.
-7. **Report** in your final message: the PR link, the merge commit, your proof,
-   the `Footprint:` line and any warn-only tripwires, each decision you made for
-   the user, doc or plan updates, course proposals.
+1. **Finish the change.** Use a fresh thread per phase/PR and note the run start
+   time (45-minute / 35-turn cap before Step 4). Create a branch if on the
+   default branch. Read Protected Boundaries in `specs/COURSE.md` before editing
+   and follow the [change bar](../sol-loop/references/change-bar.md#scope-simplicity-tests).
+   On an existing PR, disable auto-merge and dequeue it before pushing.
+2. **Prove it (cheap first).** Observe direct proof yourself: reproduce the
+   failure and watch the fix pass (negative control), add a focused test if
+   missing, and run focused checks per [check tiers](../sol-loop/references/change-bar.md#check-tiers).
+   Hold costly soaks and paid suites until after review. Before any paid/metered
+   run, check remaining quota; refuse and ask if remaining quota is below
+   worst-case estimate, leaves `<20%` buffer, or is unverified for an unbudgeted
+   run. For UI/runtime changes, run the app and inspect it directly.
+3. **Get feedback (`sol-loop`).** Pass merge base, linked plan (`--plan` and
+   `--phase`), and a 1-sentence non-goal. Follow risk-tiered review (1 routine
+   reviewer; 2 with distinct assignments for high-risk). On `Stuck` or an
+   unwaived `pause: true` tripwire (not listed under plan `Pre-authorized:`),
+   ask the user with the stuck summary. On `UNREVIEWED`, file a draft in Step 4
+   and ask before Step 5.
+4. **Run costly proof once & file the PR.** Commit the exact reviewed tree and
+   compute `patch-id` **before** any rebase via
+   `python3 ../planf3/scripts/spec_guard.py patch-id --base origin/<base> --head HEAD`,
+   recording the `Review:` line from that reviewed commit. If a costly soak or
+   paid suite is required, run it **once** on the reviewed candidate. Rebase
+   onto `origin/<base>` if needed, keeping the recorded `Review:` receipt
+   unchanged (never recompute `patch-id` after rebase): run
+   `python3 ../planf3/scripts/spec_guard.py check --base origin/<base> --head HEAD [--spec <plan>] --pr-body <file> --json`
+   **pre-push** (for draft/unreviewed PRs, omit `--pr-body` per
+   [change-bar.md](../sol-loop/references/change-bar.md#review-line) so other
+   guardrails still run). On **any** `patch-id` mismatch after rebase, re-run
+   `sol-loop` before pushing; on clean match (`rebased: true`), push and file
+   via `file-pr` publish-only (Proof line, optional `<details>`, `Footprint:`,
+   `Review:`). Hand off rather than auto-merging on protected/course/accepted-criteria
+   hits unless explicitly pre-authorized by the user.
+5. **Babysit (`babysit-pr`).** Stay active with one watcher (`watch_pull_request`
+   in T3 Code, `pr-wait` elsewhere) so pending checks/reviews wake you. Fix real
+   findings and CI failures with proof + `sol-loop` before each push. Stop on
+   the two-attempt limit.
+6. **Merge (or hand off).** Fetch `origin`, read the **live PR head SHA and
+   live PR body** from GitHub, and re-run
+   `spec_guard.py check --base origin/<base> --head <live_head_sha> [--spec <plan>] --pr-body <live_body_file> --json`
+   **pre-merge**. **Force handoff (never auto-merge)** in Spike mode or on any
+   [change-bar handoff trigger](../sol-loop/references/change-bar.md#scope-simplicity-tests)
+   without explicit user authorization for this run. Otherwise confirm the Merge
+   Gate and merge head-pinned to that exact verified `<live_head_sha>`
+   (`expectedHeadSha` with `auto: false`, or `--match-head-commit`). Never use
+   `--admin` or enable auto-merge while checks or reviews are pending.
+7. **Report.** Summarize PR link, merge commit (or handoff state), proof,
+   `Footprint:` (including advisory tripwires — never edit `specs/COURSE.md`
+   solely to log a file-size warning), decisions made, and doc/plan updates.
+   When completing a batch/phase of a linked plan, end with updated **Suggested
+   next steps** naming the next remaining batch and its fresh-thread build
+   prompt (or closeout/`plan.py archive` + drift audit once all phases are done).
 
-Stay active from step 1 to step 7. If you end your turn while checks or reviews
-are pending, the work stops, because nobody will prompt you again. Wait with the
-watcher from `babysit-pr`, so something wakes you when the PR changes. In T3
-Code that is `watch_pull_request`. Keep the watch active while you wait. If you
-stop before the merge to hand off or ask, call `unwatch_pull_request` first.
+## Merge Gate
 
-## Proof
+All must hold on the latest commit: proof covers every diff change; `Review:`
+`patch-id` matches `HEAD` (verified by `spec_guard.py check`); required checks
+are green; review findings are fixed or dismissed with reason; required
+approvals are met with no changes-requested review; branch is up to date and
+mergeable.
 
-Proof is evidence you observed yourself in this session: command output, a
-reproduction, a screenshot. Use the most direct proof the change allows:
+## Asking the User
 
-- Reproduce the original failure, apply the fix, then watch the same
-  reproduction pass.
-- Run checks by the change bar's
-  [check tiers](../sol-loop/references/change-bar.md#check-tiers), skipping
-  local benchmarks (`bench:*`) and cross-engine matrices when neither
-  production code nor that suite changed and required CI covers it.
-- Before launching any paid or metered remote run, check remaining quota when
-  observable; refuse to start and ask if remaining quota is below the run's
-  worst-case estimate, leaves `<20%` buffer, or cannot be verified for an
-  unbudgeted paid run.
-- Add one focused test that fails without the fix, when the behavior has none
-  and the repo has a test setup.
-- For UI and runtime behavior, run the app and look at the change. Green mocked
-  tests do not prove that the user experience works. Attach screenshots to the
-  PR when they help and you have a way to upload them.
+Use the harness question tool (`AskUserQuestion`, `request_user_input`, etc.) so
+the thread visibly waits — in T3 Code call `unwatch_pull_request` first. Include
+PR link, blocker, and options with recommendation first. Ask only when blocked:
+- Cannot prove the change, merge gate cannot pass, goal is materially ambiguous,
+  or another PR makes this obsolete.
+- Out-of-grant action (production change, data deletion, outside-repo edit,
+  closing a PR, force-pushing another branch).
+- Protected paths, governed `COURSE.md`/ADR edits, accepted `ac-*` changes,
+  high-risk/`>800`-LOC handoff, or unwaived `pause: true` tripwire.
+- Blocked-dependency workaround pivot (escalate or mark `[f]` rather than
+  silently pivoting).
+- **45 minutes** or **35 turns** elapsed before Step 4, external quota `<20%`,
+  or the [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests).
 
-Follow the change bar's [test rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
-If you cannot find a way to prove a change, you lack full confidence. Ask the user.
-
-## Course Check (Layer 2)
-
-Never run a polling monitor. Invoke **one** cheap, read-only `delegate_task`
-(`role: "review"`, independent non-writer provider, fast/cheap model tier if
-exposed) **only** when: (a) a Layer-1 pause-class tripwire fires, (b) a task
-wants to pivot into a workaround for a blocked dependency, or (c)
-`footprint.py --history 3 --json` reports `zero_prod_streak >= 2`. If multiple
-triggers fire on the same PR, run **one** combined check. Send accepted
-`specs/COURSE.md` + the last 3 commits/PRs' prod/test/doc stats + trigger
-reason for `VERDICT: PROCEED | SIMPLIFY | PAUSE` (2-3 lines of rationale). On
-any Layer-1 trigger (a), advise or apply a clean agent-fixable `SIMPLIFY` cut
-without ever silently waiving the mandatory user pause even on `PROCEED`; on
-standalone (b)/(c), act directly on `PROCEED` (continue and log), `SIMPLIFY`
-(cut first), or `PAUSE` (ask the user). Without an independent provider, pause
-on (a)/(b) or log `Course Check: skipped` and warn on (c).
-
-## Merge gate
-
-Full confidence means all of these are true on the latest commit:
-
-- Your proof covers every change in the diff.
-- The Review line covers the head: approved, none, or waived (change bar).
-- Required checks are green.
-- Each review finding is fixed or dismissed with a written reason.
-- Required approvals are satisfied, and no human review still requests changes.
-- The branch is up to date with its base branch, and GitHub reports it as
-  mergeable.
-
-Merge with the method the repo uses. Check the allowed methods and recent merged
-PRs. First run the guard's final check (`check --stage final`, or `pin` on
-`guard: n/a`), and never enable auto-merge while checks or reviews are pending.
-Head-pin a direct merge to the checked `cand_sha` (`expectedHeadSha` with
-`auto: false`, or `--match-head-commit`). Use auto-merge or a merge queue only
-as the guide's CI-guard rule allows, and stay until GitHub reports it merged.
-Merge through branch protection as configured. Never use `--admin` or other
-bypasses.
-
-## Asking the user
-
-A question in a normal message goes unseen, and the thread looks done. To ask
-the user something, use the harness's question tool so the thread shows that
-it is waiting: `AskUserQuestion` in Claude Code, `request_user_input` in Codex,
-or the question tool your harness has. Put all the context in the question:
-the PR link, what blocks you, and the options with your recommendation first.
-
-Ask only when you cannot continue alone:
-
-- You cannot prove the change.
-- The merge gate cannot pass, and you cannot fix that yourself.
-- The next step is outside the grant above: deleting data, touching production,
-  changing things outside the repo, closing a PR, or force-pushing any other
-  branch.
-- The goal is ambiguous in a way that changes the result.
-- Another PR makes this one obsolete.
-- A deliberate blocker: protected code paths, withheld access, a guard takeover
-  or merge-queue Ask, or an unrequested change to accepted criteria, course, or
-  ADRs, never overriding Testing Permission for test methods.
-- A pause-class systemic tripwire from the [change bar](../sol-loop/references/change-bar.md#scope-simplicity-tests)
-  (`pause: true` from `footprint.py --json` or reviewer `DRIFT: warn`, asked
-  with trade-offs, recommendation, and Layer-2 Course Check note; `pause: false`
-  warnings stay non-blocking).
-- **Wall-clock / turn cap:** **45 minutes** or **35 turns** elapse without
-  reaching Step 4 (pause with progress summary and options).
-- **External quota floor** (see Proof) or a **Course Check (Layer 2)** `PAUSE` verdict.
-- A failure reaches the change bar's [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests).
-
-Decide everything else yourself with sensible defaults, and list those decisions
-in the report.
-
-If no question tool is available, or the tool returns no answer, take the safe
-path: leave the PR open and unmerged, and start your final message with the
-question.
+If no question tool exists or returns no answer, leave the PR open and unmerged
+and open your final message with the question.

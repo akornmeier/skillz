@@ -1,125 +1,50 @@
 # Change bar
 
-Every change meets this bar before it ships. `sol-loop` owns it.
+Every change meets this bar before it ships. `sol-loop` owns it (`D-001`, `D-006`).
 
 ## Independent review
 
-- **Writers:** every model that wrote code in the diff, including subagents
-  and models named in commit trailers or PR attribution lines. No AI
-  attribution means human-written. A harness named without a model is an
-  unknown provider. Independence quorum: one non-writer provider, or two
-  when any writer's provider is unknown.
-- **Independent:** a read-only reviewer whose provider (OpenAI, Anthropic,
-  Google, Meta: the maker, not the harness) wrote none of the diff. A fresh
-  context or another model from a writer's provider is not independent. An
-  approval stops counting if a later writer shares the approver's provider.
-- **Behavior:** code, tests, config, build files, agent instructions.
-  Non-behavior: comments, formatting, and prose no program or agent reads.
-- **Round scope:** a PR with no covering line gets a round on its whole diff.
-  Later rounds review `git diff <covered sha>` while that line still counts
-  and its commit is an ancestor of the head; else the whole diff again. A
-  fix-only round's line lists only still-counting models that approved both
-  the earlier line and this round; if fewer than the quorum overlap, review
-  the whole diff.
-- **Auto-merge:** before working on an existing PR with no covering line,
-  turn auto-merge off and leave any merge queue (standalone: ask first).
-- **Run cap:** a PR gets four sol-loop runs: its first review plus three
-  more. Add one line per run to the PR description (`run <k>: <outcome>;
-  fixed <what>`). Before a fifth, ask the user with those lines. Test-only or
-  docs-only PRs (`0` production-code lines) cap at 2 rounds per run (1 finding
-  + 1 confirmation; any blocker/should still open after round 2 ends `Stuck`).
+- **Writers & independence:** writers include every model in the diff, subagents, and PR/commit attribution (no attribution = human; harness without model = unknown provider). An **independent** reviewer is read-only and from a different maker provider (OpenAI, Anthropic, Google, Meta — not the harness) than every writer.
+- **Risk-tiered quorum:**
+  - **Routine:** 1 independent reviewer; up to **2 rounds** (1 finding + 1 confirmation). Blind-sample **5 of every 20** routine PRs with a 2nd independent reviewer to track 2nd-reviewer yield.
+  - **High-risk** (protected path, auth/payments/migrations/concurrency/data-loss, unknown writer, new runtime dep, paid/live run, or `>800` behavior LOC): **2 independent reviewers with distinct assignments** (1: correctness & security; 2: spec fit & rollback); up to **3 rounds**.
+  - **Test/docs-only** (`0` behavior lines): 1 independent reviewer, **2 rounds** max; an open blocker/should ends `Stuck`.
+- **Run cap:** up to 4 `sol-loop` runs per PR (`run <k>: <outcome>; fixed <what>`); ask before a 5th. Turn off auto-merge before editing an uncovered PR.
 
 ## Review line
 
-Keep exactly one, above the model and harness line or at the end of the
-description. `<sha>` is the commit made from the reviewed tree with no other
-edits: commit, write the line, then push that commit. Outside the rebase
-rule, `<sha>` must be the head or an ancestor of it.
+Keep exactly one `Review:` line above the model/harness footer, verified mechanically by `spec_guard.py check --pr-body`. Compute `<id>` with `spec_guard.py patch-id --base <base> --head <sha>` (`git patch-id --verbatim`).
 
-- `Review: approved at <sha> by <models> (run <k>, <N> rounds; written by <providers>).`
-  A satisfied council meeting the quorum writes `... by council (<members>).`
-- `Review: none (non-behavior change).` Every commit since the base.
-- `Review: waived by user at <sha> (run <k>; <reason>).` Also records an
-  answer to a stuck ask as `(run <k>; <id>: <decision>)`.
-- `Review: unreviewed (<reason>).` No independent reviewer was reachable.
+- `Review: approved patch-id=<id> head=<sha> by <models> (run <k>, <N> rounds; written by <providers>).`
+- `Review: none patch-id=<id> (non-behavior change).` (plain docs only: no code, MDX, config, tests, manifests, or agent instructions; `spec_guard.py` fails closed on non-doc paths)
+- `Review: waived by user patch-id=<id> head=<sha> (run <k>; <reason>).`
+- `Review: unreviewed (<reason>).` (draft PR only; run `spec_guard.py check` without `--pr-body` before pushing a draft so other guardrails still apply, and require `--pr-body` coverage before marking ready or merging)
 
-A line covers the head when every later commit is non-behavior. After a
-rebase it still covers when `git range-diff <old-base>..<sha> <base>..HEAD`
-shows the same patch and no new base commit touches the PR's files; set
-`<sha>` to the head and add `rebased from <old sha>`. Else run a new round,
-before pushing the rebase if the old head was covered.
+Clean non-overlapping rebases preserve `patch-id`; any post-review content, mode, or indentation edit changes `patch-id` and requires renewed review.
 
 | Outcome | File | Push | Ready or merge |
 | --- | --- | --- | --- |
 | Covering approved, none, or waived | ready PR | yes | yes |
-| Unreviewed | draft PR | to a draft PR only | no |
+| Unreviewed | draft PR | draft PR only | no |
 | Stuck | no | no | no |
-
-Convert a ready PR to a draft before an unreviewed push, or don't push. Once a
-later round covers a draft you opened unreviewed, update the line and mark it
-ready. Stuck: ask with the finding, both positions, trade-offs of each choice
-(risk if wrong, diff size and scope, time), and a recommendation. Unreviewed:
-give the reason, options (wait for a route, waive, leave as draft), trade-offs,
-and a recommendation.
 
 ## Check tiers
 
-Reuse any tier's result while its inputs match. Reviewers run no suites.
+Reuse results while inputs match. Reviewers stay read-only and run no suites.
 
-- **Focused:** the reproduction, plus tests, types and lint for touched
-  files, after each coherent fix.
-- **Pre-push:** CI's fast jobs (typecheck, lint, unit tests), before the
-  first round and before each push.
-- **CI-only:** end-to-end, browser or platform matrices and slow suites,
-  unless the change targets that area or no required CI covers it. Benchmarks
-  (e.g. `bench:*`) and full cross-engine matrices also stay CI-only when
-  neither production code nor that suite changed and required CI covers them.
-- After a CI failure, rerun only the narrowest failing check (a test,
-  typecheck or build step); a flake gets one rerun of that job.
+- **Pre-review (cheap first):** focused checks, lint/typecheck, unit tests, and an observed **negative control** (test fails before the fix) run *before* launching review.
+- **Post-review (costly once):** expensive soaks, live probes, and paid runs execute **once** on the reviewed candidate.
+- **CI-only:** e2e, browser/platform matrices, and slow suites (plus unchanged `bench:*` and cross-engine matrices) stay in CI when required CI covers them; run locally if targeted or uncovered by required CI.
+- On CI failure, rerun only the narrowest failing check; a flake gets 1 rerun.
 
 ## Scope, simplicity, tests
 
-Before the first round and before each push, check the change's paths in
-`git diff <base>` plus untracked files, run `sol-loop`'s `scripts/footprint.py --base <base>`
-(adding `--paths` when scoped), and put the result, `Footprint:` line, and
-`git diff --shortstat <base>` before and after in the brief. Put `Footprint:`
-above `Review:` in the PR description.
+Run `sol-loop`'s `scripts/footprint.py --base <base>` (with `--plan`/`--phase`/`--paths` when scoped) before review and before push; put `Footprint:` above `Review:` in the PR body.
 
-1. **Scope:** name the request clause each changed file serves. Revert your
-   own edits that serve none (drive-by refactors, renames, reformatting,
-   "while here" fixes) and list them as follow-ups. Leave the user's
-   unrelated work alone and out of the change.
-2. **Simplicity:** follow the ladder, stopping at the first rung that holds:
-   need and purpose fit → existing repo helper/pattern → stdlib or native
-   platform → already-installed dependency → minimum new code. Simpler
-   resulting code beats smallest diff: fix the shared root cause over caller
-   guards, and delete or narrow branches in touched files before adding a
-   helper, flag, layer, wrapper, cache, or dependency. Keep trust-boundary
-   validation and data safety. Mark deliberate shortcuts with a comment:
-   `simplicity: <ceiling>; <upgrade trigger>`. If review grew the diff, cut first.
-3. **Tripwires:** pause and ask with the stuck summary (trade-offs and a
-   recommendation; `half-send` hands off Blocked) on any `pause: true`
-   tripwire from `footprint.py` — unrequested runtime or dev dependencies
-   (`new-dep`, `new-dev-dep`), lockfile growth `>25` net packages
-   (`lockfile-delta`), unplanned install-policy edits (`install-policy`), new
-   `<=1,000 -> >1,000` crossings or `>150` net lines added to an
-   already-`>1,000` file (`over-1000`), or unplanned new code modules
-   (`unplanned-code`) — or a reviewer `DRIFT: warn`. Growth `<=150` net lines
-   on an already-`>1,000` file and `shortcut-no-trigger` markers are warn-only:
-   surface them in `Footprint:` and the report; never edit `specs/COURSE.md`
-   solely to log a file-size warning.
-4. **Tests:** each new or changed behavior assertion goes through a real
-   entry point and fails without the change (seen once, before or after the
-   fix). Reject tests that mock the unit under test, assert implementation
-   details instead of behavior, snapshot non-contract output, duplicate a
-   case, or only raise coverage. Never weaken, skip or delete a test to get
-   green; an intentional behavior change may update tests, noted in the report.
-   **Test-code severity:** in `test/` support/harness/fixture code, only
-   false-pass/false-fail bugs, secret leaks, unclosed-resource leaks, or
-   security/data-loss bugs are `blocker`/`should`; defensive handling of
-   improbable harness failures is a `nit`.
-5. **Two attempts:** stop after 2 consecutive failed fix attempts for the
-   same diagnosed failure (same check and failing test or error signature),
-   and report both attempts with their logs instead of trying a third. The
-   initial failure, infrastructure flakes, duplicate wakes, and different
-   failures do not count.
+1. **Scope & simplicity:** every changed file serves a request clause; revert drive-by edits. Follow the ladder: need -> existing repo helper -> stdlib/platform -> installed dep -> minimum new code. Fix shared root causes over caller guards; mark deliberate shortcuts `simplicity: <ceiling>; <upgrade trigger>`.
+2. **Hard pauses (`D-006`) vs advisory:**
+   - **Handoff (never auto-merge):** protected path, governed `COURSE.md` edit, accepted `ac-*` change, high-risk change, or `>800` behavior LOC (advisory split suggestion, never blocks filing).
+   - **Pause & ask:** unapproved `new-dep` / `new-dev-dep`, `>25`-pkg `lockfile-delta`, or `install-policy` file not listed under `Pre-authorized:` in the active plan/phase; unplanned new behavior module (`unplanned-code`) or blocked-dependency pivot; `Stuck` review; 2 consecutive failed fix attempts for the same failure; or `<20%` remaining provider quota.
+   - **Advisory only:** `over-1000` (skips tests & evidence/staging JSON) and `shortcut-no-trigger`.
+3. **Tests & severity:** verify through a real entry point with a negative control; never weaken/skip tests to pass. In `test/` support/harness/fixture code, only false-pass/false-fail, secret/resource leaks, or security/data-loss bugs are `blocker`/`should`; defensive improbable-failure checks are `nit`.
+4. **Spike mode:** for throwaway exploration (`spike` / `--spike`), skip plans and reviews; leave unpushed or draft-only (`Review: unreviewed (spike)`, running `spec_guard.py check` without `--pr-body` if pushed), and never push to protected branches or open a ready PR / merge without re-entering the normal bar.
