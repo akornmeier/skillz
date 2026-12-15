@@ -151,14 +151,14 @@ class FootprintTests(unittest.TestCase):
             rt_fb, _ = footprint.parse_manifest_all("pyproject.toml", url_toml)
         self.assertEqual(rt_fb, {"foo", "bar"})
 
-    def test_oversized_d005_pause_and_skips_tests_and_evidence_json(self) -> None:
+    def test_oversized_advisory_and_skips_tests_and_evidence_json(self) -> None:
         self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(1000)) + "\n")
         self.repo.write("src/grow_ok.py", "\n".join(f"g{i} = {i}" for i in range(1001)) + "\n")
         self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1001)) + "\n")
         self.repo.write("src/shrinking.py", "\n".join(f"z{i} = {i}" for i in range(1020)) + "\n")
         base = self.repo.commit_all("base")
 
-        # D-005 preserved in Phase 1: crossing 1000->1001 pauses, +150 growth does not, +200 growth pauses
+        # D-006: over-1000 crossings and growth are strictly advisory (pause: False)
         self.repo.write("src/auth.py", "\n".join(f"x{i} = {i}" for i in range(1001)) + "\n")
         self.repo.write("src/grow_ok.py", "\n".join(f"g{i} = {i}" for i in range(1151)) + "\n")
         self.repo.write("src/big.py", "\n".join(f"y{i} = {i}" for i in range(1201)) + "\n")
@@ -184,9 +184,9 @@ class FootprintTests(unittest.TestCase):
         size_trips = {t["detail"]: t["pause"] for t in res["tripwires"] if t["kind"] == "over-1000"}
         self.assertEqual(
             size_trips,
-            {"src/auth.py: 1000->1001": True, "src/grow_ok.py: 1001->1151": False, "src/big.py: 1001->1201": True},
+            {"src/auth.py: 1000->1001": False, "src/grow_ok.py: 1001->1151": False, "src/big.py: 1001->1201": False},
         )
-        self.assertEqual(footprint.overall_status(res, []), "warn")
+        self.assertEqual(footprint.overall_status(res, []), "caution")
 
     def test_classify_agent_instructions_as_behavior_and_high_risk_size(self) -> None:
         # .agents #42 + S5/X3: executable instructions, infra/config code, and src/evidence/*.py are behavior
@@ -422,25 +422,13 @@ class FootprintTests(unittest.TestCase):
         self.assertEqual([s["line"] for s in payload["shortcuts"]], [2, 3])
         self.assertEqual([s["has_trigger"] for s in payload["shortcuts"]], [True, False])
         self.assertIn("shortcut-no-trigger(src/a.py:3)", payload["line"])
+        self.assertNotIn("history", payload)
 
-        # S3/X1/N1: Phase 1 preserves --history and history.zero_prod_streak until Phase 2 D-006 cutover
-        self.repo.commit_all("prod edits")
-        self.repo.write("tests/t1_test.py", "def test_1(): pass\n")
-        h1 = self.repo.commit_all("test only 1")
-        self.repo.write("docs/note.md", "# Note\n")
-        h2 = self.repo.commit_all("docs only 2")
-        hist_proc = self.run_cli("--repo-root", str(self.repo.root), "--base", h2, "--history", "3", "--json")
-        self.assertEqual(hist_proc.returncode, 0, hist_proc.stderr)
-        hist_data = json.loads(hist_proc.stdout)["history"]
-        self.assertEqual(hist_data["zero_prod_streak"], 2)
-        self.assertEqual(len(hist_data["commits"]), 3)
-        self.assertEqual(h1[:7], hist_data["commits"][1]["sha"])
-
-        # Bad CLI args exit 2
+        # Bad CLI args exit 2 (including removed --history flag under D-006)
         for bad in (
             ("--base", "does-not-exist"),
             ("--base", "HEAD", "--max-lines", "-1"),
-            ("--base", "HEAD", "--history", "-1"),
+            ("--base", "HEAD", "--history", "3"),
             ("--base", "HEAD", "--phase", "1"),
             ("--base", "HEAD", "--plan", "specs/nope.plan.md"),
         ):

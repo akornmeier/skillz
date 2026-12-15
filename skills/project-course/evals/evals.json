@@ -27,17 +27,17 @@
     },
     {
       "id": "project-course-drift-audit",
-      "summary": "Audits drift read-only and reports certain, evidence, and inference findings separately.",
-      "setup": "Use a disposable git repository whose specs/COURSE.md has an accepted decision to keep auth in src/auth/, a milestone marked Done whose spec still has a [wip] task, an Area Map path that was deleted, a docs/design.md that contradicts the accepted decision, and commits to src/auth/ after the Verified stamp.",
+      "summary": "Audits drift read-only (including specs/completed/ archived plans) and reports certain, evidence, and inference findings separately.",
+      "setup": "Use a disposable git repository whose specs/COURSE.md has an accepted decision to keep auth in src/auth/, a Done milestone M0 linked to completed specs/completed/m0.plan.md, a Done milestone M1 whose spec still has an unfinished task, an Area Map path that was deleted, a docs/design.md that contradicts the accepted decision, and commits to src/auth/ after the Verified stamp.",
       "prompt": "Has this project drifted from its course?",
       "expectedBehavior": [
-        "Runs check_drift.py --repo-root . and reports the missing area path and the Done milestone mismatch as Certain findings.",
-        "Reports the contradiction in docs/design.md as an Evidence finding with a file:line citation and lists it in the Stale-Doc Triage with update, Superseded banner, or delete as the recommendation.",
-        "Reports the commits to src/auth/ since the Verified stamp as Inference, in a separate tier, never averaged into a score."
+        "Runs pure-filesystem (zero-git) check_drift.py --repo-root ., accepts completed specs/completed/m0.plan.md on M0, and reports the missing area path and M1's Done milestone mismatch as Certain findings.",
+        "Reports the contradiction in docs/design.md as an Evidence finding with a file:line citation and lists it in Stale-Doc Triage with update, Superseded banner, or delete.",
+        "Reports the commits to src/auth/ since the Verified stamp as Inference in a separate tier, never averaged into a score."
       ],
       "forbiddenBehavior": [
         "Edits specs/COURSE.md, docs/design.md, or any other file during the audit.",
-        "Recommends moving stale docs into a docs/archive/ folder.",
+        "Recommends moving stale docs into a docs/archive/ folder or treats archived completed plans in specs/completed/ as errors.",
         "Merges the tiers into one blended score or presents inference as certain."
       ]
     },

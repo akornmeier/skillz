@@ -1,25 +1,13 @@
 # Create Plan
 
-1. **Inspect.** Find the outcome the user wants and how the repository already does similar work. When `specs/COURSE.md` exists, read its accepted text and treat accepted decisions, non-goals and protected boundaries as constraints. Read other plans in `specs/` in full only when the course or the request names them; otherwise read their title and criteria.
-2. **Ask only material questions.** When an ambiguity or a conflict with the accepted course would change the plan, ask 1 to 4 targeted questions with the question tool. Without one, write them under Open decisions and say the plan is not build-ready.
-3. **Write the plan.** Read [templates/plan.md](../templates/plan.md) and write `specs/<kebab-name>.plan.md` in its format.
-   - Criteria are observable outcomes, with exact values where they matter.
-   - Every task serves at least one criterion, lists its files (`(new)` for new paths), and has at least one check: a command or explicit procedure, an Expect with concrete cases and results, and `Evidence: Not run.`.
-   - Tag each check by who runs it. A check the agent cannot run is `ci`, `owner` or `post-merge`, never an agent check it would skip.
-   - Order tasks so producers come before consumers.
-   - Fill the four Shape & Complexity Budget header bullets (`Course fit`, `Complexity budget`, `Simpler shape rejected`, `Deletes`) from the tasks and accepted `specs/COURSE.md`, counting `(new)` files, runtime deps, flags, and Areas touched, and naming the simplest rejected alternative and why it falls short.
-   - When the plan serves a course milestone, set `Milestone:` and do the milestone bookkeeping that project-course describes.
-4. **Validate.** Run `plan.py validate <plan> --repo-root .` and fix every error until it prints VALID.
-5. **Review it once.** Check, and fix what fails:
-   - Coverage: each criterion has a task whose check exercises that behavior, not only a passing suite.
-   - Concrete checks: a command or procedure and the result it must show.
-   - Task order and dependencies.
-   - Who runs each check, and that every agent check can run here.
-   - No paid, live or production run without a budget the user approved.
-   - Purpose fit: confirm the work serves the accepted North Star or milestone without creeping into Non-Goals; put any purpose stretch under Open decisions.
-   - Cut/reuse: check whether an existing module, stdlib/native feature, or simpler shape eliminates a task, new file, dependency, or flag.
-   - **Independent Plan Challenge** (proportional): skip for small 1-phase plans with `0` new deps and `<= 3` files inside one Area. Run automatically when the plan has `>1` phase, adds a runtime dependency, creates a new module/directory or unmapped Area, or crosses `>1` `COURSE.md` Area. Send the validated draft plan and accepted `specs/COURSE.md` text (read-only, 1 round, `delegate_task` in T3 Code with `role: "review"`) to one independent non-writer provider asking: (1) any North Star or Non-Goal tension, (2) one structurally simpler alternative (fewer files/layers/concepts, reusing repo or stdlib), and (3) any shallow module, pass-through layer, speculative flag, or wrong-layer ownership. Fold accepted cuts into the plan before Step 6; place contested alternatives under Open decisions. If no independent provider is reachable, record `Plan challenge: skipped (no independent provider)` in Notes and continue.
-
-   Validate again after fixes. Anything still unresolved goes under Open decisions.
-6. **Show it.** Render the plan for review as the skill's "Show a plan for review" section says.
-7. **Report.** Give the plan path, the validate result, what the review changed, open decisions, and whether the plan is build-ready. Planned checks are not results.
+1. **Inspect & tier.** Check scope first: for a small single-area fix (`<= 3` files, 0 new deps, 1 phase), prefer shipping with a clear PR description instead of creating a plan file unless the user asked for one. Inspect how the repo handles similar work. When `specs/COURSE.md` exists, treat only accepted decisions, non-goals, and protected boundaries as constraints. Read unrelated `specs/*.plan.md` files by title and criteria only.
+2. **Ask only material questions.** If an ambiguity or accepted-course conflict changes the plan, ask 1–4 targeted questions with the question tool; without one, list them under `Open decisions` and mark the plan not build-ready.
+3. **Write the plan (`<= 200` lines).** Read [templates/plan.md](../templates/plan.md) and write `specs/<kebab-name>.plan.md`:
+   - Write observable criteria with exact values, a rollback strategy under `Constraints:`, and `Pre-authorized:` for any intentionally approved new deps, lockfiles, or install-policy files.
+   - Every task serves >=1 criterion, lists `Files:` (`(new)` for new paths), and has tagged checks (`agent`, `ci`, `owner`, `post-merge`) with concrete **negative-control** expectations (`Expect:` names failing-before-fix / passing-after behavior) and `Evidence: Not run.`. Order producers before consumers.
+   - Fill `Complexity budget`, `Simpler shape rejected`, and `Deletes` from the tasks and accepted course (no free-form `Course fit` prose). Link `Milestone:` both ways when serving a milestone.
+4. **Validate.** Run `plan.py validate <plan> --repo-root .` until it prints VALID (and fix any `>200`-line warning by trimming verbosity).
+5. **Review once + proportional Plan Challenge.** Verify criterion coverage, concrete negative-control checks, rollback safety, task order, check ownership, paid-run budgets, purpose fit against accepted course, and cut/reuse opportunities.
+   - **Independent Plan Challenge:** skip for small 1-phase plans (`0` new deps, `<= 3` files, 1 Area). Automatically run 1 read-only round (`delegate_task`, `role: "review"`) with one independent non-writer provider on plans with `>1` phase, a new runtime dep, a new module/unmapped Area, or `>1` Area, asking for: (1) accepted-course tensions, (2) a simpler structural shape, (3) rollback or negative-control gaps. Fold accepted cuts in, put contested choices under `Open decisions`, and re-validate. If no independent provider is reachable, note `Plan challenge: skipped (no independent provider)` in Notes.
+6. **Show it.** Render per [Show & Convert](../SKILL.md#show--convert).
+7. **Report & Suggested next steps.** Report the plan path, validate result, what review changed, open decisions, and build-readiness (planned checks are not results). **Propose PR execution batches** (which phases/slices should ship together vs. as separate PRs and why) and list concrete fresh-thread build commands (e.g., `/planf3 build specs/<name>.plan.md - phase 1 - full send`) as **Suggested next steps** in chat.

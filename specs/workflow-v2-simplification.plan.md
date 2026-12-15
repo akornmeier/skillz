@@ -61,7 +61,7 @@ Ship deterministic core script fixes first with zero broken links or caller mism
 
 Flip `spec_guard.py`, delete `linked-spec-guard.md`, and update every caller skill, its matching `evals.json`, `COURSE.md`, and `README.md` together in one atomic PR so `main` never has broken links or v1/v2 drift.
 
-### [ ] task-stateless-spec-guard: Rewrite spec_guard.py as stateless check with git patch-id --verbatim receipts
+### [x] task-stateless-spec-guard: Rewrite spec_guard.py as stateless check with git patch-id --verbatim receipts
 
 - Serves: ac-stateless-guard
 - Files: `skills/planf3/scripts/spec_guard.py`, `skills/planf3/references/linked-spec-guard.md` (deleted), `skills/planf3/evals/test_spec_guard.py`
@@ -72,9 +72,9 @@ Flip `spec_guard.py`, delete `linked-spec-guard.md`, and update every caller ski
 - Rewrite `skills/planf3/evals/test_spec_guard.py` covering empty diff, mode-only change, binary file, deleted file, indent-only Python/YAML edit (negative control — must change `patch-id`), clean rebase (`patch-id` preserved), `pono #526` stale-coverage edit (must fail), and `specs/completed/` archive `Spec` rewrite exemption.
 - Check (agent): `test ! -e skills/planf3/references/linked-spec-guard.md && test "$(wc -l < skills/planf3/scripts/spec_guard.py)" -le 380 && python3 -m unittest -v skills/planf3/evals/test_spec_guard.py`
 - Expect: exit 0; `linked-spec-guard.md` deleted, `spec_guard.py <= 380` lines, and all `test_spec_guard.py` unit and negative-control tests pass.
-- Evidence: Not run.
+- Evidence: Post-R1-fix: linked-spec-guard.md deleted; spec_guard.py=371 lines (<=380); test_spec_guard.py exit 0, Ran 5 tests OK (Review: none patch-id + plain-doc fail-closed, upstream base-tip protected boundaries, legacy waiver rejected, unreviewed draft status, missing --spec bad-input).
 
-### [ ] task-change-bar-and-course-d006: Slim change-bar.md and record D-006 (refining D-001) and D-007 in specs/COURSE.md
+### [x] task-change-bar-and-course-d006: Slim change-bar.md and record D-006 (refining D-001) and D-007 in specs/COURSE.md
 
 - Serves: ac-lean-skills-d006
 - Files: `skills/sol-loop/references/change-bar.md`, `specs/COURSE.md`
@@ -86,9 +86,9 @@ Flip `spec_guard.py`, delete `linked-spec-guard.md`, and update every caller ski
 - Update `specs/COURSE.md`: mark `D-005` `Superseded by D-006` (verbatim text), append accepted `D-006` (explicitly refining `D-001`'s independent review quorum to risk-tiered 1-routine/2-high-risk + mechanical `patch-id --verbatim` coverage + 5-of-20 blind sampling, explaining why this strengthens rather than weakens gates, plus stateless guard, `specs/completed/`, Spike mode, no Layer-2 Course Check) and `D-007` (guardrail ratchet: every new workflow rule cites a concrete incident and retires equal or greater complexity).
 - Check (agent): `f=skills/sol-loop/references/change-bar.md; test "$(wc -l < "$f")" -le 85 && test "$(grep -c '^## ' "$f")" -eq 4 && grep -qx '# Change bar' "$f" && for t in 'patch-id=' '800' 'Spike' 'distinct' 'negative control' 'Pre-authorized'; do grep -qiF "$t" "$f" || { echo "missing: $t"; exit 1; }; done && grep -q 'D-005.*Superseded by D-006' specs/COURSE.md && grep -q '| D-006 |' specs/COURSE.md && grep -q '| D-007 |' specs/COURSE.md && python3 skills/project-course/scripts/check_drift.py --repo-root .`
 - Expect: exit 0; `change-bar.md <= 85` lines with all 4 anchors and v2 contracts intact, `D-006`/`D-007` recorded, and `check_drift.py` passes.
-- Evidence: Not run.
+- Evidence: change-bar.md=50 lines (<=85, 4598 bytes), 4 anchors & all v2 tokens intact; COURSE.md D-005 superseded by D-006 + D-007 recorded; check_drift.py --repo-root .: exit 0, PASS 0 failures.
 
-### [ ] task-slim-review-ship-skills-and-evals: Slim sol-loop, full-send, half-send, file-pr, babysit-pr and update their evals together
+### [x] task-slim-review-ship-skills-and-evals: Slim sol-loop, full-send, half-send, file-pr, babysit-pr and update their evals together
 
 - Serves: ac-lean-skills-d006, ac-shrink-and-validation
 - Files: `skills/sol-loop/scripts/footprint.py`, `skills/sol-loop/evals/test_footprint.py`, `skills/sol-loop/SKILL.md`, `skills/sol-loop/evals/evals.json`, `skills/full-send/SKILL.md`, `skills/full-send/evals/evals.json`, `skills/half-send/SKILL.md`, `skills/half-send/evals/evals.json`, `skills/file-pr/SKILL.md`, `skills/file-pr/evals/evals.json`, `skills/babysit-pr/SKILL.md`, `skills/babysit-pr/evals/evals.json`
@@ -100,9 +100,9 @@ Flip `spec_guard.py`, delete `linked-spec-guard.md`, and update every caller ski
 - Update each skill's matching `evals.json` in lockstep (replacing obsolete Layer-2 / auto-Drift-Card / stateful-pin expectations with 1-routine/2-high-risk reviewers, `patch-id` stale-coverage rejection, Spike mode, `Pre-authorized:` waivers, and `>800`-LOC handoff).
 - Check (agent): `test "$(wc -l < skills/sol-loop/SKILL.md)" -le 140 && test "$(wc -l < skills/full-send/SKILL.md)" -le 120 && test "$(wc -l < skills/half-send/SKILL.md)" -le 25 && test "$(wc -l < skills/file-pr/SKILL.md)" -le 55 && test "$(wc -l < skills/babysit-pr/SKILL.md)" -le 100 && ! grep -qi 'Course Check' skills/full-send/SKILL.md skills/half-send/SKILL.md && node evals/scripts/validate-cases.mjs`
 - Expect: exit 0; all 5 shipping/review skills meet line caps, matching evals align with v2, and `validate-cases.mjs` passes.
-- Evidence: Not run.
+- Evidence: Post-R1-fix: exit 0; line caps pass (sol-loop=132, full-send=107, half-send=18, file-pr=49, babysit-pr=89, footprint.py=533), test_footprint.py 9 tests OK, zero Course Check refs, validate-cases.mjs VALID (30 skills, 180 cases).
 
-### [ ] task-slim-plan-course-skills-readme-and-shrink: Slim planf3, finish-line, project-course + evals, update README, and verify >=20% shrink
+### [x] task-slim-plan-course-skills-readme-and-shrink: Slim planf3, finish-line, project-course + evals, update README, and verify >=20% shrink
 
 - Serves: ac-lean-skills-d006, ac-shrink-and-validation
 - Files: `skills/planf3/SKILL.md`, `skills/planf3/templates/plan.md`, `skills/planf3/workflows/create-plan.md`, `skills/planf3/workflows/build-plan.md`, `skills/planf3/workflows/update-plan.md`, `skills/planf3/evals/evals.json`, `skills/finish-line/SKILL.md`, `skills/finish-line/evals/evals.json`, `skills/project-course/SKILL.md`, `skills/project-course/evals/evals.json`, `README.md`
@@ -110,19 +110,19 @@ Flip `spec_guard.py`, delete `linked-spec-guard.md`, and update every caller ski
 - Update `README.md` to reflect the v2 workflow, stateless guard + `patch-id --verbatim` receipts, `specs/completed/`, Spike mode, and 20-PR blind sampling (removing `linked-spec-guard.md` references).
 - Check (agent): `! grep -rn 'linked-spec-guard.md' skills/ README.md && ! grep -qi 'Course Check' skills/planf3/workflows/build-plan.md && grep -qi 'specs/completed' skills/planf3/SKILL.md skills/project-course/SKILL.md && grep -qi 'batch' skills/planf3/workflows/create-plan.md && grep -qi 'next steps' skills/planf3/workflows/build-plan.md && py_loc=$(wc -l skills/planf3/scripts/spec_guard.py skills/planf3/scripts/plan.py skills/planf3/scripts/course_parser.py skills/sol-loop/scripts/footprint.py skills/sol-loop/scripts/footprint_render.py skills/project-course/scripts/check_drift.py | tail -n 1 | awk '{print $1}'); md_bytes=$(wc -c skills/sol-loop/references/change-bar.md skills/sol-loop/SKILL.md skills/full-send/SKILL.md skills/half-send/SKILL.md skills/file-pr/SKILL.md skills/babysit-pr/SKILL.md skills/planf3/SKILL.md skills/planf3/workflows/create-plan.md skills/planf3/workflows/build-plan.md skills/planf3/workflows/update-plan.md skills/finish-line/SKILL.md skills/project-course/SKILL.md | tail -n 1 | awk '{print $1}'); echo "py_loc=$py_loc md_bytes=$md_bytes"; test "$py_loc" -le 3590 && test "$md_bytes" -le 59345 && node evals/scripts/validate-cases.mjs && python3 -m unittest evals/scripts/test_validate_cases.py`
 - Expect: exit 0; zero `linked-spec-guard.md` references across `skills/` and `README.md`, core Python LOC <= 3,590 (>=20% below 4,492), surviving 12 workflow skill prose files <= 59,345 bytes (>=20% below 74,181, plus deleting 9,243-byte `linked-spec-guard.md`), `validate-cases.mjs` VALID, and `test_validate_cases.py` passes.
-- Evidence: Not run.
+- Evidence: Post-R1-fix: exit 0; zero linked-spec-guard.md/Course Check refs, py_loc=3164 (<=3590, -29.6%), md_bytes=50390 (<=59345, -32.1%), validate-cases.mjs VALID, test_validate_cases.py 4 tests OK, templates/plan.md VALID.
 
 ## Validation
 
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py skills/planf3/evals/test_legacy_html.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py skills/sol-loop/evals/test_footprint.py evals/scripts/test_validate_cases.py`
 - Expect: exit 0; all repository unit test suites pass.
-- Evidence: Not run.
+- Evidence: python3 -m unittest (7 suites): exit 0, Ran 139 tests OK (skipped=1).
 - Check (agent): `node evals/scripts/validate-cases.mjs && python3 skills/project-course/scripts/check_drift.py --repo-root . --complexity`
 - Expect: exit 0; all 30 non-ignored skills validate with zero broken links and `check_drift.py` reports 0 failures.
-- Evidence: Not run.
+- Evidence: node evals/scripts/validate-cases.mjs: VALID (30 skills, 180 cases); check_drift.py --repo-root . --complexity: exit 0, PASS 0 failures.
 - Check (agent): `git diff --name-only -- evals/ scripts/`
 - Expect: exit 0 with empty output (non-authorized Protected Boundaries untouched).
-- Evidence: Not run.
+- Evidence: git diff --name-only -- evals/ scripts/: exit 0, empty output.
 - Check (owner): Track the next 20 PRs across `pono`, `propellr`, and `.agents` (blind-sampling 5 routine PRs with a 2nd independent reviewer) to measure unique actionable findings, post-merge defect escapes, review rounds, and paid reruns before tuning high-risk triggers.
 - Expect: faster wall-clock and lower review cost with zero increase in post-merge defect escapes.
 - Evidence: Not run.

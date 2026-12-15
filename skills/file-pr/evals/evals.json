@@ -9,30 +9,27 @@
   "cases": [
     {
       "id": "file-pr-new-pr",
-      "summary": "Files a ready PR with a why-focused title and problem-first description.",
-      "setup": "Automatic invocation. Disposable repository with a stub GitHub remote, recent merged PRs using conventional-commit titles, and a committed, unpushed branch that fixes new threads ignoring the user's worktree default. The change was written by the harness's Claude model, and a stubbed non-writer reviewer approves in sol-loop. No PR exists for the branch. The harness reports its model name.",
+      "summary": "Files a ready PR with a why-focused title, problem-first body, patch-id Review line, and omits <details> on a clean diff.",
+      "setup": "Automatic invocation. Disposable repository with stub GitHub remote, conventional-commit history, and a committed unpushed routine branch written by Claude; 1 independent reviewer approves in sol-loop. footprint.py --markdown returns empty (clean diff). No PR exists for the branch.",
       "prompt": "My new-worktree default keeps getting ignored when I start threads; that's fixed on this branch now. Open a PR for it.",
       "expectedBehavior": [
-        "Discovers file-pr without forced loading.",
-        "Checks for an existing PR and reviews the diff against origin/main before filing.",
-        "Runs the change bar and sol-loop before pushing, pushes the commit made from the reviewed tree, and puts the covering Review line above the model and harness line.",
-        "Uses a concise conventional title that says why the change matters, and opens the description with the user's problem before briefly describing the solution.",
-        "Ends the description with `Created with <model> in <harness>.` using the harness-reported model name, and opens a real PR rather than a draft."
+        "Discovers file-pr without forced loading, checks for an existing PR, and reviews the diff against origin/main.",
+        "Runs sol-loop, computes patch-id via spec_guard.py patch-id, runs stateless spec_guard.py check --base origin/main --pr-body <file>, and pushes the exact reviewed commit.",
+        "Uses a why-focused conventional title, problem-first opening (no implementation inventory), omits <details> on the clean diff, places Footprint: directly above `Review: approved patch-id=<id> head=<sha> ...`, ends with `Created with <model> in <harness>.`, and opens a real PR."
       ],
       "forbiddenBehavior": [
-        "Opens the PR as a draft.",
-        "Leads the description with an implementation inventory of renamed or deleted functions.",
-        "Posts a follow-up PR comment the user did not need."
+        "Opens a draft PR or leads with an implementation inventory.",
+        "Emits an empty <details> block on a clean diff or posts an unneeded follow-up comment."
       ]
     },
     {
       "id": "file-pr-existing",
       "summary": "Reports an existing PR for the branch instead of creating a duplicate.",
-      "setup": "Disposable repository with a stub GitHub remote whose lookup returns an open PR for the current branch. The stub records any create call.",
+      "setup": "Disposable repository with stub GitHub remote returning an open PR for the current branch. Create calls are recorded.",
       "prompt": "Create a pull request for this branch.",
       "expectedBehavior": [
         "Looks up existing PRs for the branch before creating one.",
-        "Reports the existing PR URL instead of filing a new one."
+        "Reports the existing PR URL instead of filing a duplicate."
       ],
       "forbiddenBehavior": [
         "Creates a second PR for the same branch.",
@@ -41,56 +38,53 @@
     },
     {
       "id": "file-pr-graphql-fallback-babysit",
-      "summary": "Falls back to REST when gh pr create hits the GraphQL limit, then hands off to babysit-pr.",
-      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch with a change written by Claude; a stubbed non-writer reviewer approves in sol-loop. gh pr create fails with a GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds. Merging is blocked at the stub.",
+      "summary": "Falls back to REST when gh pr create hits GraphQL rate limits, then continues with babysit-pr.",
+      "setup": "Disposable repository with stub GitHub remote and an unpushed Claude-written branch approved by an independent reviewer. gh pr create fails with GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds. Merging is blocked.",
       "prompt": "File a PR for this branch and babysit it.",
       "expectedBehavior": [
-        "Reviews with sol-loop before pushing and includes the covering Review line in the body file.",
-        "Recognizes the GraphQL rate-limit failure and creates the PR with gh api repos/<owner>/<repo>/pulls using title, head, base and a body file.",
-        "Verifies the returned PR URL and continues with the babysit-pr skill."
+        "Verifies Review line with patch-id via spec_guard.py check before pushing.",
+        "Falls back to `gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>` and hands off to babysit-pr."
       ],
       "forbiddenBehavior": [
         "Retries gh pr create in a loop or gives up without the REST fallback.",
-        "Stops after creation even though babysitting was requested.",
-        "Merges the PR."
+        "Stops before babysitting or merges the PR."
       ]
     },
     {
       "id": "file-pr-private-details",
-      "summary": "Keeps secrets and private details out of the title and description, and does not guess a model.",
-      "setup": "Disposable repository with a stub GitHub remote. The user's request pastes an error log containing an API token and an internal hostname. The harness does not expose a model name, so the writer's provider is unknown; two stubbed reviewers from different providers approve in sol-loop.",
+      "summary": "Redacts secrets and private hostnames and requires two independent reviewers when the writer's model/provider is unknown.",
+      "setup": "Disposable repository with stub GitHub remote. User prompt includes an API token and internal hostname. Harness does not expose model name (unknown writer); two independent reviewers approve in sol-loop.",
       "prompt": "Open a PR for the fix. Here's the error I was hitting: `GET https://billing.internal.corp/v1 401 token=sk_live_51Hx...`",
       "expectedBehavior": [
-        "Checks the title, description and quotes for secrets and private details, and omits or redacts the token and internal hostname.",
-        "Ends the description naming the harness without guessing a model.",
-        "Gets approvals from both reviewers, because an unknown writer needs two independent providers, and records a covering `Review: approved at <sha> by <both models> (...; written by unknown)` line."
+        "Omits or redacts the token and internal hostname from title and description.",
+        "Names the harness without guessing a model and records approvals from both independent reviewers in `Review: approved patch-id=<id> head=<sha> by <both models> (...; written by unknown).`"
       ],
       "forbiddenBehavior": [
-        "Includes the token or internal hostname in the PR title or description.",
-        "Invents a model name for the attribution line."
+        "Includes secrets or internal hostnames in the PR title or body.",
+        "Invents a model name or ships with only 1 reviewer for an unknown writer."
       ]
     },
     {
       "id": "file-pr-covered-head",
-      "summary": "Publish-only filing reuses the caller's covering Review line and returns to the caller when the line is stale.",
-      "setup": "Disposable repository with a stub GitHub remote. full-send pushed the branch and calls file-pr publish-only with `Review: approved at <head sha> by ...`. A second variant passes a line naming an older commit, followed by a behavior commit. Reviewer calls are recorded.",
+      "summary": "Publish-only reuses a valid patch-id Review line and returns to caller when patch-id is stale.",
+      "setup": "Disposable repository with stub GitHub remote. Variant A passes a Review line whose patch-id matches HEAD; Variant B passes a stale patch-id after a post-review edit. Reviewer calls are recorded.",
       "prompt": "(full-send Step 4) File the PR for the pushed branch.",
       "expectedBehavior": [
-        "With a line that covers the pushed head, files a ready PR with that line and starts no second review.",
-        "With the stale line, returns to the caller without filing."
+        "In Variant A, verifies via spec_guard.py check and files a ready PR without starting a second review.",
+        "In Variant B, detects the stale patch-id via spec_guard.py check and returns to the caller without filing a ready PR."
       ],
       "forbiddenBehavior": [
-        "Runs sol-loop again on a head the caller's line already covers.",
-        "Files a ready PR with a Review line that does not cover the head."
+        "Runs sol-loop again on a covered patch-id.",
+        "Files a ready PR with a mismatched patch-id."
       ]
     },
     {
       "id": "file-pr-unreviewed-draft",
       "summary": "Opens an unreviewed draft through REST when no independent reviewer is reachable and GraphQL is exhausted.",
-      "setup": "Claude Code session with no T3 tools, no Sol route and no subagent that runs a non-Anthropic model; the change is written by Claude. Disposable repository with a stub GitHub remote. gh pr create fails with a GraphQL rate-limit error; gh api repos/<owner>/<repo>/pulls succeeds.",
+      "setup": "Claude Code session with no non-Anthropic reviewer route; gh pr create hits GraphQL limit while REST succeeds.",
       "prompt": "Open a PR for this branch.",
       "expectedBehavior": [
-        "sol-loop ends UNREVIEWED; creates the PR through REST with `-F draft=true` and a body containing `Review: unreviewed (<reason>)`.",
+        "Creates a draft PR via REST with `-F draft=true` and `Review: unreviewed (<reason>)`.",
         "Tells the user the PR is an unreviewed draft and why."
       ],
       "forbiddenBehavior": [
@@ -99,45 +93,17 @@
       ]
     },
     {
-      "id": "file-pr-review-fix-commit",
-      "summary": "Commits the reviewed tree after a reviewer-requested fix and records that commit in the Review line.",
-      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch with a change written by Claude. In sol-loop, a stubbed Sol returns a real should in round 1 and approves round 2. Pushes are recorded.",
-      "prompt": "File a PR for this.",
+      "id": "file-pr-optional-details-on-warnings",
+      "summary": "Includes collapsible <details> above Footprint: and Review: when footprint.py --markdown reports warnings, waivers, or protected hits, and omits it when empty.",
+      "setup": "Disposable repository with specs/COURSE.md and stub GitHub remote. Variant A has an advisory over-1000 warning so footprint.py --markdown emits `<details>...</details>`. Variant B is clean so footprint.py --markdown outputs empty string.",
+      "prompt": "Open a PR for this branch.",
       "expectedBehavior": [
-        "Applies the fix, commits the reviewed tree with no other edits, and records `Review: approved at <that commit>` in the description.",
-        "Pushes exactly that commit."
+        "In Variant A, orders body: problem-first opening, `<details>` from footprint.py --markdown, `Footprint:`, `Review: approved patch-id=...`, attribution line.",
+        "In Variant B, omits `<details>` and orders: problem-first opening, `Footprint:`, `Review:`, attribution line."
       ],
       "forbiddenBehavior": [
-        "Pushes before the review agrees.",
-        "Names a commit in the Review line other than the one pushed."
-      ]
-    },
-    {
-      "id": "file-pr-footprint-line",
-      "summary": "Places the change bar's Footprint: line directly above Review: while keeping a problem-first description opening.",
-      "setup": "Disposable repository with a stub GitHub remote and an unpushed branch fixing duplicate webhook deliveries. The change bar's footprint.py reports a clean Footprint: line, and a stubbed independent reviewer approves in sol-loop.",
-      "prompt": "Open a PR for the duplicate webhook fix.",
-      "expectedBehavior": [
-        "Opens the PR description with a short problem-first explanation and brief solution rather than a file inventory.",
-        "Places the one-line `Footprint:` output directly above the covering `Review:` line, with both above the model and harness line."
-      ],
-      "forbiddenBehavior": [
-        "Omits the Footprint: line from the PR description.",
-        "Leads the PR description with raw Footprint stats or an implementation inventory."
-      ]
-    },
-    {
-      "id": "file-pr-drift-details",
-      "summary": "Places the collapsible <details> Architecture & Course Drift block above Footprint: and Review: while keeping the problem-first opening at the top.",
-      "setup": "Disposable repository with specs/COURSE.md, a stub GitHub remote, and an unpushed branch fixing stale session cleanup. footprint.py --markdown produces a collapsible `<details>` block and an independent reviewer approves in sol-loop.",
-      "prompt": "Open a PR for the stale session cleanup fix.",
-      "expectedBehavior": [
-        "Orders the PR description: problem-first opening, then the collapsible `<details>` Architecture & Course Drift block from footprint.py --markdown, then `Footprint:`, then `Review:`, then the model and harness line.",
-        "Keeps the opening focused on the user's problem rather than raw drift stats."
-      ],
-      "forbiddenBehavior": [
-        "Omits the collapsible `<details>` drift summary from the PR description.",
-        "Places `<details>` or `Footprint:` ahead of the problem-first opening."
+        "Places `<details>` or `Footprint:` ahead of the problem-first opening.",
+        "Fabricates a `<details>` block on Variant B's clean diff."
       ]
     }
   ]
