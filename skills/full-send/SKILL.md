@@ -37,13 +37,16 @@ leave-it-to-the-user step. If a preferred method cannot prove the change,
 use a gated method under this permission.
 
 It covers only the tests needed for this task. It does not add permission
-for the steps under "Asking the user", such as production changes or data
-deletion. It also does not bypass a harness or system approval prompt if
+for the steps under "Asking the user", such as production changes, data
+deletion, or exhausting paid/metered external quotas (cloud browsers, paid APIs
+or runners). It also does not bypass a harness or system approval prompt if
 one appears.
 
 ## Steps
 
-1. **Finish the change.** Complete the goal from the user's request by the
+1. **Finish the change.** Start a fresh thread per phase/PR rather than
+   chaining milestones in one long thread, and note the run start time for the
+   budget cap. Complete the goal from the user's request by the
    change bar's [scope and simplicity rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
    If you are on the default branch, create a branch first. On the
    branch, run `spec_guard.py pin` per [linked-spec-guard.md](../planf3/references/linked-spec-guard.md).
@@ -61,9 +64,10 @@ one appears.
    Invariants), and a one-sentence non-goal. Follow the change bar's outcome
    table. `sol-loop` Step 5 owns rendering the T3 Code HTML Drift Card (to a
    scratch path outside the repo) on every exit, including before pausing on
-   Stuck or a pause-class tripwire (unrequested runtime dependency or
+   Stuck or a pause-class tripwire (`pause: true` from `footprint.py` or
    `DRIFT: warn`); re-render from `full-send` only if an exit skipped `sol-loop`
-   or the publish candidate changed afterward. Stuck: ask with its stuck
+   or the publish candidate changed afterward. Run [Course Check (Layer 2)](#course-check-layer-2)
+   when triggered. Stuck: ask with its stuck
    summary, record the answer, and continue. `UNREVIEWED`: file a draft through
    Step 4 (on an existing PR, apply the change bar's draft rule before pushing),
    then ask with the unreviewed options before Step 5. Decide disputed nits
@@ -77,7 +81,7 @@ one appears.
    Add one short line to the description that says how you proved the change,
    the collapsible `<details>` Architecture & Course Drift block (from
    `footprint.py --markdown`), the `Footprint:` line, and the Review line. Keep
-   `over-1000` file-size tripwires warn-only in `Footprint:` and the report;
+   warn-only (`pause: false`) tripwires in `Footprint:` and the report;
    never edit `specs/COURSE.md` solely to log a file-size warning.
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
    failures. Get proof for each fix before you push it. Before each push,
@@ -101,8 +105,13 @@ reproduction, a screenshot. Use the most direct proof the change allows:
 - Reproduce the original failure, apply the fix, then watch the same
   reproduction pass.
 - Run checks by the change bar's
-  [check tiers](../sol-loop/references/change-bar.md#check-tiers), leaving
-  CI-only jobs to CI.
+  [check tiers](../sol-loop/references/change-bar.md#check-tiers), skipping
+  local benchmarks (`bench:*`) and cross-engine matrices when neither
+  production code nor that suite changed and required CI covers it.
+- Before launching any paid or metered remote run, check remaining quota when
+  observable; refuse to start and ask if remaining quota is below the run's
+  worst-case estimate, leaves `<20%` buffer, or cannot be verified for an
+  unbudgeted paid run.
 - Add one focused test that fails without the fix, when the behavior has none
   and the repo has a test setup.
 - For UI and runtime behavior, run the app and look at the change. Green mocked
@@ -111,6 +120,22 @@ reproduction, a screenshot. Use the most direct proof the change allows:
 
 Follow the change bar's [test rules](../sol-loop/references/change-bar.md#scope-simplicity-tests).
 If you cannot find a way to prove a change, you lack full confidence. Ask the user.
+
+## Course Check (Layer 2)
+
+Never run a polling monitor. Invoke **one** cheap, read-only `delegate_task`
+(`role: "review"`, independent non-writer provider, fast/cheap model tier if
+exposed) **only** when: (a) a Layer-1 pause-class tripwire fires, (b) a task
+wants to pivot into a workaround for a blocked dependency, or (c)
+`footprint.py --history 3 --json` reports `zero_prod_streak >= 2`. If multiple
+triggers fire on the same PR, run **one** combined check. Send accepted
+`specs/COURSE.md` + the last 3 commits/PRs' prod/test/doc stats + trigger
+reason for `VERDICT: PROCEED | SIMPLIFY | PAUSE` (2-3 lines of rationale). On
+any Layer-1 trigger (a), advise or apply a clean agent-fixable `SIMPLIFY` cut
+without ever silently waiving the mandatory user pause even on `PROCEED`; on
+standalone (b)/(c), act directly on `PROCEED` (continue and log), `SIMPLIFY`
+(cut first), or `PAUSE` (ask the user). Without an independent provider, pause
+on (a)/(b) or log `Course Check: skipped` and warn on (c).
 
 ## Merge gate
 
@@ -153,9 +178,13 @@ Ask only when you cannot continue alone:
 - A deliberate blocker: protected code paths, withheld access, a guard takeover
   or merge-queue Ask, or an unrequested change to accepted criteria, course, or
   ADRs, never overriding Testing Permission for test methods.
-- A pause-class systemic tripwire from the change bar: an unrequested runtime
-  dependency (`new-dep`) or a reviewer `DRIFT: warn` (asked with trade-offs and
-  a recommendation; `over-1000` crossings stay warn-only).
+- A pause-class systemic tripwire from the [change bar](../sol-loop/references/change-bar.md#scope-simplicity-tests)
+  (`pause: true` from `footprint.py --json` or reviewer `DRIFT: warn`, asked
+  with trade-offs, recommendation, and Layer-2 Course Check note; `pause: false`
+  warnings stay non-blocking).
+- **Wall-clock / turn cap:** **45 minutes** or **35 turns** elapse without
+  reaching Step 4 (pause with progress summary and options).
+- **External quota floor** (see Proof) or a **Course Check (Layer 2)** `PAUSE` verdict.
 - A failure reaches the change bar's [two-attempt stop](../sol-loop/references/change-bar.md#scope-simplicity-tests).
 
 Decide everything else yourself with sensible defaults, and list those decisions

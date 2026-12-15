@@ -25,7 +25,9 @@ Every change meets this bar before it ships. `sol-loop` owns it.
   turn auto-merge off and leave any merge queue (standalone: ask first).
 - **Run cap:** a PR gets four sol-loop runs: its first review plus three
   more. Add one line per run to the PR description (`run <k>: <outcome>;
-  fixed <what>`). Before a fifth, ask the user with those lines.
+  fixed <what>`). Before a fifth, ask the user with those lines. Test-only or
+  docs-only PRs (`0` production-code lines) cap at 2 rounds per run (1 finding
+  + 1 confirmation; any blocker/should still open after round 2 ends `Stuck`).
 
 ## Review line
 
@@ -69,7 +71,9 @@ Reuse any tier's result while its inputs match. Reviewers run no suites.
 - **Pre-push:** CI's fast jobs (typecheck, lint, unit tests), before the
   first round and before each push.
 - **CI-only:** end-to-end, browser or platform matrices and slow suites,
-  unless the change targets that area or no required CI covers it.
+  unless the change targets that area or no required CI covers it. Benchmarks
+  (e.g. `bench:*`) and full cross-engine matrices also stay CI-only when
+  neither production code nor that suite changed and required CI covers them.
 - After a CI failure, rerun only the narrowest failing check (a test,
   typecheck or build step); a flake gets one rerun of that job.
 
@@ -94,17 +98,26 @@ above `Review:` in the PR description.
    validation and data safety. Mark deliberate shortcuts with a comment:
    `simplicity: <ceiling>; <upgrade trigger>`. If review grew the diff, cut first.
 3. **Tripwires:** pause and ask with the stuck summary (trade-offs and a
-   recommendation; `half-send` hands off Blocked) when a change adds an
-   unrequested runtime dependency (`new-dep`) or gets a reviewer `DRIFT: warn`.
-   Files crossing or growing past 1,000 lines (`over-1000`) and
-   `shortcut-no-trigger` markers are warn-only: surface them in `Footprint:`
-   and the report; never edit `specs/COURSE.md` solely to log a file-size warning.
+   recommendation; `half-send` hands off Blocked) on any `pause: true`
+   tripwire from `footprint.py` — unrequested runtime or dev dependencies
+   (`new-dep`, `new-dev-dep`), lockfile growth `>25` net packages
+   (`lockfile-delta`), unplanned install-policy edits (`install-policy`), new
+   `<=1,000 -> >1,000` crossings or `>150` net lines added to an
+   already-`>1,000` file (`over-1000`), or unplanned new code modules
+   (`unplanned-code`) — or a reviewer `DRIFT: warn`. Growth `<=150` net lines
+   on an already-`>1,000` file and `shortcut-no-trigger` markers are warn-only:
+   surface them in `Footprint:` and the report; never edit `specs/COURSE.md`
+   solely to log a file-size warning.
 4. **Tests:** each new or changed behavior assertion goes through a real
    entry point and fails without the change (seen once, before or after the
    fix). Reject tests that mock the unit under test, assert implementation
    details instead of behavior, snapshot non-contract output, duplicate a
    case, or only raise coverage. Never weaken, skip or delete a test to get
    green; an intentional behavior change may update tests, noted in the report.
+   **Test-code severity:** in `test/` support/harness/fixture code, only
+   false-pass/false-fail bugs, secret leaks, unclosed-resource leaks, or
+   security/data-loss bugs are `blocker`/`should`; defensive handling of
+   improbable harness failures is a `nit`.
 5. **Two attempts:** stop after 2 consecutive failed fix attempts for the
    same diagnosed failure (same check and failing test or error signature),
    and report both attempts with their logs instead of trying a third. The

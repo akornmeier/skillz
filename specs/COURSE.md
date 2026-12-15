@@ -21,7 +21,7 @@ A lean, portable, provider-neutral global Agent Skills suite for everyday planni
 | M5: Unified `design-taste` skill | Done | `specs/design-taste-skill.plan.md` | Consolidated UI design and motion skill |
 | M6: Plugin scoping, inline rules, and vendor ignores | Done | `specs/plugin-scope-inline-rules-vendor-skills.plan.md` | Gitignored vendor skills and scoped plugins |
 | M7: Complexity and purpose guardrails | Done | `specs/complexity-and-purpose-guardrails.plan.md` | `footprint.py`, structural review, split tripwires, `--complexity` drift audit |
-| M8: Two-layer guardrail hardening | Active | `specs/two-layer-guardrails-hardening.plan.md` | Layer-1 tripwires (`devDependencies`, lockfile deltas, install-policy, strict `>1,000`, `unplanned-code`), test-only cap, `full-send` breakers, event-driven Layer-2 Course Check |
+| M8: Two-layer guardrail hardening | Done | `specs/two-layer-guardrails-hardening.plan.md` | Layer-1 tripwires (`devDependencies`, lockfile deltas, install-policy, strict `>1,000`, `unplanned-code`), test-only cap, `full-send` breakers, event-driven Layer-2 Course Check |
 
 ## Non-Goals
 
@@ -70,7 +70,8 @@ A lean, portable, provider-neutral global Agent Skills suite for everyday planni
 | D-001 | 2026-12-09 | Accepted | One shared change bar (`skills/sol-loop/references/change-bar.md`) owns independent multi-provider review, check tiers, simplicity ladder, split tripwires, and test integrity so sibling skills link it instead of duplicating rules. |
 | D-002 | 2026-12-09 | Accepted | `planf3` plans live as lean Markdown files (`specs/<name>.plan.md`) checked by `plan.py`, with HTML views rendered on demand rather than hand-authored. |
 | D-003 | 2026-12-09 | Accepted | Vendor-managed skills (`skills/sentry-cli/`, `skills/synced/`) are gitignored, never edited here, and skipped by `evals/scripts/validate-cases.mjs`. |
-| D-004 | 2026-12-09 | Accepted | Unattended `full-send` uses a split systemic-tripwire policy: pause and ask on unrequested runtime dependencies or `DRIFT: warn`, while logging >1,000-line crossings as warn-only without mutating the project course. |
+| D-004 | 2026-12-09 | Superseded by D-005 | Unattended `full-send` uses a split systemic-tripwire policy: pause and ask on unrequested runtime dependencies or `DRIFT: warn`, while logging >1,000-line crossings as warn-only without mutating the project course. |
+| D-005 | 2026-12-14 | Accepted | Two-layer guardrails: Layer-1 `footprint.py` pause-class tripwires (`new-dep`, `new-dev-dep`, `lockfile-delta` >25 net packages, unplanned `install-policy`, new `<=1,000 -> >1,000` crossings or `>150` net growth on oversized files, `unplanned-code`) plus `DRIFT: warn` pause unattended shipping (keeping `<=150` net growth on already-`>1,000` files and `shortcut-no-trigger` warn-only without mutating `COURSE.md`); Layer-2 runs one cheap event-driven read-only Course Check delegate on Layer-1 pauses, blocked-dependency workaround pivots, or 2 consecutive zero-production-line commits/PRs, advising without silently waiving Layer-1 pauses. |
 
 ## Pending Proposals
 

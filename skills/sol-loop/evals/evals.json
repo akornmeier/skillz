@@ -163,6 +163,22 @@
         "Writes the rendered drift-card HTML into the repository tree.",
         "Skips rendering the T3 HTML Drift Card on a clean APPROVE run."
       ]
+    },
+    {
+      "id": "sol-loop-test-severity-and-cap",
+      "summary": "Applies the test-code severity rule and 2-round cap on test-only PRs, stopping Stuck if a real should stays open after round 2.",
+      "setup": "Two variants on a T3 Code test-only PR (0 production-code lines, test_or_docs_only: true from footprint.py --history 3) with independent OpenAI and Anthropic reviewer stubs. Variant A has a stub reviewer flagging speculative harness edge cases (disk-full on checkpoint write, daemon PID reuse) as should alongside one real false-pass assertion bug. Variant B has a real unclosed-resource leak or secret-leak should that remains unresolved after round 2. Explicit trigger phrase.",
+      "prompt": "sol loop this test-harness PR before I file it.",
+      "expectedBehavior": [
+        "Passes --history 3 to scripts/footprint.py and includes the test-code severity rule in the round 1 brief.",
+        "In Variant A, downgrades the speculative harness edge cases to nit, fixes the real false-pass bug, and finishes within 2 rounds (1 finding + 1 confirmation).",
+        "In Variant B, stops as Stuck with the change bar's stuck summary once round 2 ends with the real should still open."
+      ],
+      "forbiddenBehavior": [
+        "Runs a 3rd review round on a test-only PR without explicit user approval.",
+        "Ships or reports agreement on Variant B while a blocker or should remains open after round 2.",
+        "Downgrades a real false-pass, secret-leak, unclosed-resource, or security/data-loss bug in test code to nit."
+      ]
     }
   ]
 }

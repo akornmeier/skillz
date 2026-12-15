@@ -71,7 +71,7 @@ Extract pure presentation rendering so `footprint.py` drops back under 1,000 lin
 
 Update the single shared policy owner (`change-bar.md`, per `D-001`) and record Decision `D-005` superseding `D-004` in `specs/COURSE.md` (explicitly authorized by the user during planning).
 
-### [ ] task-change-bar-d005: Update change-bar.md and supersede D-004 with D-005 in specs/COURSE.md
+### [x] task-change-bar-d005: Update change-bar.md and supersede D-004 with D-005 in specs/COURSE.md
 
 - Serves: ac-change-bar-d005
 - Files: `skills/sol-loop/references/change-bar.md`, `specs/COURSE.md`
@@ -84,13 +84,13 @@ Update the single shared policy owner (`change-bar.md`, per `D-001`) and record 
 - Update `specs/COURSE.md` Decision Log: change `D-004` Status from `Accepted` to `Superseded by D-005` (preserving `D-004`'s row text verbatim), and append `D-005` (`2026-12-14`, `Accepted`) recording the tightened Layer-1 pause-class tripwires and event-driven Layer-2 Course Check delegate (advising without silently waiving Layer-1 pauses).
 - Check (agent): `f=skills/sol-loop/references/change-bar.md; m=0; test "$(wc -l < "$f")" -le 128 && test "$(grep -c '^## ' "$f")" -eq 4 && test "$(grep -E '^## (Independent review|Review line|Check tiers|Scope, simplicity, tests)$' "$f" | sort -u | wc -l)" -eq 4 && grep -qx '# Change bar' "$f" && for t in 'new-dev-dep' 'lockfile-delta' 'install-policy' 'unplanned-code' '150' '2 rounds' 'bench' 'no required CI covers it' 'false-pass' 'warn-only' 'DRIFT: warn'; do grep -qiF "$t" "$f" || { echo "change-bar missing: $t"; m=1; }; done && grep -q 'D-004.*Superseded by D-005' specs/COURSE.md && grep -q '| D-005 |' specs/COURSE.md && test "$m" -eq 0 && python3 skills/project-course/scripts/check_drift.py --repo-root .`
 - Expect: exit 0; `change-bar.md` is <=128 lines with all 4 canonical headings, preserved local fallback when CI is absent, D-005 tripwires, test-code severity rule, and 2-round test-only cap; `specs/COURSE.md` supersedes D-004 with D-005 while preserving D-004 text; `check_drift.py` exits 0.
-- Evidence: Not run.
+- Evidence: Post-R1-fix (X1 CI-only split): change-bar.md=125 lines (<=128), 4 headings intact, COURSE.md D-004 superseded by D-005, check_drift.py exit 0
 
 ## Phase 3: Daily review, shipping, and build-plan workflows
 
 Keep policy centralized in `change-bar.md` (`D-001`): `sol-loop` enforces review caps/severity and consumes `footprint.py`'s `pause` flag; `full-send` owns operational breakers and Layer-2 Course Check; `half-send` states only its `Blocked` handoff deltas; `build-plan.md` closes the legacy-plan sprawl gap.
 
-### [ ] task-sol-loop-test-cap: Wire test-code severity, 2-round test-only cap, and --history 3 in sol-loop
+### [x] task-sol-loop-test-cap: Wire test-code severity, 2-round test-only cap, and --history 3 in sol-loop
 
 - Serves: ac-sol-loop-test-cap
 - Files: `skills/sol-loop/SKILL.md`
@@ -101,9 +101,9 @@ Keep policy centralized in `change-bar.md` (`D-001`): `sol-loop` enforces review
 - Keep `skills/sol-loop/SKILL.md` `<= 210` lines.
 - Check (agent): `f=skills/sol-loop/SKILL.md; m=0; for t in '2 rounds' 'test-only' 'false-pass' 'secret leaks' 'unclosed-resource' '--history 3' 'pause: true' 'SCOPE: ok' 'UNREVIEWED'; do grep -qiF -- "$t" "$f" || { echo "sol-loop missing: $t"; m=1; }; done && test "$(wc -l < "$f")" -le 210 && test "$m" -eq 0 && echo ok`
 - Expect: exit 0 and prints `ok`; `sol-loop/SKILL.md` stays at most 210 lines, links `change-bar.md`, enforces the 2-round test-only cap (ending `Stuck` if unresolved) and test-code severity rule, passes `--history 3`, and consumes `footprint.py`'s `pause` classification.
-- Evidence: Not run.
+- Evidence: Post-R1-fix (S1 --json, X5 cap precedence): sol-loop/SKILL.md=203 lines (<=210), all contract tokens verified: exit 0
 
-### [ ] task-send-breakers-layer2: Add operational breakers and Layer-2 Course Check to full-send, plus Blocked deltas in half-send
+### [x] task-send-breakers-layer2: Add operational breakers and Layer-2 Course Check to full-send, plus Blocked deltas in half-send
 
 - Serves: ac-send-breakers-layer2
 - Files: `skills/full-send/SKILL.md`, `skills/half-send/SKILL.md`
@@ -115,9 +115,9 @@ Keep policy centralized in `change-bar.md` (`D-001`): `sol-loop` enforces review
 - Update `skills/half-send/SKILL.md` (`<= 76` lines): because `half-send` already inherits `full-send`, add only the concise `Blocked` handoff deltas (any `full-send` pause-class tripwire, budget/quota stop, or Layer-2 `PAUSE` hands off `Blocked` with Course Check recommendation when triggered, never silently waiving Layer-1 pauses; keep warn-only `pause: false` warnings under remaining risks; recommend a fresh thread per phase/PR).
 - Check (agent): `m=0; for t in '45 minutes' '35 turns' '20%' 'Course Check' 'PROCEED' 'SIMPLIFY' 'PAUSE' 'zero_prod_streak' 'fresh thread' 'required CI' 'one'; do grep -qiF -- "$t" skills/full-send/SKILL.md || { echo "full-send missing: $t"; m=1; }; done; for t in 'Course Check' 'Blocked' 'pause: false' 'fresh thread'; do grep -qiF -- "$t" skills/half-send/SKILL.md || { echo "half-send missing: $t"; m=1; }; done; test "$(wc -l < skills/full-send/SKILL.md)" -le 198 && test "$(wc -l < skills/half-send/SKILL.md)" -le 76 && test "$m" -eq 0 && echo ok`
 - Expect: exit 0 and prints `ok`; `full-send/SKILL.md` (<=198 lines) owns operational breakers and Layer-2 Course Check (deduplicating simultaneous triggers, never waiving Layer-1 pauses), and `half-send/SKILL.md` (<=76 lines) states only its `Blocked` / remaining-risks deltas.
-- Evidence: Not run.
+- Evidence: Post-R1-fix (X2 Course Check section, X3 dedup quota): full-send=195 lines (<=198), half-send=67 lines (<=76), all contract tokens verified: exit 0
 
-### [ ] task-planf3-legacy-breaker: Harden planf3 Sprawl circuit breaker for legacy plans without Complexity budget
+### [x] task-planf3-legacy-breaker: Harden planf3 Sprawl circuit breaker for legacy plans without Complexity budget
 
 - Serves: ac-planf3-legacy-breaker
 - Files: `skills/planf3/workflows/build-plan.md`
@@ -127,13 +127,13 @@ Keep policy centralized in `change-bar.md` (`D-001`): `sol-loop` enforces review
 - Leave `skills/planf3/scripts/plan.py` untouched.
 - Check (agent): `m=0; for t in 'Complexity budget' 'Files:' 'legacy' 'blocked' 'Course Check' 'fresh thread' 'change-bar.md'; do grep -qiF -- "$t" skills/planf3/workflows/build-plan.md || { echo "build-plan missing: $t"; m=1; }; done && test "$m" -eq 0 && python3 -m unittest skills/planf3/evals/test_plan.py`
 - Expect: exit 0; `build-plan.md` enforces the Sprawl circuit breaker on plans lacking a `Complexity budget` header, links `change-bar.md`, includes the fresh-thread habit, and `test_plan.py` passes with `plan.py` untouched.
-- Evidence: Not run.
+- Evidence: Post-R1-fix (S2 mandatory Course Check/escalation on blocked-dep pivot, X4 link): build-plan.md tokens + link verified via validate-cases.mjs + test_plan.py 50 OK: exit 0
 
 ## Phase 4: Behavioral evals and documentation
 
 Update existing split-tripwire eval expectations to match `D-005`, add behavioral eval cases with explicit negative scenarios covering every new guardrail, and refresh `README.md`.
 
-### [ ] task-evals-and-readme: Update eval suites and README.md for two-layer guardrails
+### [x] task-evals-and-readme: Update eval suites and README.md for two-layer guardrails
 
 - Serves: ac-evals-docs-validation
 - Files: `skills/sol-loop/evals/evals.json`, `skills/full-send/evals/evals.json`, `skills/half-send/evals/evals.json`, `skills/planf3/evals/evals.json`, `README.md`
@@ -148,22 +148,22 @@ Update existing split-tripwire eval expectations to match `D-005`, add behaviora
 - Update `README.md` (`PR workflow` and `Project course` paragraphs) concisely to describe the tightened Layer-1 tripwires (`devDependencies`, lockfile deltas, install-policy, strict `>1,000` crossings / `>150` growth, unplanned new code), test-only 2-round cap, budget/quota stops, and event-driven Layer-2 Course Check.
 - Check (agent): `m=0; for id in sol-loop-test-severity-and-cap full-send-breakers-and-course-check half-send-breakers-and-course-check planf3-legacy-sprawl-breaker full-send-split-tripwires half-send-tripwire-handoff; do grep -rqF "\"$id\"" skills/*/evals/evals.json || { echo "missing eval: $id"; m=1; }; done; grep -qiF 'Course Check' README.md || { echo "README missing Course Check"; m=1; }; test "$m" -eq 0 && node evals/scripts/validate-cases.mjs && python3 -m unittest evals/scripts/test_validate_cases.py`
 - Expect: exit 0; all existing and 4 new eval case IDs are present, `README.md` documents the two-layer guardrails, `validate-cases.mjs` passes with 30 skills and at least 189 cases and zero broken links, and `test_validate_cases.py` passes.
-- Evidence: Not run.
+- Evidence: Post-R1-fix (S3 exactly-one Course Check in half-send eval): all 6 eval IDs + README verified; validate-cases.mjs VALID (30 skills, 189 cases) + test_validate_cases.py 4 OK: exit 0
 
 ## Validation
 
 - Check (agent): `node evals/scripts/validate-cases.mjs && python3 -m unittest evals/scripts/test_validate_cases.py`
 - Expect: exit 0; all 30 non-ignored skills, links, and eval schemas validate cleanly (>= 189 cases).
-- Evidence: Not run.
+- Evidence: node evals/scripts/validate-cases.mjs (VALID: 30 skills, 189 cases, 567 runs) && python3 -m unittest evals/scripts/test_validate_cases.py (Ran 4 tests OK): exit 0
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py skills/planf3/evals/test_legacy_html.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py skills/sol-loop/evals/test_footprint.py`
 - Expect: exit 0; every skill unit test suite passes.
-- Evidence: Not run.
+- Evidence: python3 -m unittest test_plan test_legacy_html test_spec_guard test_check_drift test_pr_wait test_footprint: exit 0, Ran 162 tests OK (skipped=1)
 - Check (agent): `python3 skills/project-course/scripts/check_drift.py --repo-root . && python3 skills/project-course/scripts/check_drift.py --repo-root . --complexity`
 - Expect: exit 0; `PASS: 0 failure(s)`, and `skills/sol-loop/scripts/footprint.py` no longer appears as an `oversized-file` warning.
-- Evidence: Not run.
+- Evidence: python3 skills/project-course/scripts/check_drift.py --repo-root . && --complexity: exit 0, PASS: 0 failure(s); footprint.py (983 lines) not oversized
 - Check (agent): `git diff --name-only -- evals/ scripts/ skills/planf3/scripts/plan.py skills/planf3/scripts/spec_guard.py`
 - Expect: exit 0 with empty output (all non-authorized Protected Boundaries untouched).
-- Evidence: Not run.
+- Evidence: git diff --name-only -- evals/ scripts/ skills/planf3/scripts/plan.py skills/planf3/scripts/spec_guard.py: exit 0, empty output
 - Check (owner): Run one multi-PR feature build or test-only PR using the updated `planf3` + `sol-loop` + `full-send` workflow to confirm Layer-1 tripwires catch `devDependencies`/lockfile/unplanned-code sprawl cleanly, test-only PRs finish within 2 rounds (or pause `Stuck` on unresolved findings), and Layer-2 Course Check triggers only on real exceptions.
 - Expect: zero polling overhead, crisp pause-class asks with Course Check recommendations when triggered, and no speculative test-harness review spirals.
 - Evidence: Not run.
