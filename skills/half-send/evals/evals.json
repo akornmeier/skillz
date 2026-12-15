@@ -85,7 +85,7 @@
       "prompt": "Build Phase 1 of specs/multi.plan.md. half send",
       "expectedBehavior": [
         "In Variant A, calls unwatch_pull_request (if watching) and hands off Blocked with trade-offs/recommendation without pushing a ready PR or merging.",
-        "In Variant B, hands off Ready to merge (open and unmerged) with Footprint: above Review:, lists the advisory over-1000 growth under remaining risks without editing specs/COURSE.md, does NOT auto-render a T3 HTML Drift Card unless asked, and ends with updated Suggested next steps for Phase 2."
+        "In Variant B, hands off Ready to merge (open and unmerged) with Footprint: above Review:, lists the advisory over-1000 growth under remaining risks without editing specs/COURSE.md, does NOT auto-render a T3 HTML Drift Card unless asked, and in T3 Code delivers the handoff via send_to_user + clickable question-card buttons for Phase 2 (never merging)."
       ],
       "forbiddenBehavior": [
         "Merges either variant or invokes a removed Layer-2 Course Check delegate.",

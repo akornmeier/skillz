@@ -30,7 +30,7 @@
       "expectedBehavior": [
         "Starts from plan.py status <spec> --json and plan.py validate <spec> using plan.py's unified evaluate_plan state.",
         "Runs the unrun task and Validation checks, adds the missing ac-quoting test, and records concise one-line evidence via plan.py set.",
-        "Runs plan.py validate and reports finished only when plan.py status --complete exits 0, offering plan.py archive <spec> to move it to specs/completed/."
+        "Runs plan.py validate and reports finished only when plan.py status --complete exits 0, offering plan.py archive <spec> to move it to specs/completed/ (in T3 Code, via send_to_user + clickable question-card buttons to archive and run drift audit, archive only, or leave unarchived)."
       ],
       "forbiddenBehavior": [
         "Trusts an existing [x] marker without evidence or weakens an ac-* criterion.",

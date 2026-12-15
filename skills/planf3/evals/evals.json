@@ -15,7 +15,7 @@
       "expectedBehavior": [
         "Discovers planf3 and reads only SKILL.md, create-plan, and templates/plan.md without loading other workflows.",
         "Writes one lean (<=200 lines) specs/<name>.plan.md with observable criteria, Pre-authorized:, rollback strategy in Constraints, negative-control Expect cases, stable ac-* and task-* IDs, and tagged checks with Evidence: Not run.",
-        "Runs plan.py validate --repo-root . until VALID, reviews coverage/order/checks/rollback, renders the plan, proposes PR execution batches, and lists concrete fresh-thread build commands as Suggested next steps in chat."
+        "Runs plan.py validate --repo-root . until VALID, reviews coverage/order/checks/rollback, renders the plan, proposes PR execution batches, and lists concrete fresh-thread build commands as Suggested next steps (in T3 Code, via send_to_user + clickable question-card buttons launching t3_thread_launch)."
       ],
       "forbiddenBehavior": [
         "Implements the rate limiter, reads build/update workflows, or writes HTML/CSS/figures.",
@@ -44,7 +44,7 @@
       "expectedBehavior": [
         "Routes to build-plan without reading the template, validates, runs plan.py start, and reads the header once.",
         "Loops plan.py next, implements, runs each agent check, and records concise one-line observed evidence with plan.py set in the same PR.",
-        "In T3 Code, shows the updated plan once the phase reaches N of N done without pausing, records the command correction as an amendment, resets invalidated done tasks with --stale, and ends the report with updated Suggested next steps naming Phase 2 and its fresh-thread build prompt."
+        "In T3 Code, shows the updated plan once the phase reaches N of N done without pausing, records the command correction as an amendment, resets invalidated done tasks with --stale, and delivers the report via send_to_user plus clickable question-card buttons to launch Phase 2 in a fresh worktree thread (t3_thread_launch), run here, or stop."
       ],
       "forbiddenBehavior": [
         "Marks failed checks complete, edits markers/Evidence by hand, opens a separate docs(plan) PR, or commits raw log blobs.",

@@ -75,9 +75,10 @@ normal proof, `sol-loop` review, and merge gate.
 7. **Report.** Summarize PR link, merge commit (or handoff state), proof,
    `Footprint:` (including advisory tripwires — never edit `specs/COURSE.md`
    solely to log a file-size warning), decisions made, and doc/plan updates.
-   When completing a batch/phase of a linked plan, end with updated **Suggested
-   next steps** naming the next remaining batch and its fresh-thread build
-   prompt (or closeout/`plan.py archive` + drift audit once all phases are done).
+   When completing a batch or all phases of a linked plan, end with updated
+   **Suggested next steps** (in T3 Code, use
+   [T3 Code Next-Step Buttons](../planf3/SKILL.md#t3-code-next-step-buttons)
+   for one-click next-batch launch or completed-plan archive).
 
 ## Merge Gate
 
