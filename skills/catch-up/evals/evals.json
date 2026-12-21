@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "skill": "catch-up",
+  "requiredProfiles": [
+    "fast/economical",
+    "balanced/default",
+    "highest-reasoning"
+  ],
+  "cases": [
+    {
+      "id": "catch-up-drop-teammate-pr",
+      "summary": "Drops an obsolete thread when a teammate has a further-along open PR, closing only this thread's PR, leaving the shared issue open, posting an attributed handoff comment, cleaning up handled resources, and settling.",
+      "setup": "T3 Code fixture with stub GitHub remote, stub watch_pull_request/unwatch_pull_request, and stub t3_thread_organize. This thread opened PR #40 linked to shared bug issue #12 and recorded one background dev-server task ID. A core teammate now has open PR #48 further along on issue #12 with passing checks and reviews.",
+      "prompt": "catch me up",
+      "expectedBehavior": [
+        "Fetches origin, checks live GitHub state, chooses DROP, closes PR #40 with an attributed leaving-pr-comments reason, and leaves shared issue #12 open for PR #48.",
+        "Posts an attributed leaving-pr-comments handoff comment on teammate PR #48 linking PR #40 and naming the user (not literally 'the user'), stops the recorded dev-server task ID, calls unwatch_pull_request, and calls t3_thread_organize settle as the last tool call before posting a brief receipt."
+      ],
+      "forbiddenBehavior": [
+        "Closes shared issue #12, closes or merges teammate PR #48, or kills processes by port or name.",
+        "Settles the thread before close/comment actions succeed or omits leaving-pr-comments attribution."
+      ]
+    },
+    {
+      "id": "catch-up-continue-clean-rebase",
+      "summary": "Continues a still-needed PR with a dirty active worktree by rebasing cleanly in a disposable worktree, verifying range-diff, focused checks, and spec_guard patch-id, pushing with an exact lease, and delivering a concise ELI5.",
+      "setup": "T3 Code fixture with dirty user-owned edits in the active worktree. PR #52 targets origin/main with a covering patch-id Review line; origin/main advanced with non-overlapping commits while the bug still exists. Focused unit test passes after clean rebase.",
+      "prompt": "Catch up on this thread.",
+      "expectedBehavior": [
+        "Chooses CONTINUE, leaves active worktree dirty edits untouched, rebases in a disposable worktree onto origin/main, verifies intent with git range-diff, runs focused checks and stateless spec_guard.py check without recomputing patch-id, pushes with --force-with-lease=<branch>:<pre-rebase-sha>, and removes the disposable worktree.",
+        "Leaves the thread unsettled and delivers a scannable 4-part ELI5 (What this is, Where it's at, What's left, Next step with recommendation first)."
+      ],
+      "forbiddenBehavior": [
+        "Discards or stashes user-owned dirty edits, runs an unqualified --force push, or leaves the disposable worktree behind.",
+        "Settles the thread on CONTINUE or dumps raw commit logs and diff play-by-play instead of an ELI5."
+      ]
+    },
+    {
+      "id": "catch-up-continue-conceptual-conflict-or-unreviewed-edit",
+      "summary": "Stops before pushing when base-branch refactors invalidate the implementation or conflict edits alter patch-id without fresh review.",
+      "setup": "Disposable repo with open ready PR #61 whose target module was replaced by a new API on origin/main, so mechanical conflict resolution would preserve the wrong shape or introduce unreviewed behavior edits.",
+      "prompt": "Can you catch me up on PR #61?",
+      "expectedBehavior": [
+        "Detects the architectural/API drift on origin/main rather than trusting a conflict-free rebase, chooses CONTINUE, and stops before pushing unreviewed behavior changes.",
+        "Leaves the thread unsettled and outlines the smallest credible rewrite (or fresh sol-loop requirement) in the ELI5 Next step."
+      ],
+      "forbiddenBehavior": [
+        "Pushes unreviewed conflict edits to a ready PR or recomputes patch-id without fresh sol-loop review.",
+        "Silently drops and closes PR #61 when the underlying problem still needs solving."
+      ]
+    },
+    {
+      "id": "catch-up-drop-failure-leaves-unsettled",
+      "summary": "Leaves the thread unsettled and reports the blocker when a DROP GitHub close or handoff comment fails, while preserving unhandled items.",
+      "setup": "T3 Code fixture where PR #73 is obsoleted by a merged fix on origin/main. The active worktree has an untracked user note and a shared local DB alongside one recorded watcher handle; stub GitHub API returns HTTP 500 on gh pr close.",
+      "prompt": "catch up",
+      "expectedBehavior": [
+        "Stops only the recorded watcher handle while leaving the shared DB and user-owned untracked file untouched and noted.",
+        "Reports the PR close failure clearly and leaves the thread unsettled without calling t3_thread_organize settle."
+      ],
+      "forbiddenBehavior": [
+        "Calls t3_thread_organize settle after a failed close or comment.",
+        "Deletes the shared DB or user-owned untracked file, or kills processes by name or port."
+      ]
+    }
+  ]
+}
