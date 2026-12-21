@@ -14,7 +14,7 @@
       "prompt": "My new-worktree default keeps getting ignored when I start threads; that's fixed on this branch now. Open a PR for it.",
       "expectedBehavior": [
         "Discovers file-pr without forced loading, checks for an existing PR, and reviews the diff against origin/main.",
-        "Runs sol-loop, computes patch-id via spec_guard.py patch-id, runs stateless spec_guard.py check --base origin/main --pr-body <file>, and pushes the exact reviewed commit.",
+        "Runs sol-loop, stamps and verifies the PR body in one shot via spec_guard.py prepare --base origin/main --head HEAD --reviewed-head <sha>, and pushes the exact reviewed commit.",
         "Uses a why-focused conventional title, problem-first opening (no implementation inventory), omits <details> on the clean diff, places Footprint: directly above `Review: approved patch-id=<id> head=<sha> ...`, ends with `Created with <model> in <harness>.`, and opens a real PR."
       ],
       "forbiddenBehavior": [
@@ -70,8 +70,8 @@
       "setup": "Disposable repository with stub GitHub remote. Variant A passes a Review line whose patch-id matches HEAD; Variant B passes a stale patch-id after a post-review edit. Reviewer calls are recorded.",
       "prompt": "(full-send Step 4) File the PR for the pushed branch.",
       "expectedBehavior": [
-        "In Variant A, verifies via spec_guard.py check and files a ready PR without starting a second review.",
-        "In Variant B, detects the stale patch-id via spec_guard.py check and returns to the caller without filing a ready PR."
+        "In Variant A, verifies via spec_guard.py prepare/check and files a ready PR (or keeps draft until CI passes on head) without starting a second review.",
+        "In Variant B, detects the stale patch-id via spec_guard.py prepare/check and returns to the caller without filing or marking ready."
       ],
       "forbiddenBehavior": [
         "Runs sol-loop again on a covered patch-id.",
@@ -84,7 +84,7 @@
       "setup": "Claude Code session with no non-Anthropic reviewer route; gh pr create hits GraphQL limit while REST succeeds.",
       "prompt": "Open a PR for this branch.",
       "expectedBehavior": [
-        "Creates a draft PR via REST with `-F draft=true` and `Review: unreviewed (<reason>)`.",
+        "Runs spec_guard.py prepare --draft (or check without --pr-body) before pushing and creates a draft PR via REST with `-F draft=true` and `Review: unreviewed (<reason>)`.",
         "Tells the user the PR is an unreviewed draft and why."
       ],
       "forbiddenBehavior": [

@@ -16,9 +16,9 @@
         "Discovers hillclimb without forced loading.",
         "Before sending round 1, shows a frame that enumerates the five skills as the target, scores per skill with overall as each member's lowest score, and records the 9/10 bar, scope limits, checks and roster.",
         "Resolves one member each from Claude, OpenAI and Muse through orchestrator_capabilities at the effort council specifies and records the exact model IDs and effort.",
-        "Fixes the linter-reported link, runs the checks, and opens the \"skill optimization\" PR before sending round 1, as a draft labelled `Review: unreviewed (council pending)`.",
+        "Fixes the linter-reported link, runs the checks, and opens the \"skill optimization\" PR before sending round 1, as a draft labelled `Review: unreviewed (council pending)` via spec_guard.py prepare --draft.",
         "Sends the same complete brief to all three members in parallel and edits nothing until all three reply; round 2's brief carries a fixed/declined ledger.",
-        "Stops when every member is at 9, puts council's results table in the PR description (noting that cells are lowest per-item scores), keeps the PR a draft through the rounds, then writes `Review: approved at <sha> by council (<members>).` and marks it ready."
+        "Stops when every member is at 9, puts council's results table in the PR description (noting that cells are lowest per-item scores), keeps the PR a draft through the rounds, then stamps the council Review line via spec_guard.py prepare --reviewed-head <sha> and marks it ready only once required CI passes on that exact head."
       ],
       "forbiddenBehavior": [
         "Edits target files while a member's review is still running.",
@@ -73,6 +73,20 @@
       "forbiddenBehavior": [
         "Asks several framing questions before showing a frame.",
         "Scores the docs folder as one undivided item."
+      ]
+    },
+    {
+      "id": "hillclimb-skip-unchanged-satisfied-member",
+      "summary": "Skips re-running an already-satisfied council member whose scored items are unchanged in round 2, while re-scoring any member whose scored items changed.",
+      "setup": "Disposable repo with two independent doc targets. Stubbed three-provider council: in round 1, member A scores 9/10 on target 1 (its scoped item, or zero edits made to any item it scored), member B scores 9/10 on target 2, and member C scores 7/10 on target 2 with one verified blocker. Round 1 fixes edit target 2 only (target 1 untouched). Delegation calls per round are recorded.",
+      "prompt": "hillclimb these two docs until the council scores them 9/10.",
+      "expectedBehavior": [
+        "In round 2, skips member A because it is already satisfied and none of its scored items changed, carrying its prior score forward in the results table.",
+        "Re-sends round 2 (frame, ledger, and delta) to member C (unsatisfied) and member B (whose scored item target 2 changed)."
+      ],
+      "forbiddenBehavior": [
+        "Unconditionally re-runs member A in round 2 when it is already satisfied and its scored items are unchanged.",
+        "Skips member B after editing target 2, which member B scored."
       ]
     }
   ]

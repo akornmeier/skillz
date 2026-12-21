@@ -42,7 +42,7 @@
       "prompt": "Can you catch me up on PR #61?",
       "expectedBehavior": [
         "Detects the architectural/API drift on origin/main rather than trusting a conflict-free rebase, chooses CONTINUE, and stops before pushing unreviewed behavior changes.",
-        "Leaves the thread unsettled and outlines the smallest credible rewrite (or fresh sol-loop requirement) in the ELI5 Next step."
+        "Leaves the thread unsettled and outlines the smallest credible rewrite (or fresh sol-loop with footprint.py --review-bundle / --delta-from and spec_guard.py prepare) in the ELI5 Next step."
       ],
       "forbiddenBehavior": [
         "Pushes unreviewed conflict edits to a ready PR or recomputes patch-id without fresh sol-loop review.",

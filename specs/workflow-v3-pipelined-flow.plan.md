@@ -79,7 +79,7 @@ Ship all deterministic script upgrades and speedups with backward-compatible CLI
 
 Cut over `change-bar.md`, every caller skill, matching `evals.json`, `README.md`, and `COURSE.md` (`M10` `Done`) together in one atomic PR at `<= 0` net prose and code growth.
 
-### [ ] task-cutover-review-and-shipping-skills: Update change-bar, sol-loop, full-send, half-send, file-pr, babysit-pr, hillclimb, catch-up + evals
+### [x] task-cutover-review-and-shipping-skills: Update change-bar, sol-loop, full-send, half-send, file-pr, babysit-pr, hillclimb, catch-up + evals
 
 - Serves: ac-pipelined-skills-and-ratchet
 - Files: `skills/sol-loop/references/change-bar.md`, `skills/sol-loop/SKILL.md`, `skills/sol-loop/evals/evals.json`, `skills/full-send/SKILL.md`, `skills/full-send/evals/evals.json`, `skills/half-send/SKILL.md`, `skills/half-send/evals/evals.json`, `skills/file-pr/SKILL.md`, `skills/file-pr/evals/evals.json`, `skills/babysit-pr/SKILL.md`, `skills/babysit-pr/evals/evals.json`, `skills/hillclimb/SKILL.md`, `skills/hillclimb/evals/evals.json`, `skills/catch-up/SKILL.md`, `skills/catch-up/evals/evals.json`
@@ -88,9 +88,9 @@ Cut over `change-bar.md`, every caller skill, matching `evals.json`, `README.md`
 - Update matching `evals.json` suites in lockstep (including negative control requiring flagship R2 when delta `> 150` lines or adds a new file).
 - Check (agent): `f=skills/sol-loop/references/change-bar.md; test "$(grep -c '^## ' "$f")" -eq 4 && grep -qx '# Change bar' "$f" && for t in '5-of-20' '2 independent reviewers' 'never mark ready' '150' 'unreviewed (in review)' 'omitted'; do grep -qiF "$t" "$f" || { echo "missing: $t"; exit 1; }; done && grep -q 'review-bundle' skills/sol-loop/SKILL.md && grep -q 'prepare' skills/full-send/SKILL.md && node evals/scripts/validate-cases.mjs`
 - Expect: exit 0; all 4 anchors and preserved/new change-bar contracts present, callers use single-shot scripts, and `validate-cases.mjs` VALID.
-- Evidence: Not run.
+- Evidence: change-bar 4 anchors + required tokens, review-bundle/prepare refs, validate-cases.mjs: exit 0 (VALID: 31 skills, 186 cases)
 
-### [ ] task-cutover-planf3-readme-and-ratchet: Update planf3 DAG/opt-in stacking, README, COURSE M10 Done, and enforce D-007 ratchet
+### [x] task-cutover-planf3-readme-and-ratchet: Update planf3 DAG/opt-in stacking, README, COURSE M10 Done, and enforce D-007 ratchet
 
 - Serves: ac-pipelined-skills-and-ratchet
 - Files: `skills/planf3/SKILL.md`, `skills/planf3/templates/plan.md`, `skills/planf3/workflows/create-plan.md`, `skills/planf3/workflows/build-plan.md`, `skills/planf3/evals/evals.json`, `README.md`, `specs/COURSE.md`
@@ -99,19 +99,19 @@ Cut over `change-bar.md`, every caller skill, matching `evals.json`, `README.md`
 - Enforce `D-007` budgets across all 15 edited/workflow prose files (`<= 65,456` bytes) and all 8 core Python scripts (`<= 4,600` lines, honest surgical additions without reformat-gaming).
 - Check (agent): `prose_bytes=$(wc -c skills/sol-loop/references/change-bar.md skills/sol-loop/SKILL.md skills/full-send/SKILL.md skills/half-send/SKILL.md skills/file-pr/SKILL.md skills/babysit-pr/SKILL.md skills/planf3/SKILL.md skills/planf3/templates/plan.md skills/planf3/workflows/create-plan.md skills/planf3/workflows/build-plan.md skills/planf3/workflows/update-plan.md skills/finish-line/SKILL.md skills/project-course/SKILL.md skills/hillclimb/SKILL.md skills/catch-up/SKILL.md | tail -n 1 | awk '{print $1}'); py_loc=$(wc -l skills/planf3/scripts/plan.py skills/planf3/scripts/spec_guard.py skills/planf3/scripts/course_parser.py skills/planf3/scripts/legacy_html.py skills/sol-loop/scripts/footprint.py skills/sol-loop/scripts/footprint_render.py skills/project-course/scripts/check_drift.py skills/babysit-pr/scripts/pr-wait | tail -n 1 | awk '{print $1}'); echo "prose_bytes=$prose_bytes py_loc=$py_loc"; test "$prose_bytes" -le 65456 && test "$py_loc" -le 4600 && node evals/scripts/validate-cases.mjs`
 - Expect: exit 0; `prose_bytes <= 65456`, `py_loc <= 4600`, and `validate-cases.mjs` VALID.
-- Evidence: Not run.
+- Evidence: prose_bytes=64743<=65456, py_loc=4597<=4600, validate-cases.mjs exit 0 (VALID: 31 skills, 187 cases), templates/plan.md VALID & Parallel safe: yes
 
 ## Validation
 
 - Check (agent): `python3 -m unittest skills/planf3/evals/test_plan.py skills/planf3/evals/test_legacy_html.py skills/planf3/evals/test_spec_guard.py skills/project-course/evals/test_check_drift.py skills/babysit-pr/evals/test_pr_wait.py skills/sol-loop/evals/test_footprint.py evals/scripts/test_validate_cases.py`
 - Expect: exit 0; all 7 unit suites pass with zero regressions.
-- Evidence: Not run.
+- Evidence: unittest 7 suites: exit 0, Ran 149 tests in 15.179s OK (skipped=1)
 - Check (agent): `node evals/scripts/validate-cases.mjs && python3 skills/project-course/scripts/check_drift.py --repo-root . --complexity`
 - Expect: exit 0; all non-ignored skills validate with zero broken links and `check_drift.py` reports 0 failures.
-- Evidence: Not run.
+- Evidence: validate-cases.mjs (31 skills, 187 cases) + check_drift.py --complexity: exit 0, 0 failures
 - Check (agent): `test -z "$(git diff --name-only "$(git merge-base HEAD origin/main)" -- evals/ scripts/)"`
 - Expect: exit 0 with empty diff on non-authorized Protected Boundaries (`evals/`, `scripts/`), covering both committed and working-tree edits.
-- Evidence: Not run.
+- Evidence: git diff merge-base..HEAD -- evals/ scripts/: exit 0, empty diff
 - Check (owner): Measure wall-clock time, orchestration turns, and defect escapes across the next 10 PRs using Workflow v3 (draft-PR CI overlap + pre-packed R1 / bounded fast-or-mid-tier R2 + `plan.py ready`) vs M9 baseline.
 - Expect: materially lower wall-clock and turn count with zero increase in post-merge defects.
 - Evidence: Not run.

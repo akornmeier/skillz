@@ -5,79 +5,40 @@ description: Reviews a change with independent non-writer models in a bounded fi
 
 # sol-loop
 
-Models from providers that did not write the code review a diff in a bounded
-loop against the [change bar](references/change-bar.md). Keep fixes small,
-preferring a cleaner shared-path fix over an ad-hoc patch; guard against scope
-creep and push back with evidence when warranted.
+Non-writer models review a diff in a bounded loop against the [change bar](references/change-bar.md). Keep fixes small (prefer shared-path fixes over ad-hoc patches), guard against scope creep, and push back with evidence.
 
 ## Budget & Risk Tier
 
-- **Routine:** **1** independent non-writer reviewer, **2 rounds** (1 finding +
-  1 confirmation). Blind-sample 5 of every 20 routine PRs with a 2nd independent
-  reviewer (distinct assignment) and record whether it adds unique findings.
-- **High-risk** ([change-bar.md](references/change-bar.md#independent-review): protected paths, auth/payments/migrations/concurrency/data-loss, unknown writer, new runtime dep, paid run, or `>800` behavior LOC): **2** independent non-writer reviewers with **distinct assignments** (`R1`: correctness, edge cases, security; `R2`: spec fit, rollback, simplicity), **3 rounds**.
-- **Early stop & confirmation:** Stop early on nits-only. Confirmation rounds count **within** the 2-round routine / 3-round high-risk cap (extend only if the user explicitly asks). If a final-round fix changes behavior with no confirmation round left, or any blocker/should remains open, stop `Stuck`.
-- Max 4 runs per PR (check the change bar's run cap). Reviewers may not start
-  subagents. Keep a ledger: `id`, reviewer, severity, outcome, usage if returned
-  (never guess it).
+Follow [change-bar.md](references/change-bar.md#independent-review):
+- **Routine:** 1 flagship independent reviewer, 2 rounds (1 finding + 1 confirmation); 5-of-20 blind sample with a 2nd independent reviewer (distinct assignment, log unique yield). Fast/mid-tier non-writer R2 confirmation is allowed **only** when `--delta-from` addresses R1 findings with `delta_changed_lines <= 150`, `delta_new_files == 0`, and zero contested findings.
+- **High-risk:** 2 flagship independent reviewers with distinct assignments (`R1`: correctness, edge cases, security; `R2`: spec fit, rollback, simplicity), 3 rounds.
+- **Stop rules:** stop early on nits-only; confirmation rounds count within the 2/3-round cap (extend only if asked); unconfirmed final-round behavior edits or open blockers/shoulds end `Stuck`. Max 4 runs/PR; reviewers start no subagents. Keep a ledger (`id`, reviewer, severity, outcome, usage if returned — never guess).
 
-## 1. Scope
+## 1. Scope & Bundle
 
-Run `git status --short`. Do not stash, discard, or include unrelated changes;
-scope to the change paths if clean, otherwise stop and ask.
+Run `git status --short`; never stash, discard, or mix unrelated edits (scope if clean, else stop and ask). Fetch `origin` and resolve merge-base (`origin/<baseRefName>` for PRs confirming `HEAD` leads only by this change, `origin/<default>` or supplied base locally; pass caller-supplied covered SHA as `--delta-from` while an ancestor of `HEAD`).
 
-Find base after `git fetch origin`:
-- PR: `git merge-base HEAD origin/<baseRefName>` (confirm `HEAD` is PR head or
-  ahead only by this change).
-- Local / supplied: `git merge-base HEAD <supplied or origin/default-branch>`
-  (never an unrebased tip; without remote, use named base or `HEAD`).
-- Covered SHA (caller-supplied): Round 1 reviews `git diff <covered sha>`, with
-  base diff as context, while that line still counts and is an ancestor of `HEAD`.
+Run focused + negative-control checks (costly soaks/paid runs wait until after review). Commit the clean candidate (`<r1-sha>`) on PR branches so R2 `--delta-from <r1-sha>` captures exact deltas. Write intent, out-of-scope (1–2 sentences with any spec non-goals), and observed `Checks:` to a scratch context file, then run one prep call:
+`python3 scripts/footprint.py --base <base> [--paths ...] [--plan <spec> --phase <N>] [--delta-from <covered-sha>] --context <ctx> --review-bundle <file> --json`
 
-State intent and out-of-scope in 1–2 sentences (folding in any linked spec or
-non-goals). Run focused + negative-control checks (costly soaks and paid runs
-wait until after review), and run:
-`python3 scripts/footprint.py --base <base> --json` (pass `--paths` when scoped,
-`--plan <spec>` and `--phase <N>` when linked). Read `line` (`Footprint:`),
-`high_risk_size`, `test_or_docs_only`, and `tripwires[*].pause`. If the whole diff is plain docs only (no code, config, tests, manifests, or
-agent instructions), stop before picking reviewers, compute `patch-id` via
-`../planf3/scripts/spec_guard.py patch-id --base <base>`, and return
-`Review: none patch-id=<id> (non-behavior change).`
+Check `line`, `plain_doc_only`, `high_risk_size`, `test_or_docs_only`, `tripwires[*].pause`, and `bundle.{truncated,omitted_paths}`. If `plain_doc_only` is `true`, skip reviewers and return `Review: none patch-id=<id> (non-behavior change).` via `../planf3/scripts/spec_guard.py patch-id --base <base>` (or `prepare`).
 
 ## 2. Start Reviewers
 
-In T3 Code, call `orchestrator_capabilities`. Pick non-writer provider(s) by
-the change bar's independence rule (latest flagship per provider; honor
-user-named non-writer models; never hardcode IDs or substitute a writer
-provider). Invoke each reviewer with `delegate_task` (`role: "review"`,
-`mode: "async"`, new `clientRequestId` per call; never `t3_thread_send`,
-`create_threads`, or `t3_thread_launch`). Outside T3, a native subagent counts
-only if it runs a non-writer provider's model.
+In T3 Code, call `orchestrator_capabilities`; pick flagship non-writer provider(s) (honor user-named non-writer models; never hardcode IDs or substitute a writer) and start with `delegate_task` (`role: "review"`, `mode: "async"`, new `clientRequestId` per call; never `t3_thread_send`, `create_threads`, or `t3_thread_launch`). Outside T3, a native subagent counts only on a non-writer provider's model.
 
-Drop a reviewer after 2 failures and note it in the report. Stop `UNREVIEWED`
-when fewer independent providers remain than required (1 routine; 2 high-risk or
-unknown writer). Start all reviewers for the round together; never show one
-reviewer another's findings. Do not edit scoped files while review runs; wait
-for notices without polling. Timeout, error, or no reply is not approval.
+Drop after 2 failures; stop `UNREVIEWED` if fewer independent providers remain than required. Start all reviewers for a round together; never leak findings across reviewers. Keep one writer per branch (no edits while review runs; wait without polling; timeout/error/no-reply != approval).
 
-Round 1 brief (`<P>` is `R1` or `R2`; omit `Course:` if no `specs/COURSE.md`):
+Send the `--review-bundle` inline (it carries `Footprint:`, `Base:`, accepted `Course:`, diff, and declared untracked `Files:`) with this header:
 
 ```
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Role: <Routine full review | R1: correctness, edge cases, security | R2: spec fit, rollback, simplicity>
-Repo: <abs path> Base: <sha> Intent: <intent> Out of scope: <scope>
-Checks: <observed focused + negative-control results>
-Footprint: <footprint.py line>
-Course: <accepted North Star, relevant Non-Goals, touched-area Invariants; never Inferred or PROPOSED>
-See: git diff <base> [-- <paths>]; git status --short (read untracked).
-Covered: <sha or none>. When set, review git diff <covered sha> with base diff as context.
-Read-only: run no test suites (Checks has results); at most one focused inspection command.
-Skip style unless it hides a bug. Prefer simpler code over ad-hoc patches. Flag unneeded code/tests/guards.
-blocker = intended case wrong. should = real bug callers hit in intent, unrequested behavior, a test passing
-without the fix, or diff-introduced bloat (tag delete|reuse|stdlib/native|yagni|wrong-layer|spaghetti-branch
-with a concrete replacement), or violation of accepted Course Non-Goal/Decision/Invariant.
-Test/harness/fixture code: only false-pass/false-fail, secret leaks, unclosed resources, or security/data-loss
-are blocker/should; improbable harness edge cases are nits. nit = everything else.
+Repo: <abs path>
+Read-only: run no test suites (Checks are in bundle); at most one focused inspection — EXCEPT if TRUNCATED, you MUST read every omitted path from repo before APPROVE.
+Skip style unless it hides a bug. Prefer simpler code; flag unneeded code/tests/guards.
+blocker = intended case wrong. should = real bug in intent, unrequested behavior, weak test passing without fix, diff bloat (tag delete|reuse|stdlib/native|yagni|wrong-layer|spaghetti-branch + concrete replacement), or accepted Course violation.
+Test/harness/fixture code: only false-pass/false-fail, secret/resource leaks, or security/data-loss are blocker/should; improbable edge cases are nits. nit = everything else.
 Reply:
 VERDICT: APPROVE or CHANGES
 SCOPE: ok | creep: <file:line> <why>
@@ -86,47 +47,27 @@ SCOPE: ok | creep: <file:line> <why>
 
 ## 3. Answer Findings
 
-Verify every finding and severity yourself (apply the test-code severity rule).
-Downgraded blockers/shoulds that a reviewer still contests after 2 replies are
-`Stuck`, not nits.
-- **Agree:** smallest fix (prefer delete/narrow over new option/helper); add a
-  focused failing-then-passing test if intent needs it.
+Verify every finding and severity yourself (apply test-code rule; a downgraded blocker/should still contested after 2 replies is `Stuck`).
+- **Agree:** smallest fix (prefer delete/narrow); add a failing-then-passing test if intent needs it.
 - **Disagree:** explain with file:line or observed command evidence.
-- **Out of scope / nit:** decline in one line and list as follow-up.
+- **Out of scope / nit:** decline in one line as follow-up.
 
-Update the ledger, re-run focused checks + the exact Step 1 `footprint.py`
-command, and cut first if fixes grew the diff. Never force drive-by refactors
-for pre-existing `over-1000` files.
+Update ledger, re-run focused checks, and cut first if fixes grew the diff. Never force drive-by refactors for pre-existing `over-1000` files.
 
 ## 4. Next Round
 
-While budget remains, send a fresh round (`delegate_task` in T3, or saved native
-ID) only to non-dropped reviewers with an open blocker/should or whose approval
-no longer covers the current behavior diff. Include the Round 1 brief, that
-reviewer's ledger (`fixed:` / `disagree:` / `declined:` + evidence), base diff,
-and delta since its last round; ask it to check open IDs and changed code only
-and mark each old ID `resolved` or `still open: <reason>`. Re-check independence
-if a new writer joined (never resetting the round budget).
+While budget remains, rebuild the bundle with `--delta-from <prev-reviewed-sha>` and updated ledger + `Checks:` in `<r2-ctx>`:
+`python3 scripts/footprint.py --base <base> [--paths ...] [--plan <spec> --phase <N>] --delta-from <prev-reviewed-sha> --context <r2-ctx> --review-bundle <file> --json`
+
+Pick R2 model from `bundle.{delta_changed_lines,delta_new_files}`: fast/mid-tier from the same non-writer provider **only** when routine, zero contested findings, `<= 150` changed lines, and `0` new files; otherwise stay flagship. Send a fresh round (`delegate_task` or saved native ID) only to non-dropped reviewers with open blockers/shoulds or uncovered behavior edits, with the R2 bundle and that reviewer's ledger (`fixed:`/`disagree:`/`declined:` + evidence), asking to verify open IDs + changed code only (and any omitted truncated paths before `APPROVE`) and mark each ID `resolved` or `still open: <reason>`. Re-check independence if a new writer joined (never resetting budget).
 
 ## 5. Stop and Ship
 
-- **Agreed:** every active reviewer gives `APPROVE` on the current behavior
-  diff, required independent providers approved, zero open blockers/shoulds,
-  zero unwaived `pause: true` tripwires (`footprint.py --json`), and no concern
-  of your own. Resolve any dropped reviewer's open findings yourself.
-- **Stuck:** disputed blocker/should after 2 replies, unwaived `pause: true`
-  tripwire, or budget exhausted. Show the change bar's stuck summary; user decides.
+- **Agreed:** every active reviewer approves current behavior diff, quorum met, zero open blockers/shoulds, zero unwaived `pause: true` tripwires, and no concern of your own (resolve any dropped reviewer's open findings yourself).
+- **Stuck:** disputed blocker/should after 2 replies, unwaived `pause: true` tripwire, or budget exhausted; show stuck summary and ask.
 
-Do not push during the loop; commit the exact reviewed tree after agreement and
-compute `patch-id` with `python3 ../planf3/scripts/spec_guard.py patch-id --base <base> --head <sha>`.
-Record the canonical [Review line](references/change-bar.md#review-line) with
-`patch-id=<id> head=<sha>` and `run <k>` counted from the PR's run lines (add
-`on <effort>` only if verified).
+Do not push unreviewed behavior edits during the loop; commit the exact reviewed tree (`<reviewed-sha>`) after agreement, then stamp and verify the canonical [Review line](references/change-bar.md#review-line) in one shot:
+`python3 ../planf3/scripts/spec_guard.py prepare --base <base> --head HEAD --reviewed-head <reviewed-sha> [--spec <plan>] --body-in <in> --body-out <out> --review-line "approved by <models> (run <k>, <N> rounds; written by <providers>)." --json`
+(add `on <effort>` only if verified; use `patch-id` when no PR body exists yet). Run `scripts/footprint.py --base <base> --markdown` (+ `--reviewer`) for optional `<details>` (omit when empty); render `--render-t3` (`html_preview` + `html_render`) **only when explicitly asked**.
 
-Run `scripts/footprint.py --base <base> --markdown` (same scope + `--reviewer`
-entries) to produce the optional PR `<details>` block (returns empty on clean
-diffs; omit when empty). Render the T3 HTML Drift Card (`--render-t3 <path>` +
-`html_preview` + `html_render`) **only when the user explicitly asks**.
-
-Report: rounds, models & assignments, what changed, `Footprint:`, fixed/declined
-findings, usage if exposed, blind-sample yield (if sampled), and pushed or not.
+Report: rounds, models & assignments, what changed, `Footprint:`, fixed/declined findings, usage if exposed, blind-sample yield (if sampled), pushed or not.

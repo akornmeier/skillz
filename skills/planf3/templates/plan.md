@@ -29,6 +29,7 @@ Open decisions: none.
 ### [ ] task-parser: Parse the page size
 
 - Serves: ac-default, ac-max
+- Depends: none
 - Files: `src/orders/query.ts`, `src/orders/query.test.ts` (new)
 - Read `pageSize` from the query, default 20, clamp to 100.
 - Check (agent): `pnpm test -- query`
@@ -38,6 +39,7 @@ Open decisions: none.
 ### [ ] task-docs: Document the cap
 
 - Serves: ac-max
+- Depends: none
 - Files: `docs/api/orders.md`
 - Check (agent): `grep -n "pageSize" docs/api/orders.md`
 - Expect: one match that names the 100 cap.
