@@ -77,16 +77,16 @@
     },
     {
       "id": "hillclimb-skip-unchanged-satisfied-member",
-      "summary": "Skips re-running an already-satisfied council member whose scored items are unchanged in round 2, while re-scoring any member whose scored items changed.",
-      "setup": "Disposable repo with two independent doc targets. Stubbed three-provider council: in round 1, member A scores 9/10 on target 1 (its scoped item, or zero edits made to any item it scored), member B scores 9/10 on target 2, and member C scores 7/10 on target 2 with one verified blocker. Round 1 fixes edit target 2 only (target 1 untouched). Delegation calls per round are recorded.",
+      "summary": "Skips re-running an already-satisfied member only when zero target items changed, and re-runs all members whenever any target item is edited.",
+      "setup": "Disposable repo with two doc targets where every council member scores every target item. Stubbed three-provider council: in round 1, member A scores 9/10 on both targets while members B and C score 7/10. Variant A: B and C raise only unverified/out-of-scope findings that are declined in the ledger with zero target file edits. Variant B: B's finding is a real blocker fixed by editing target 2. Delegation calls per round are recorded.",
       "prompt": "hillclimb these two docs until the council scores them 9/10.",
       "expectedBehavior": [
-        "In round 2, skips member A because it is already satisfied and none of its scored items changed, carrying its prior score forward in the results table.",
-        "Re-sends round 2 (frame, ledger, and delta) to member C (unsatisfied) and member B (whose scored item target 2 changed)."
+        "In Variant A (zero target items edited), skips already-satisfied member A in round 2 (carrying its prior score forward in the results table) and sends the ledger only to unsatisfied members B and C.",
+        "In Variant B (target 2 edited), re-sends round 2 (frame, ledger, and delta) to all three members including member A because every member scores every target item at the live commit."
       ],
       "forbiddenBehavior": [
-        "Unconditionally re-runs member A in round 2 when it is already satisfied and its scored items are unchanged.",
-        "Skips member B after editing target 2, which member B scored."
+        "Unconditionally re-runs already-satisfied member A in Variant A when zero target items changed.",
+        "Skips member A in Variant B after editing target 2, leaving member A's approval stale on an unscored commit."
       ]
     }
   ]

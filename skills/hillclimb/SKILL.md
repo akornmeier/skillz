@@ -37,7 +37,7 @@ Fix known issues and run checks first; show frame, roster, and checks in a few l
 2. Merge findings by item; verify every claim against source before acting or logging (reviewer claim != proof).
 3. Fix verified blockers with smallest edits; decline rest (out of scope, unverified, nits, features) with one-line reasons. Delegate large disjoint fixes to separate-file subagents.
 4. Run checks per [change bar](../sol-loop/references/change-bar.md#check-tiers) (reusing unchanged results), commit, and push if delivering a PR (stays draft until all satisfied at live head).
-5. Send the next-round brief (frame, ledger, delta) to every unsatisfied member and any satisfied member whose scored items changed since their last round. **Skip** already-satisfied members whose scored items are unchanged (carry their prior score forward in the results table).
+5. Send the next-round brief (frame, ledger, delta) to every unsatisfied member and any satisfied member whose scored items changed since the commit they approved. **Skip** already-satisfied members only when zero target items changed (for example, a round that only declines/resolves disputed findings without editing files; carry their prior score forward in the results table). Any edit to a target item requires every member to rescore the new commit.
 
 Stop on council satisfaction, or stop and ask on plateau (no member's lowest score rises from prior round, showing what holds each low). Post-satisfaction, apply only pure error fixes (disclose non-behavior fixes; behavior fixes trigger another round).
 

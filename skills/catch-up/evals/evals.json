@@ -27,7 +27,7 @@
       "setup": "T3 Code fixture with dirty user-owned edits in the active worktree. PR #52 targets origin/main with a covering patch-id Review line; origin/main advanced with non-overlapping commits while the bug still exists. Focused unit test passes after clean rebase.",
       "prompt": "Catch up on this thread.",
       "expectedBehavior": [
-        "Chooses CONTINUE, leaves active worktree dirty edits untouched, rebases in a disposable worktree onto origin/main, verifies intent with git range-diff, runs focused checks and stateless spec_guard.py check without recomputing patch-id, pushes with --force-with-lease=<branch>:<pre-rebase-sha>, and removes the disposable worktree.",
+        "Chooses CONTINUE, leaves active worktree dirty edits untouched, rebases in a disposable worktree onto origin/main, verifies intent with git range-diff, runs focused checks and stateless spec_guard.py prepare --reviewed-head (restamping live head while preserving patch-id without recomputing on code changes, or check when reviewed-head is unreachable), pushes with --force-with-lease=<branch>:<pre-rebase-sha>, and removes the disposable worktree.",
         "Leaves the thread unsettled and delivers a scannable 4-part ELI5 (What this is, Where it's at, What's left, Next step with recommendation first)."
       ],
       "forbiddenBehavior": [

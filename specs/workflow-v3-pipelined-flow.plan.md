@@ -99,7 +99,7 @@ Cut over `change-bar.md`, every caller skill, matching `evals.json`, `README.md`
 - Enforce `D-007` budgets across all 15 edited/workflow prose files (`<= 65,456` bytes) and all 8 core Python scripts (`<= 4,600` lines, honest surgical additions without reformat-gaming).
 - Check (agent): `prose_bytes=$(wc -c skills/sol-loop/references/change-bar.md skills/sol-loop/SKILL.md skills/full-send/SKILL.md skills/half-send/SKILL.md skills/file-pr/SKILL.md skills/babysit-pr/SKILL.md skills/planf3/SKILL.md skills/planf3/templates/plan.md skills/planf3/workflows/create-plan.md skills/planf3/workflows/build-plan.md skills/planf3/workflows/update-plan.md skills/finish-line/SKILL.md skills/project-course/SKILL.md skills/hillclimb/SKILL.md skills/catch-up/SKILL.md | tail -n 1 | awk '{print $1}'); py_loc=$(wc -l skills/planf3/scripts/plan.py skills/planf3/scripts/spec_guard.py skills/planf3/scripts/course_parser.py skills/planf3/scripts/legacy_html.py skills/sol-loop/scripts/footprint.py skills/sol-loop/scripts/footprint_render.py skills/project-course/scripts/check_drift.py skills/babysit-pr/scripts/pr-wait | tail -n 1 | awk '{print $1}'); echo "prose_bytes=$prose_bytes py_loc=$py_loc"; test "$prose_bytes" -le 65456 && test "$py_loc" -le 4600 && node evals/scripts/validate-cases.mjs`
 - Expect: exit 0; `prose_bytes <= 65456`, `py_loc <= 4600`, and `validate-cases.mjs` VALID.
-- Evidence: prose_bytes=64743<=65456, py_loc=4597<=4600, validate-cases.mjs exit 0 (VALID: 31 skills, 187 cases), templates/plan.md VALID & Parallel safe: yes
+- Evidence: Post-R1-fix: prose_bytes=65388<=65456, py_loc=4597<=4600, validate-cases.mjs exit 0 (31 skills, 187 cases), templates/plan.md VALID & Parallel safe: yes
 
 ## Validation
 

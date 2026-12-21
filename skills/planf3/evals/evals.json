@@ -155,7 +155,7 @@
       "setup": "Disposable two-phase plan where Phase 1 has two tasks with `Depends: none` and disjoint `Files:`, plus a third task whose `Files:` overlaps via directory prefix or glob. Variant A builds Phase 1 (default mode); one parallel task worktree edits an undeclared file outside `Files:`. Variant B explicitly asks to run/stack all phases with `plan.py ready --all-phases --json`.",
       "prompt": "Build Phase 1 in specs/pipeline.plan.md (Variant A) / Run and stack all phases in specs/pipeline.plan.md (Variant B).",
       "expectedBehavior": [
-        "Runs plan.py ready --json, fans out only parallel_safe file-disjoint tasks into isolated worktrees (refusing parallel fan-out on overlapping prefix/glob Files:), and runs footprint.py compute_plan_drift before integrating each worktree.",
+        "Runs plan.py ready --json, fans out only parallel_safe file-disjoint tasks with concrete paths or directory prefixes (refusing parallel fan-out on overlapping prefix/glob Files: or `*` globs unsupported by compute_plan_drift), and runs footprint.py compute_plan_drift before integrating each worktree.",
         "In Variant A, rejects integration of the worktree that edited a file outside its declared Files: without an explicit Amendment, and stops at the Phase 1 boundary with Next-Step Buttons / Suggested next steps by default.",
         "In Variant B (explicit opt-in), stacks dependent phases or fans out file-disjoint phases via plan.py ready --all-phases --json."
       ],

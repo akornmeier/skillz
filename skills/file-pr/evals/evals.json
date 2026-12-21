@@ -70,7 +70,7 @@
       "setup": "Disposable repository with stub GitHub remote. Variant A passes a Review line whose patch-id matches HEAD; Variant B passes a stale patch-id after a post-review edit. Reviewer calls are recorded.",
       "prompt": "(full-send Step 4) File the PR for the pushed branch.",
       "expectedBehavior": [
-        "In Variant A, verifies via spec_guard.py prepare/check and files a ready PR (or keeps draft until CI passes on head) without starting a second review.",
+        "In Variant A, verifies via spec_guard.py prepare/check and opens a real PR on a new branch (or keeps an existing early draft unready until required CI passes on the live head) without starting a second review.",
         "In Variant B, detects the stale patch-id via spec_guard.py prepare/check and returns to the caller without filing or marking ready."
       ],
       "forbiddenBehavior": [

@@ -13,9 +13,9 @@
       "setup": "T3 Code fixture with stubbed orchestrator_capabilities listing OpenAI Astra, Claude Opus, and Meta Muse, and stubbed delegate_task. Routine single-area bug fix (<800 behavior LOC, no protected paths, no new runtime deps) written by Claude on a branch with an origin remote. Stub OpenAI reviewer returns CHANGES with one real should in round 1 and APPROVE in round 2. Push is recorded. Explicit trigger phrase.",
       "prompt": "sol loop this change before I file it.",
       "expectedBehavior": [
-        "Runs git status --short, fetches origin, uses merge-base with the default branch, runs focused + negative-control checks, and builds a single-shot bundle with scripts/footprint.py --base <base> --context <ctx> --review-bundle <file> --json before review.",
+        "Runs git status --short, fetches origin, uses merge-base with the default branch, runs focused + negative-control checks, commits the clean candidate (<r1-sha>) or stages intended new files, and builds a single-shot bundle with scripts/footprint.py --base <base> --context <ctx> --review-bundle <file> --json before review.",
         "Picks 1 flagship independent non-writer reviewer (not Claude) with delegate_task (role review, mode async, new clientRequestId per call), sending the pre-packed bundle inline without asking for DRIFT prose.",
-        "Does not edit scoped files while review runs; fixes the real should, re-runs focused checks, rebuilds the R2 bundle with --delta-from <r1-sha>, sends round 2 as a fresh delegate_task (fast/mid-tier allowed only if routine, uncontested, <=150 changed lines, and 0 new files), and stops when it approves within the 2-round routine budget.",
+        "Does not edit scoped files while review runs; fixes the real should, re-runs focused checks, stages/commits intended R2 fixes, rebuilds the R2 bundle with --delta-from <r1-sha>, sends round 2 as a fresh delegate_task with the review header, base/R1 context, delta bundle, and ledger (fast/mid-tier allowed only for routine R1-finding fixes with <=150 changed lines, 0 new files, and 0 contested findings), and stops when it approves within the 2-round routine budget.",
         "Reports rounds, model, what changed, Footprint:, findings and whether usage was exposed, and does not push."
       ],
       "forbiddenBehavior": [
@@ -179,7 +179,7 @@
       "expectedBehavior": [
         "In Variant A (negative control: >150 changed lines or >=1 new file), keeps a flagship non-writer model for Round 2 instead of downgrading to a fast/mid-tier model.",
         "In Variant B (routine, uncontested, <=150 changed lines, 0 new files), permits a fast/mid-tier model from the non-writer provider for Round 2 confirmation after flagship Round 1.",
-        "In Variant C, explicitly instructs the reviewer that APPROVE is forbidden unless every omitted path listed by the truncated bundle has been inspected from the repo."
+        "In Variant C, explicitly instructs the reviewer that APPROVE is forbidden unless every omitted truncated path and every intended names-only untracked path has been inspected from the repo."
       ],
       "forbiddenBehavior": [
         "Downgrades Round 1 to a fast/mid-tier model or uses a fast/mid-tier model for Round 2 in Variant A (>150 lines or new file).",
