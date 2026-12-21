@@ -1,6 +1,6 @@
 ---
 name: modernize
-description: "Rebases an aging pull request onto its current base and judges whether it should still land (modernize, rework, or close). Use when asked to rebase, refresh, or \"modernize\" an old PR."
+description: "Rebases an aging pull request onto its current base and judges whether it should still land (modernize, rework, or close). Use when asked to rebase, refresh, or \"modernize\" an old PR. Not for triaging and settling a stale thread with close/cleanup authority (catch-up)."
 ---
 
 # Modernize

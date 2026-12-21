@@ -64,5 +64,5 @@ In T3 Code, after finishing a build-ready plan, a plan batch, or a completed pla
 | View Plan | Viewing a plan as HTML (`/planf3 view <plan>`) | [Show & Convert](#show--convert) |
 
 - `templates/plan.md`: starter format (read when creating a plan). `templates/view.html`: render template (do not read).
-- `scripts/spec_guard.py`: stateless PR guard (`check` and `patch-id`, using `git patch-id --verbatim`) called by `file-pr`, `full-send`, `half-send`, and `babysit-pr`.
+- `scripts/spec_guard.py`: stateless PR guard (`check` and `patch-id`, using `git patch-id --verbatim`) called by `file-pr`, `full-send`, `half-send`, `babysit-pr`, and `catch-up`.
 - `scripts/legacy_html.py`, `scripts/course_parser.py`: internal parsers (do not read for instructions).
