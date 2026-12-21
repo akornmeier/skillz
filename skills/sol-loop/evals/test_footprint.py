@@ -23,6 +23,7 @@ class GitRepo:
     def __init__(self, directory: str) -> None:
         self.root = Path(directory)
         self.git("init")
+        self.git("config", "core.excludesfile", "/dev/null")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "user.name", "Test")
 
@@ -431,9 +432,207 @@ class FootprintTests(unittest.TestCase):
             ("--base", "HEAD", "--history", "3"),
             ("--base", "HEAD", "--phase", "1"),
             ("--base", "HEAD", "--plan", "specs/nope.plan.md"),
+            ("--base", "HEAD", "--context", "/no/such/context.txt"),
+            ("--base", "HEAD", "--delta-from", "does-not-exist"),
         ):
             with self.subTest(bad=bad):
                 self.assertEqual(self.run_cli("--repo-root", str(self.repo.root), *bad).returncode, 2)
+
+    def test_single_batched_git_diff_and_cached_base_blob(self) -> None:
+        # Negative control: old per-file loop invokes `git diff -U0` N times for N touched files
+        for idx in range(4):
+            self.repo.write(f"src/f{idx}.py", f"x = {idx}\n")
+        self.repo.write("package.json", json.dumps({"dependencies": {"a": "1"}}))
+        base = self.repo.commit_all("base")
+        for idx in range(4):
+            self.repo.write(f"src/f{idx}.py", f"x = {idx + 10}\n# simplicity: quick hack; fix when >100\n")
+        self.repo.write("package.json", json.dumps({"dependencies": {"a": "1", "b": "2"}}))
+
+        real_run_git = footprint.run_git
+        calls: list[tuple[str, ...]] = []
+
+        def spy(root, *args, **kwargs):
+            calls.append(args)
+            return real_run_git(root, *args, **kwargs)
+
+        with mock.patch.object(footprint, "run_git", side_effect=spy):
+            res = footprint.compute_footprint(self.repo.root, base)
+
+        u0_calls = [c for c in calls if "diff" in c and "-U0" in c]
+        self.assertLessEqual(len(u0_calls), 1, f"expected <=1 batched git diff -U0 call, got {len(u0_calls)}: {u0_calls}")
+        self.assertEqual(len(res["shortcuts"]), 4)
+        self.assertEqual([s["file"] for s in res["shortcuts"]], [f"src/f{i}.py" for i in range(4)])
+
+    def test_review_bundle_round1_delta_untracked_secret_truncation_and_plain_doc(self) -> None:
+        self.repo.write(
+            "specs/COURSE.md",
+            "# Project Course\n\n## North Star\nFast, lean skills.\n\n"
+            "## Non-Goals\n- No third-party runtime deps.\n\n"
+            "## Area & Verification Map\n| Area | Paths | Verification | Invariants |\n"
+            "| --- | --- | --- | --- |\n| Core | `src/` | `pytest` | Pure stdlib only |\n",
+        )
+        self.repo.write(
+            "specs/feat.plan.md",
+            "# Plan: Feat\n- Created: 2026-12-21\n- Status: active\n\n## Phase 1: Build\n\n"
+            "### [ ] task-a: Add helper\n- Files: `src/app.py`, `src/declared_new.py` (new)\n",
+        )
+        self.repo.write("src/app.py", "def run():\n    return 1\n")
+        base = self.repo.commit_all("base")
+
+        self.repo.write("src/app.py", "def run():\n    return 2\n")
+        self.repo.write("src/declared_new.py", "HELPER = 42\n")
+        self.repo.write("src/secret.pem", "-----BEGIN PRIVATE KEY-----\nSECRET_PEM_BODY\n")
+        # R11: declared untracked symlink pointing outside repo must NOT be followed/inlined
+        ext_secret_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(ext_secret_dir.cleanup)
+        ext_secret = Path(ext_secret_dir.name) / "outside_secret.txt"
+        ext_secret.write_text("OUTSIDE_SYMLINK_SECRET=never-leak\n", encoding="utf-8")
+        (self.repo.root / "src/declared_link.py").symlink_to(ext_secret)
+        self.repo.write(
+            "specs/feat.plan.md",
+            "# Plan: Feat\n- Created: 2026-12-21\n- Status: active\n\n## Phase 1: Build\n\n"
+            "### [ ] task-a: Add helper\n- Files: `src/app.py`, `src/declared_new.py` (new), `src/declared_link.py` (new), `.envrc` (new), `.env-production` (new)\n",
+        )
+        self.repo.write(".env", "SECRET_API_KEY=super-secret-value\n")
+        self.repo.write(".envrc", "export DIRENV_SECRET=do-not-leak-envrc\n")
+        self.repo.write(".env-production", "PROD_SECRET=do-not-leak-envprod\n")
+        self.repo.write("scratch_notes.txt", "PRIVATE_SCRATCH_TOKEN=do-not-inline\n")
+        ctx = self.repo.root / "context.txt"
+        ctx.write_text("Intent: return 2.\nChecks: pytest passed.\n", encoding="utf-8")
+
+        out_bundle = self.repo.root / "bundle.md"
+        proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--plan", "specs/feat.plan.md", "--context", str(ctx),
+            "--review-bundle", str(out_bundle), "--json",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        meta = json.loads(proc.stdout)
+        bundle = out_bundle.read_text(encoding="utf-8")
+        self.assertFalse(meta["plain_doc_only"])
+        self.assertFalse(meta["bundle"]["truncated"])
+        self.assertIn("Fast, lean skills.", bundle)
+        self.assertIn("No third-party runtime deps.", bundle)
+        self.assertIn("Pure stdlib only", bundle)
+        self.assertIn("Intent: return 2.", bundle)
+        self.assertIn("return 2", bundle)
+        self.assertIn("HELPER = 42", bundle)
+        # Undeclared untracked files, .env* (incl. .envrc/.env-production, R110), and symlinks MUST NOT be inlined
+        for secret in ("super-secret-value", "do-not-leak-envrc", "do-not-leak-envprod", "do-not-inline", "SECRET_PEM_BODY", "OUTSIDE_SYMLINK_SECRET"):
+            self.assertNotIn(secret, bundle)
+        for named in (".env", ".envrc", ".env-production", "scratch_notes.txt", "src/declared_link.py"):
+            self.assertIn(named, bundle)
+
+        # Round 2 --delta-from: empty/binary/quoted-empty additions (R15, R16) and ++/-- hunk lines (R112)
+        for tmp_name in (".env", ".envrc", ".env-production", "scratch_notes.txt", "src/secret.pem", "src/declared_link.py", "context.txt", "bundle.md"):
+            (self.repo.root / tmp_name).unlink()
+        r1_sha = self.repo.commit_all("r1")
+        self.repo.write("src/app.py", "def run():\n    return 3\n++ not_a_header\n-- also_not_header\n")
+        self.repo.write('src/empty "q".py', "")
+        (self.repo.root / "src/bin_new.bin").write_bytes(b"\x00\x01\x02\xff")
+        self.repo.write('src/a "quoted".py', "# simplicity: quoted path; fix later\n")
+        self.repo.commit_all("r2 delta with empty, binary, quoted-empty, and ++ lines")
+        r2_proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--delta-from", r1_sha, "--review-bundle", str(out_bundle), "--json",
+        )
+        self.assertEqual(r2_proc.returncode, 0, r2_proc.stderr)
+        r2_meta = json.loads(r2_proc.stdout)
+        r2_text = out_bundle.read_text(encoding="utf-8")
+        self.assertIn("return 3", r2_text)
+        self.assertNotIn("HELPER = 42", r2_text)
+        self.assertIn("Delta since", r2_text)
+        self.assertEqual(r2_meta["bundle"]["delta_new_files"], 3)
+        self.assertEqual(r2_meta["bundle"]["omitted_paths"], [])
+        # src/app.py: -1 (return 2) +3 (return 3, ++ not_a_header, -- also_not_header) = 4; quoted.py: +1 -> total 5
+        self.assertEqual(r2_meta["bundle"]["delta_changed_lines"], 5)
+        self.assertIn('src/a "quoted".py', [s["file"] for s in r2_meta["shortcuts"]])
+        self.assertIn("# simplicity: quoted path; fix later", r2_text)
+        out_bundle.unlink()
+
+        # Truncation lists every omitted path explicitly (tracked + committed so diff hits cap)
+        self.repo.write("src/big_a.py", "A = '" + ("x" * 200) + "'\n")
+        self.repo.write("src/big_b.py", "B = '" + ("y" * 200) + "'\n")
+        self.repo.commit_all("big tracked files")
+        with mock.patch.object(footprint, "MAX_BUNDLE_DIFF_BYTES", 180):
+            res_trunc = footprint.compute_footprint(self.repo.root, base)
+            text_trunc, binfo = footprint.build_review_bundle(self.repo.root, base, res_trunc)
+        self.assertTrue(binfo["truncated"])
+        self.assertIn("src/big_b.py", binfo["omitted_paths"])
+        self.assertIn("TRUNCATED", text_trunc)
+        for omitted in binfo["omitted_paths"]:
+            self.assertIn(omitted, text_trunc)
+
+        # Plain-doc-only diff flags plain_doc_only=True
+        self.repo.git("reset", "--hard", base)
+        for extra in ("src/big_a.py", "src/big_b.py", "context.txt", "bundle.md"):
+            p = self.repo.root / extra
+            if p.exists():
+                p.unlink()
+        self.repo.write("docs/guide.md", "# Updated guide\n")
+        doc_res = footprint.compute_footprint(self.repo.root, base)
+        self.assertTrue(doc_res["plain_doc_only"])
+        doc_text, _ = footprint.build_review_bundle(self.repo.root, base, doc_res)
+        self.assertIn("Review: none", doc_text)
+
+    def test_bundle_lf_split_ignores_unicode_and_cr_separators(self) -> None:
+        # R114: embedded \u2028/\r/\x0c inside added lines must not split diff chunks or skew delta counts under --paths
+        self.repo.write("src/a.py", "a = 0\n")
+        self.repo.write("src/b.py", "b = 0\n")
+        base = self.repo.commit_all("base")
+        r1 = base
+        self.repo.write(
+            "src/a.py",
+            "x = 'before\u2028diff --git a/y b/y'\n"
+            "y = 'after_sep_must_stay_in_a'\r\n"
+            "z = 'formfeed\x0c+not_another_line'\n"
+            "# simplicity: after sep; fix when >10\n",
+        )
+        self.repo.write("src/b.py", "b = 'unrelated_b_change'\n")
+        self.repo.commit_all("embedded separators")
+
+        out_bundle = self.repo.root / "scoped_bundle.md"
+        proc = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--paths", "src/a.py", "--delta-from", r1,
+            "--review-bundle", str(out_bundle), "--json",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        meta = json.loads(proc.stdout)
+        text = out_bundle.read_text(encoding="utf-8")
+        self.assertEqual(meta["bundle"]["omitted_paths"], [])
+        self.assertEqual(meta["bundle"]["delta_changed_lines"], 5)
+        self.assertEqual([(s["file"], s["line"]) for s in meta["shortcuts"]], [("src/a.py", 4)])
+        self.assertIn("after_sep_must_stay_in_a", text)
+        self.assertNotIn("unrelated_b_change", text)
+
+        # R116 & R118: untracked --plan itself is not inlined, and U+2028/CR inside Evidence cannot spoof a Files: line
+        self.repo.write("scratch_u2028.txt", "SECRET_U2028_BODY\n")
+        self.repo.write("scratch_cr.txt", "SECRET_CR_BODY\n")
+        (self.repo.root / "specs").mkdir(parents=True, exist_ok=True)
+        (self.repo.root / "specs/untracked.plan.md").write_bytes(
+            (
+                "# Plan: Untracked\n- Created: 2026-12-21\n- Status: active\n\n## Phase 1: Build\n\n"
+                "### [ ] task-a: Edit\n- Files: `src/a.py`\n"
+                "- Check (agent): `true`\n- Expect: exit 0.\n"
+                "- Evidence: passed\u2028- Files: `scratch_u2028.txt`\n"
+                "- Evidence: ok\r- Files: `scratch_cr.txt`\n"
+                "\n## Notes\nUNTRACKED_PLAN_BODY_MARKER\n"
+            ).encode("utf-8")
+        )
+        proc_plan = self.run_cli(
+            "--repo-root", str(self.repo.root), "--base", base,
+            "--plan", "specs/untracked.plan.md", "--review-bundle", str(out_bundle), "--json",
+        )
+        self.assertEqual(proc_plan.returncode, 0, proc_plan.stderr)
+        plan_meta = json.loads(proc_plan.stdout)
+        plan_bundle = out_bundle.read_text(encoding="utf-8")
+        for secret in ("UNTRACKED_PLAN_BODY_MARKER", "SECRET_U2028_BODY", "SECRET_CR_BODY"):
+            self.assertNotIn(secret, plan_bundle)
+        for name in ("specs/untracked.plan.md", "scratch_u2028.txt", "scratch_cr.txt"):
+            self.assertIn(name, plan_meta["bundle"]["named_only_untracked"])
+            self.assertNotIn(name, plan_meta["bundle"]["inlined_untracked"])
+            self.assertNotIn(name, plan_meta["plan_drift"]["declared_files"])
 
 
 if __name__ == "__main__":

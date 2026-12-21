@@ -123,11 +123,27 @@ def is_markdown(plan_md, path: Path) -> bool:
     return path.name.endswith(plan_md.SUFFIX)
 
 
-def classify_markdown(plan_md, parsed) -> str:
+def get_cached_plan(path: Path, markdown: bool, legacy_html, plan_md, plan_cache: dict, source: str | None = None):
+    """Return (parsed, evaluation_or_None) from plan_cache, parsing and evaluating Markdown plans once."""
+    if path in plan_cache:
+        return plan_cache[path]
+    if source is None:
+        source = path.read_text(encoding="utf-8")
+    if markdown:
+        parsed = plan_md.parse(source)
+        entry = (parsed, plan_md.evaluate_plan(parsed))
+    else:
+        entry = (parse_plan(legacy_html, source), None)
+    plan_cache[path] = entry
+    return entry
+
+
+def classify_markdown(plan_md, parsed, evaluation: dict | None = None) -> str:
     """Return 'retired', 'completed', or 'active' for a parsed Markdown plan."""
     if RETIRED_SEGMENT.match(parsed.status):
         return "retired"
-    if plan_md.evaluate_plan(parsed)["complete"]:
+    ev = evaluation if evaluation is not None else plan_md.evaluate_plan(parsed)
+    if ev["complete"]:
         return "completed"
     return "active"
 
@@ -137,16 +153,12 @@ def linked_done(path: Path, legacy_html, plan_md, plan_cache: dict) -> bool | No
     markdown = is_markdown(plan_md, path)
     if not path.is_file() or not (markdown or path.suffix.lower() == ".html"):
         return None
-    parsed = plan_cache.get(path)
-    if parsed is None:
-        try:
-            source = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return None
-        parsed = plan_md.parse(source) if markdown else parse_plan(legacy_html, source)
-        plan_cache[path] = parsed
+    try:
+        parsed, evaluation = get_cached_plan(path, markdown, legacy_html, plan_md, plan_cache)
+    except (OSError, UnicodeError):
+        return None
     if markdown:
-        return plan_md.evaluate_plan(parsed)["complete"]
+        return evaluation["complete"]
     statuses = task_statuses(legacy_html, parsed)
     return bool(statuses) and all(s == "x" for s in statuses)
 
@@ -241,10 +253,10 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
             report.fail("spec-unreadable", name, f"cannot read plan: {exc}")
             continue
         if markdown:
-            parsed = plan_cache.get(path) or plan_md.parse(source)
-            kind = classify_markdown(plan_md, parsed)
+            parsed, evaluation = get_cached_plan(path, True, legacy_html, plan_md, plan_cache, source)
+            kind = classify_markdown(plan_md, parsed, evaluation)
         else:
-            parser = plan_cache.get(path) or parse_plan(legacy_html, source)
+            parser, _ = get_cached_plan(path, False, legacy_html, plan_md, plan_cache, source)
             kind = classify(legacy_html, parser)
         entry = {"file": name, "classification": kind, "errors": 0, "warnings": 0}
         report.plans.append(entry)
@@ -279,7 +291,7 @@ def check_plans(report: Report, legacy_html, course_parser, plan_md, course_pres
                 report.warn(item.code, name, item.message, item.line)
                 entry["warnings"] += 1
         if in_completed and kind == "active":
-            ev_state = plan_md.evaluate_plan(parsed)["state"]
+            ev_state = evaluation["state"]
             report.fail("archived-plan-unfinished", name,
                         f"plan in specs/completed/ is not complete (state={ev_state})")
             entry["errors"] += 1

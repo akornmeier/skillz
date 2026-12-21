@@ -138,3 +138,36 @@ def render_t3_html(result: dict, reviewers: list[dict] | None = None, fixes: str
     revs_body = '<div class="revs">' + "".join(rev_rows) + "</div>" if rev_rows else '<span class="muted">No reviewer verdicts supplied.</span>'
     revs_box = f'<div class="box"><div class="sec-title">Independent Reviewers</div>{revs_body}</div>'
     return template_path.read_text(encoding="utf-8").replace("{{title}}", f"Architecture & Course Drift ({pill})").replace("{{body}}", "\n".join([metrics, align, areas_box, trips_box, revs_box]))
+
+
+def render_review_bundle(
+    result: dict, diff_chunks: list[tuple[str, str]], untracked_inline: list[tuple[str, str]],
+    untracked_names: list[str], omitted_paths: list[str], max_bytes: int, context_text: str | None = None,
+    delta_from: str | None = None, delta_lines: int | None = None, delta_new_files: int | None = None,
+) -> str:
+    """Render a self-contained single-shot review brief for sol-loop Round 1 or Round 2."""
+    lines = ["# Review Bundle", ""] + ([context_text.strip(), ""] if context_text else [])
+    if result.get("plain_doc_only"):
+        lines += ["Eligibility: plain-doc only — `Review: none` eligible (no behavior diff).", ""]
+    lines += [result["line"], f"Base: `{result['base']}` · Split: {_split_text(result)}"]
+    if delta_from:
+        lines.append(f"Delta since `{delta_from}`: {delta_lines} changed line(s), {delta_new_files} new file(s)")
+    if (course := result.get("course")):
+        invs = [f"{a}: {inv}" for a, inv in (course.get("area_invariants") or []) if inv]
+        cparts = [x for x in (
+            f"North Star: {course['north_star']}" if course.get("north_star") else "",
+            "Non-Goals: " + "; ".join(course["non_goals"]) if course.get("non_goals") else "",
+            "Invariants: " + "; ".join(invs) if invs else "",
+            "Protected hits: " + ", ".join(course["protected_hits"]) if course.get("protected_hits") else "",
+        ) if x]
+        if cparts:
+            lines += ["", "## Course", *cparts]
+    if omitted_paths:
+        lines += ["", f"TRUNCATED (limit {max_bytes} bytes). Omitted paths (reviewer MUST inspect from repo before APPROVE): " + ", ".join(omitted_paths)]
+    if diff_chunks:
+        lines += ["", "## Diff", "```diff", *(chunk.rstrip("\n") for _, chunk in diff_chunks), "```"]
+    if untracked_inline:
+        lines += ["", "## Declared Untracked Files", *(x for rel, body in untracked_inline for x in (f"### {rel}", "```", body.rstrip("\n"), "```"))]
+    if untracked_names:
+        lines += ["", "Untracked (names only, not inlined): " + ", ".join(untracked_names)]
+    return "\n".join(lines) + "\n"

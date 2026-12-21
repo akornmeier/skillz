@@ -20,7 +20,7 @@ Keep exactly one `Review:` line above the model/harness footer, verified mechani
 - `Review: waived by user patch-id=<id> head=<sha> (run <k>; <reason>).`
 - `Review: unreviewed (<reason>).` (draft PR only; run `spec_guard.py check` without `--pr-body` before pushing a draft so other guardrails still apply, and require `--pr-body` coverage before marking ready or merging)
 
-Clean non-overlapping rebases preserve `patch-id`; any post-review content, mode, or indentation edit changes `patch-id` and requires renewed review.
+Clean non-overlapping rebases and `specs/(completed/)?*.plan.md` `- Evidence:` / `[x]` marker updates preserve `patch-id`; any other post-review content, mode, or indentation edit changes `patch-id` and requires renewed review.
 
 | Outcome | File | Push | Ready or merge |
 | --- | --- | --- | --- |

@@ -11,6 +11,7 @@ Exit 0 clean, 1 violation or handoff-required, 2 bad input. Python 3.9+ stdlib o
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import posixpath
 import re
@@ -40,6 +41,8 @@ NONE_RECEIPT_RE = re.compile(
     re.I,
 )
 UNREVIEWED_RECEIPT_RE = re.compile(r"^unreviewed\s*\(", re.I)
+PLAN_MD_RE = re.compile(r"^specs/(?:completed/)?[^/]+\.plan\.md$")
+CREATED_WITH_RE = re.compile(r"^\s*Created with\b")
 DIFF_FLAGS = (
     "-c", "diff.noprefix=false", "diff",
     "--no-ext-diff", "--no-color", "--no-renames", "--binary", "--full-index",
@@ -74,8 +77,81 @@ def git_show_text(root: Path, rev: str, rel: str) -> str | None:
     return proc.stdout.decode("utf-8", errors="replace") if proc.returncode == 0 else None
 
 
-def compute_patch_id(root: Path, base_rev: str, head_rev: str) -> str:
-    diff_bytes = run_git(root, *DIFF_FLAGS, f"{base_rev}..{head_rev}").stdout
+def _split_lf_keepends(text: str) -> list[str]:
+    if not text:
+        return []
+    parts = text.split("\n")
+    return [p + "\n" for p in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+
+def canonicalize_plan_text(text: str) -> list[str]:
+    """Canonicalize only parser-recognized check Evidence lines (+ continuations) and ### [x] task markers."""
+    parsed = plan_md.parse(text)
+    ev_lines = {c.evidence_line for c in parsed.checks if c.evidence_line}
+    ev_cont = {ln for c in parsed.checks for ln in c.evidence_cont_lines}
+    done_lines = {t.line for t in parsed.tasks if t.marker == "x"}
+    out: list[str] = []
+    for ln_no, raw in enumerate(_split_lf_keepends(text), 1):
+        if ln_no in ev_cont:
+            continue
+        if ln_no in ev_lines:
+            eol = "\r\n" if raw.endswith("\r\n") else ("\n" if raw.endswith("\n") else "")
+            out.append(f"- Evidence: <canonical>{eol}")
+        elif ln_no in done_lines:
+            out.append(re.sub(r"^### \[x\]", "### [ ]", raw, count=1))
+        else:
+            out.append(raw)
+    return out
+
+
+def _plan_canonical_diff(root: Path, base_rev: str, head_rev: str, plan_files: list[str]) -> bytes:
+    """Build a unified diff of pre-diff canonicalized .plan.md files (preserving add/delete/mode headers)."""
+    raw = run_git(root, "diff", "--raw", "--no-renames", "-z", f"{base_rev}..{head_rev}", "--", *plan_files).stdout.split(b"\x00")
+    modes = {
+        raw[i + 1].decode("utf-8", errors="surrogateescape"): (t[0], t[1])
+        for i in range(0, len(raw) - 1, 2)
+        if len(t := raw[i].decode("utf-8", errors="replace").lstrip(":").split()) >= 2 and raw[i + 1]
+    }
+    parts: list[str] = []
+    for rel in sorted(plan_files):
+        base_text = git_show_text(root, base_rev, rel)
+        head_text = git_show_text(root, head_rev, rel)
+        base_lines = canonicalize_plan_text(base_text) if base_text is not None else []
+        head_lines = canonicalize_plan_text(head_text) if head_text is not None else []
+        old_m, new_m = modes.get(rel, ("100644", "100644"))
+        mode_changed = base_text is not None and head_text is not None and old_m != new_m
+        if base_text is not None and head_text is not None and base_lines == head_lines and not mode_changed:
+            continue
+        hdr = [f"diff --git a/{rel} b/{rel}"]
+        if base_text is None:
+            hdr.append(f"new file mode {new_m}")
+        elif head_text is None:
+            hdr.append(f"deleted file mode {old_m}")
+        elif mode_changed:
+            hdr.extend([f"old mode {old_m}", f"new mode {new_m}"])
+        udiff = [
+            ln if ln.endswith("\n") else f"{ln}\n\\ No newline at end of file\n"
+            for ln in difflib.unified_diff(
+                base_lines, head_lines,
+                fromfile=f"a/{rel}" if base_text is not None else "/dev/null",
+                tofile=f"b/{rel}" if head_text is not None else "/dev/null",
+                lineterm="\n",
+            )
+        ]
+        parts.append("".join(f"{h}\n" for h in hdr) + "".join(udiff))
+    return "".join(parts).encode("utf-8")
+
+
+def compute_patch_id(root: Path, base_rev: str, head_rev: str, changed: list[str] | None = None) -> str:
+    paths = changed if changed is not None else changed_files(root, base_rev, head_rev)
+    plan_files = [p for p in paths if PLAN_MD_RE.match(p)]
+    if not plan_files:
+        diff_bytes = run_git(root, *DIFF_FLAGS, f"{base_rev}..{head_rev}").stdout
+    else:
+        non_plan = run_git(
+            root, *DIFF_FLAGS, f"{base_rev}..{head_rev}", "--", ".", *(f":(literal,exclude){p}" for p in plan_files),
+        ).stdout
+        diff_bytes = non_plan + _plan_canonical_diff(root, base_rev, head_rev, plan_files)
     if not diff_bytes:
         return EMPTY_PATCH_ID
     out = run_git(root, "patch-id", "--verbatim", input_bytes=diff_bytes).stdout.decode("utf-8").strip()
@@ -197,7 +273,8 @@ def verify_review_receipt(pr_body: str | None, patch_id: str, head_sha: str, cha
 
 
 def run_check(
-    root: Path, base: str, head: str = "HEAD", specs: list[str] | None = None, pr_body: str | None = None,
+    root: Path, base: str, head: str = "HEAD", specs: list[str] | None = None,
+    pr_body: str | None = None, allow_draft_unreviewed: bool = False,
 ) -> tuple[int, dict]:
     root = root.expanduser().resolve()
     if not root.is_dir():
@@ -206,7 +283,7 @@ def run_check(
     head_sha = resolve_commit(root, head)
     mb = merge_base(root, base_sha, head_sha)
     changed = changed_files(root, mb, head_sha)
-    pid = compute_patch_id(root, mb, head_sha)
+    pid = compute_patch_id(root, mb, head_sha, changed)
 
     base_course_text = git_show_text(root, mb, COURSE_REL)
     tip_course_text = git_show_text(root, base_sha, COURSE_REL) if base_sha != mb else base_course_text
@@ -278,7 +355,7 @@ def run_check(
         violations.append("bound_spec_deletions")
     if validation_errors:
         violations.append("validation")
-    if receipt["status"] not in ("not_checked", "ok"):
+    if receipt["status"] not in ("not_checked", "ok") and not (allow_draft_unreviewed and receipt["status"] == "unreviewed"):
         violations.append("review_receipt")
 
     result = {
@@ -333,6 +410,56 @@ def read_pr_body(raw: str | None) -> str | None:
         raise InputError(f"cannot read PR body {raw}: {exc}") from exc
 
 
+def format_review_line(root: Path, base: str, head: str, raw_line: str, reviewed_head: str | None) -> str:
+    """Stamp a canonical Review: line verifying --reviewed-head patch identity and stamping HEAD on match."""
+    line = re.sub(r"^\s*Review:\s*", "", raw_line.strip(), flags=re.I)
+    if UNREVIEWED_RECEIPT_RE.match(line):
+        return f"Review: {line}"
+    base_sha, head_sha = resolve_commit(root, base), resolve_commit(root, head)
+    head_pid = compute_patch_id(root, merge_base(root, base_sha, head_sha), head_sha)
+    if (mn := re.match(r"^none(?:\s+patch-id=([0-9a-f]{40}|empty))?\s*(.*)$", line, re.I)):
+        if mn.group(1) and mn.group(1).lower() != head_pid:
+            return f"Review: {line}"
+        rest = mn.group(2).strip() or "(non-behavior change)."
+        return f"Review: none patch-id={head_pid} {rest}"
+    if (ma := re.match(r"^(approved|waived\s+by\s+user)\b(.*)$", line, re.I)):
+        if not reviewed_head:
+            raise InputError("--reviewed-head is required for approved/waived receipts")
+        rev_sha = resolve_commit(root, reviewed_head)
+        rev_pid = compute_patch_id(root, merge_base(root, base_sha, rev_sha), rev_sha)
+        kind, rest = ma.group(1), ma.group(2).strip()
+        if (mp := re.match(r"^patch-id=([0-9a-f]{40}|empty)\s+head=[0-9a-f]{7,40}\b(.*)$", rest, re.I)):
+            if mp.group(1).lower() != rev_pid:
+                raise InputError(f"--review-line patch-id ({mp.group(1)}) does not match --reviewed-head ({rev_pid})")
+            rest = mp.group(2).strip()
+        stamped_head = head_sha if rev_pid == head_pid else rev_sha
+        return f"Review: {kind} patch-id={rev_pid} head={stamped_head}" + (f" {rest}" if rest else "")
+    return f"Review: {line}"
+
+
+def upsert_review_line(body: str, review_line: str) -> str:
+    """Replace an existing non-fenced Review: line or insert above Created with / end of body."""
+    lines, fence, replaced, insert_at = body.splitlines(), "", False, None
+    out: list[str] = []
+    for ln in lines:
+        fence, fenced = plan_md.fence_step(fence, ln)
+        if not fenced and not replaced and REVIEW_LINE_RE.match(ln):
+            out.append(review_line)
+            replaced = True
+            continue
+        if not fenced and insert_at is None and CREATED_WITH_RE.match(ln):
+            insert_at = len(out)
+        out.append(ln)
+    if not replaced:
+        if insert_at is not None:
+            out.insert(insert_at, review_line)
+        else:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(review_line)
+    return "\n".join(out) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -350,6 +477,18 @@ def main(argv: list[str] | None = None) -> int:
     p_chk.add_argument("--repo-root", type=Path, default=Path("."), help="repository root")
     p_chk.add_argument("--json", action="store_true", dest="json_output", help="print JSON output")
 
+    p_prep = sub.add_parser("prepare", help="stamp Review: from --reviewed-head and run full guard check")
+    p_prep.add_argument("--base", required=True, help="base commit or ref")
+    p_prep.add_argument("--head", default="HEAD", help="head commit or ref (default: HEAD)")
+    p_prep.add_argument("--reviewed-head", help="commit actually reviewed (required for approved/waived)")
+    p_prep.add_argument("--spec", action="append", default=[], help="bound spec path (repeatable)")
+    p_prep.add_argument("--body-in", required=True, help="input PR body file, or '-' for stdin")
+    p_prep.add_argument("--body-out", type=Path, help="output path written only on exit 0")
+    p_prep.add_argument("--review-line", required=True, help="Review: content (stamps patch-id/head automatically)")
+    p_prep.add_argument("--draft", action="store_true", help="allow Review: unreviewed (...) for draft PRs")
+    p_prep.add_argument("--repo-root", type=Path, default=Path("."), help="repository root")
+    p_prep.add_argument("--json", action="store_true", dest="json_output", help="print JSON output")
+
     args = parser.parse_args(argv)
     try:
         root = args.repo_root.expanduser().resolve()
@@ -359,8 +498,20 @@ def main(argv: list[str] | None = None) -> int:
             mb = merge_base(root, resolve_commit(root, args.base), resolve_commit(root, args.head))
             print(compute_patch_id(root, mb, resolve_commit(root, args.head)))
             return 0
-        code, result = run_check(root, args.base, args.head, args.spec, read_pr_body(args.pr_body))
-    except InputError as exc:
+        if args.command == "prepare":
+            body_text = read_pr_body(args.body_in) or ""
+            stamped = format_review_line(root, args.base, args.head, args.review_line, args.reviewed_head)
+            updated_body = upsert_review_line(body_text, stamped)
+            code, result = run_check(root, args.base, args.head, args.spec, updated_body, allow_draft_unreviewed=args.draft)
+            result["review_line"] = stamped
+            if code == 0 and args.body_out is not None:
+                out_p = args.body_out.expanduser()
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                out_p.write_text(updated_body, encoding="utf-8")
+                result["body_out"] = str(out_p)
+        else:
+            code, result = run_check(root, args.base, args.head, args.spec, read_pr_body(args.pr_body))
+    except (InputError, OSError) as exc:
         print(f"spec_guard: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2) if args.json_output else render_text(result))

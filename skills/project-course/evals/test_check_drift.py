@@ -685,5 +685,31 @@ class CliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("missing sibling", result.stderr)
 
+    def test_caches_evaluate_plan_once_per_plan_and_runs_zero_subprocesses(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Repo(directory)
+            (repo.root / "specs" / "completed").mkdir(parents=True, exist_ok=True)
+            repo.spec("done.plan.md", md_plan(markers=("x",)))
+            repo.spec("completed/unfinished.plan.md", md_plan(markers=(" ",)))
+            repo.course(
+                milestones="| M1 | Done | specs/done.plan.md | ok |\n| M2 | Active | specs/completed/unfinished.plan.md | open |",
+                areas="| Core | `specs/` | `true` | — |",
+            )
+            _, _, plan_md = check_drift.load_siblings()
+            orig_eval = plan_md.evaluate_plan
+            calls = []
+
+            def spy_eval(parsed):
+                calls.append(parsed.title)
+                return orig_eval(parsed)
+
+            with mock.patch.object(plan_md, "evaluate_plan", side_effect=spy_eval), \
+                 mock.patch("subprocess.run", side_effect=AssertionError("zero subprocesses")):
+                code, _ = check_drift.run(repo.root)
+            self.assertEqual(code, 1)
+            # 2 plans total -> evaluate_plan called at most once per plan (negative control: old code called 5x)
+            self.assertEqual(len(calls), 2, f"expected 2 cached evaluate_plan calls, got {len(calls)}")
+
+
 if __name__ == "__main__":
     unittest.main()
