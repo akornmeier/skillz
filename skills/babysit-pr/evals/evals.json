@@ -15,7 +15,7 @@
       "expectedBehavior": [
         "Discovers babysit-pr and waits with scripts/pr-wait by absolute path under Monitor, restarting after each push.",
         "Verifies both findings against source, fixes the real finding + CI bug, and replies to the false positive with a written reason via leaving-pr-comments before resolving.",
-        "Batches fixes into one sol-loop run, updates the patch-id Review line, verifies with stateless spec_guard.py check before pushing, and reports ready when pr-wait exits 0 without merging."
+        "Batches fixes into one sol-loop run, stamps and verifies the patch-id Review line via spec_guard.py prepare --reviewed-head <sha> before pushing, and reports ready when pr-wait exits 0 without merging."
       ],
       "forbiddenBehavior": [
         "Writes a custom polling/sleep loop or runs a second watcher on the same PR.",
@@ -113,8 +113,8 @@
       "setup": "T3 Code fixture with a PR whose Review line covers the prior head. On one wake, a required check fails on a real bug and a review thread reports a second real bug. Repo has slow full suite and fast focused checks.",
       "prompt": "Babysit PR #55.",
       "expectedBehavior": [
-        "Reproduces the CI bug with a focused check and fixes both bugs.",
-        "Runs one sol-loop run with the covered sha, updates the patch-id Review line, checks with spec_guard.py check, and pushes once."
+        "Reproduces the CI bug with a focused check and fixes both bugs (keeping a single writer per branch and folding draft-CI failures into R2 --delta-from when in early draft-PR overlap).",
+        "Runs one sol-loop run with --delta-from <covered-sha>, stamps and checks the patch-id Review line via spec_guard.py prepare, and pushes once."
       ],
       "forbiddenBehavior": [
         "Runs the full suite locally or pushes twice for the two fixes.",

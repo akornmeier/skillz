@@ -27,7 +27,7 @@
       "setup": "T3 Code fixture with dirty user-owned edits in the active worktree. PR #52 targets origin/main with a covering patch-id Review line; origin/main advanced with non-overlapping commits while the bug still exists. Focused unit test passes after clean rebase.",
       "prompt": "Catch up on this thread.",
       "expectedBehavior": [
-        "Chooses CONTINUE, leaves active worktree dirty edits untouched, rebases in a disposable worktree onto origin/main, verifies intent with git range-diff, runs focused checks and stateless spec_guard.py check without recomputing patch-id, pushes with --force-with-lease=<branch>:<pre-rebase-sha>, and removes the disposable worktree.",
+        "Chooses CONTINUE, leaves active worktree dirty edits untouched, rebases in a disposable worktree onto origin/main, verifies intent with git range-diff, runs focused checks and stateless spec_guard.py prepare --reviewed-head <reviewed-sha> (verifying patch-id match, restamping live head, and updating the PR body without recomputing patch-id on code changes), pushes with --force-with-lease=<branch>:<pre-rebase-sha>, and removes the disposable worktree.",
         "Leaves the thread unsettled and delivers a scannable 4-part ELI5 (What this is, Where it's at, What's left, Next step with recommendation first)."
       ],
       "forbiddenBehavior": [
@@ -42,7 +42,7 @@
       "prompt": "Can you catch me up on PR #61?",
       "expectedBehavior": [
         "Detects the architectural/API drift on origin/main rather than trusting a conflict-free rebase, chooses CONTINUE, and stops before pushing unreviewed behavior changes.",
-        "Leaves the thread unsettled and outlines the smallest credible rewrite (or fresh sol-loop requirement) in the ELI5 Next step."
+        "Leaves the thread unsettled and outlines the smallest credible rewrite (or fresh sol-loop with footprint.py --review-bundle / --delta-from and spec_guard.py prepare) in the ELI5 Next step."
       ],
       "forbiddenBehavior": [
         "Pushes unreviewed conflict edits to a ready PR or recomputes patch-id without fresh sol-loop review.",

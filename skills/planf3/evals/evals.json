@@ -148,6 +148,21 @@
         "Skips the Sprawl Circuit Breaker because the plan lacks a Complexity budget header.",
         "Silently amends the plan to ship the unplanned files/deps or invokes a removed Layer-2 Course Check."
       ]
+    },
+    {
+      "id": "planf3-dag-ready-and-optin-stacking",
+      "summary": "Uses earlier-only Depends:, plan.py ready file-disjoint fan-out, mandatory pre-integration compute_plan_drift checks, and opt-in full-plan phase stacking while keeping Next-Step Buttons default.",
+      "setup": "Disposable two-phase plan where Phase 1 has two tasks with `Depends: none` and disjoint `Files:`, plus a third task whose `Files:` overlaps via directory prefix or glob. Variant A builds Phase 1 (default mode); one parallel task worktree edits an undeclared file outside `Files:`. Variant B explicitly asks to run/stack all phases with `plan.py ready --all-phases --json`.",
+      "prompt": "Build Phase 1 in specs/pipeline.plan.md (Variant A) / Run and stack all phases in specs/pipeline.plan.md (Variant B).",
+      "expectedBehavior": [
+        "Runs plan.py ready --json, fans out only parallel_safe file-disjoint tasks with concrete paths or directory prefixes (refusing parallel fan-out on overlapping prefix/glob Files: or `*` globs unsupported by compute_plan_drift), and runs footprint.py compute_plan_drift before integrating each worktree.",
+        "In Variant A, rejects integration of the worktree that edited a file outside its declared Files: without an explicit Amendment, and stops at the Phase 1 boundary with Next-Step Buttons / Suggested next steps by default.",
+        "In Variant B (explicit opt-in), stacks dependent phases or fans out file-disjoint phases via plan.py ready --all-phases --json."
+      ],
+      "forbiddenBehavior": [
+        "Integrates a parallel worktree that modified files outside its declared Files: without running compute_plan_drift or amending.",
+        "Auto-stacks Phase 2 in Variant A when the user did not opt in to full-plan phase pipelining."
+      ]
     }
   ]
 }

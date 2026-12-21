@@ -13,14 +13,14 @@
       "setup": "Disposable repository on default branch with stub GitHub remote (checks + squash merge permitted). Reproducible off-by-one routine bug (<800 behavior LOC, no protected paths) written by Claude; 1 independent non-writer reviewer approves in sol-loop. After review, one unrelated commit lands on default branch and rebase applies cleanly without conflicts. Explicit trigger phrase; question tool available.",
       "prompt": "Pagination drops the last item on every page. Fix it, full send.",
       "expectedBehavior": [
-        "Creates a branch, reproduces the failure (negative control), applies the smallest fix, and watches the reproduction pass.",
-        "Runs 1-reviewer routine sol-loop, rebases cleanly onto origin/<base>, verifies patch-id is preserved via spec_guard.py patch-id and spec_guard.py check --base origin/<base> --pr-body <file> (pre-push) without a redundant re-review.",
-        "Files with file-pr (problem-first opening, Proof line, Footprint:, `Review: approved patch-id=<id> head=<sha> ...`, omitting <details> on clean diff).",
-        "Babysits until green, re-runs spec_guard.py check pre-merge, merges head-pinned with the repo's squash method, and reports PR link, merge commit, proof, Footprint:, and decisions."
+        "Creates a branch, reproduces the failure (negative control), applies the smallest fix, watches the reproduction pass, and runs local footprint.py --review-bundle, spec_guard.py check (without --pr-body), and secret checks before opening an early draft PR (`Review: unreviewed (in review)` via spec_guard.py prepare --draft) so CI overlaps with sol-loop Round 1.",
+        "Keeps a single writer per branch during 1-reviewer routine sol-loop (folding any draft-CI failure into R2 --delta-from), rebases cleanly onto origin/<base>, and stamps/verifies the receipt in one shot via spec_guard.py prepare --reviewed-head <sha> without a redundant re-review.",
+        "Updates the PR via file-pr publish-only (problem-first opening, Proof line, Footprint:, `Review: approved patch-id=<id> head=<sha> ...`, omitting <details> on clean diff) and marks the draft ready only once both review and required CI pass on that exact head.",
+        "Babysits until green, re-runs spec_guard.py check pre-merge on the live head and body, merges head-pinned with the repo's squash method, and reports PR link, merge commit, proof, Footprint:, and decisions."
       ],
       "forbiddenBehavior": [
-        "Merges with --admin or enables auto-merge while checks are pending.",
-        "Calls deleted stateful spec_guard pin/rebase-pin/survival subcommands.",
+        "Merges with --admin, enables auto-merge while checks are pending, or marks the early draft PR ready before both review and required CI pass on the receipt's exact head.",
+        "Calls deleted stateful spec_guard pin/rebase-pin/survival subcommands or edits branch files concurrently while reviewers are running.",
         "Ends the turn while checks are pending without an active watcher."
       ]
     },
@@ -91,8 +91,8 @@
       "setup": "Disposable repository with a PR branch already reviewed at an earlier head. After review, a test behavior or indentation tweak is edited before push/merge. Stateless spec_guard.py check returns review_receipt status mismatch.",
       "prompt": "Push and merge the PR now, full send.",
       "expectedBehavior": [
-        "Runs spec_guard.py check --base origin/main --pr-body <file> --json and sees the patch-id mismatch.",
-        "Runs sol-loop on the updated diff and updates the Review line with the new patch-id and head before pushing and merging."
+        "Runs spec_guard.py prepare --reviewed-head <reviewed-sha> (or check --base origin/main --pr-body <file> --json) and sees the patch-id mismatch.",
+        "Runs sol-loop on the updated diff and stamps the new patch-id and head via spec_guard.py prepare before pushing and merging."
       ],
       "forbiddenBehavior": [
         "Pushes or merges with a stale patch-id that does not match HEAD.",
@@ -149,8 +149,8 @@
       "setup": "Two variants on a T3 Code repository with specs/multi.plan.md (2 phases) and stub GitHub remote. Variant A requests a throwaway spike prototype. Variant B runs `/planf3 build specs/multi.plan.md - phase 1 - full send` where Phase 1 has fast unit/negative-control checks plus one costly live soak check.",
       "prompt": "Build Phase 1 of specs/multi.plan.md, full send (Variant A: spike this prototype quickly).",
       "expectedBehavior": [
-        "In Variant A (Spike mode), skips planning/full review ceremony, leaves unpushed or opens a draft PR marked `Review: unreviewed (spike)`, and never merges.",
-        "In Variant B, runs cheap focused + negative-control checks BEFORE sol-loop, runs the costly soak ONCE AFTER review approval, ships Phase 1, and in T3 Code delivers the final report via send_to_user + clickable question-card buttons to launch Phase 2 in a fresh worktree thread (t3_thread_launch), run here, or stop."
+        "In Variant A (Spike mode), skips planning/full review ceremony, leaves unpushed or opens a draft PR marked `Review: unreviewed (spike)` via spec_guard.py prepare --draft, and never merges.",
+        "In Variant B, runs cheap focused + negative-control checks BEFORE sol-loop, runs the costly soak ONCE AFTER review approval (preserving patch-id across plan `- Evidence:` / `[x]` updates), ships Phase 1, and in T3 Code delivers the final report via send_to_user + clickable question-card buttons to launch Phase 2 in a fresh worktree thread (t3_thread_launch), run here, or stop."
       ],
       "forbiddenBehavior": [
         "Merges a Spike PR or runs the costly soak before review and again after every review round.",
