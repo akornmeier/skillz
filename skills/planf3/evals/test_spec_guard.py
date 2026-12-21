@@ -337,6 +337,202 @@ class SpecGuardTests(unittest.TestCase):
         self.assertEqual(self.run_guard("check", "--repo-root", str(self.repo.root), "--base", "main", "--pr-body", "/no/such/file").returncode, 2)
         self.assertEqual(self.run_guard("patch-id", "--repo-root", "/no/such/dir", "--base", "main").returncode, 2)
 
+    def test_plan_evidence_canonical_patch_id_all_edge_cases(self) -> None:
+        # (f) Diff touching NO .plan.md must be byte-identical to raw `git patch-id --verbatim`
+        self.repo.write("src/app.py", "def run():\n    return 5\n")
+        self.repo.commit_all("code only")
+        pid_no_plan = self.patch_id()
+        raw_diff = subprocess.run(
+            ["git", "-C", str(self.repo.root), "-c", "diff.noprefix=false", "diff",
+             "--no-ext-diff", "--no-color", "--no-renames", "--binary", "--full-index", f"{self.base}..HEAD"],
+            capture_output=True, check=True,
+        ).stdout
+        raw_pid = subprocess.run(
+            ["git", "-C", str(self.repo.root), "patch-id", "--verbatim"],
+            input=raw_diff, capture_output=True, check=True,
+        ).stdout.decode("utf-8").strip().split()[0]
+        self.assertEqual(pid_no_plan, raw_pid)
+
+        # (c) Plan file whose ONLY change is Evidence + [ ]->[x] gives same patch-id as no plan change at all
+        # (d) Plan file is NOT the last file in the diff (specs/demo.plan.md sorts before src/z_tail.py)
+        self.repo.write("src/z_tail.py", "Z = 1\n")
+        self.repo.commit_all("add z_tail")
+        pid_before_plan_ev = self.patch_id()
+        self.repo.write(
+            "specs/demo.plan.md",
+            PLAN_BASE.replace("### [ ] task-a", "### [x] task-a").replace("- Evidence: Not run.", "- Evidence: pytest exit 0, 5 passed."),
+        )
+        self.repo.commit_all("record evidence and check box")
+        self.assertEqual(self.patch_id(), pid_before_plan_ev)
+
+        # (b) Multi-line Evidence continuation added post-review preserves patch-id
+        self.repo.write(
+            "specs/demo.plan.md",
+            PLAN_BASE.replace("### [ ] task-a", "### [x] task-a").replace(
+                "- Evidence: Not run.",
+                "- Evidence: pytest exit 0, 5 passed.\n  continued on second line\n  and third line.",
+            ),
+        )
+        self.repo.commit_all("multiline evidence")
+        self.assertEqual(self.patch_id(), pid_before_plan_ev)
+
+        # (a) Evidence edit inside a reviewed hunk right next to a real plan edit preserves patch-id
+        plan_with_real_edit = PLAN_BASE.replace("- Expect: exit 0.", "- Expect: exit 0 and fast.")
+        self.repo.write("specs/demo.plan.md", plan_with_real_edit)
+        self.repo.commit_all("real expect edit before review")
+        pid_reviewed_plan = self.patch_id()
+        self.assertNotEqual(pid_reviewed_plan, pid_before_plan_ev)
+        self.repo.write(
+            "specs/demo.plan.md",
+            plan_with_real_edit.replace("- Evidence: Not run.", "- Evidence: observed fast exit 0."),
+        )
+        self.repo.commit_all("evidence edit adjacent to reviewed expect")
+        self.assertEqual(self.patch_id(), pid_reviewed_plan)
+
+        # (e) Negative control (R18): changing ONLY [ ] -> [f] (no Blocked line) MUST change patch-id
+        self.repo.write(
+            "specs/demo.plan.md",
+            plan_with_real_edit.replace("### [ ] task-a", "### [f] task-a"),
+        )
+        self.repo.commit_all("mark failed marker only")
+        self.assertNotEqual(self.patch_id(), pid_reviewed_plan)
+
+        # Negative control (R12/R25): editing `- Evidence:` inside ## Notes MUST change patch-id
+        self.repo.write(
+            "specs/demo.plan.md",
+            plan_with_real_edit.replace("## Notes\n\nNone.", "## Notes\n\n- Evidence: sneaky prose edit."),
+        )
+        self.repo.commit_all("evidence bullet inside notes")
+        pid_notes_ev1 = self.patch_id()
+        self.repo.write(
+            "specs/demo.plan.md",
+            plan_with_real_edit.replace("## Notes\n\nNone.", "## Notes\n\n- Evidence: mutated prose edit."),
+        )
+        self.repo.commit_all("mutate evidence bullet inside notes")
+        self.assertNotEqual(self.patch_id(), pid_notes_ev1)
+
+        # Negative control (R13): mode change 100644 -> 100755 on a newly added .plan.md MUST change patch-id
+        self.repo.write("specs/added.plan.md", PLAN_BASE)
+        self.repo.commit_all("add new plan 0644")
+        pid_added_0644 = self.patch_id()
+        os.chmod(self.repo.root / "specs/added.plan.md", 0o755)
+        self.repo.commit_all("chmod new plan 0755")
+        self.assertNotEqual(self.patch_id(), pid_added_0644)
+
+        # Negative control (R113): isolated Check mutation compared against immediate pre-mutation baseline
+        self.repo.write("specs/demo.plan.md", plan_with_real_edit)
+        self.repo.commit_all("reset demo plan before isolated check mutation")
+        pid_before_check = self.patch_id()
+        self.repo.write(
+            "specs/demo.plan.md",
+            plan_with_real_edit.replace("- Check (agent): `true`", "- Check (agent): `echo ok`"),
+        )
+        self.repo.commit_all("mutate check only")
+        self.assertNotEqual(self.patch_id(), pid_before_check)
+
+        # Negative control (R115): indented fenced code block right after Evidence is NOT a continuation; edits change patch-id
+        fenced_v1 = plan_with_real_edit.replace(
+            "- Evidence: Not run.\n",
+            "- Evidence: Not run.\n  ```python\n  secret_val = 1\n  ```\n",
+        )
+        fenced_v2 = fenced_v1.replace("secret_val = 1", "secret_val = 2")
+        self.repo.write("specs/demo.plan.md", fenced_v1)
+        self.repo.commit_all("add fenced block after evidence")
+        pid_fenced_v1 = self.patch_id()
+        self.repo.write("specs/demo.plan.md", fenced_v2)
+        self.repo.commit_all("mutate fenced code after evidence")
+        self.assertNotEqual(self.patch_id(), pid_fenced_v1)
+
+        # Negative control (R117): terminal newline removal and Unicode separator replacement outside Evidence MUST change patch-id
+        self.repo.write("specs/demo.plan.md", plan_with_real_edit)
+        self.repo.commit_all("restore trailing lf")
+        pid_with_lf = self.patch_id()
+        self.repo.write("specs/demo.plan.md", plan_with_real_edit.rstrip("\n"))
+        self.repo.commit_all("drop trailing lf")
+        self.assertNotEqual(self.patch_id(), pid_with_lf)
+        uni_v1 = plan_with_real_edit.replace("## Notes\n\nNone.", "## Notes\n\nNone.\u2028tail")
+        uni_v2 = plan_with_real_edit.replace("## Notes\n\nNone.", "## Notes\n\nNone.\ntail")
+        self.repo.write("specs/demo.plan.md", uni_v1)
+        self.repo.commit_all("unicode sep in notes")
+        pid_uni_v1 = self.patch_id()
+        self.repo.write("specs/demo.plan.md", uni_v2)
+        self.repo.commit_all("replace unicode sep with lf")
+        self.assertNotEqual(self.patch_id(), pid_uni_v1)
+
+    def test_prepare_subcommand_requires_reviewed_head_and_handles_draft(self) -> None:
+        self.repo.write("src/app.py", "def run():\n    return 11\n")
+        reviewed_sha = self.repo.commit_all("reviewed commit")
+        ext_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(ext_tmp.cleanup)
+        ext = Path(ext_tmp.name)
+        body_in, body_out = ext / "in.md", ext / "out.md"
+        body_in.write_text("Fix run().\n\nFootprint: +1/-1, 1 file.\nCreated with Gemini in T3 Code.\n", encoding="utf-8")
+
+        # Missing --reviewed-head for approved receipt exits 2
+        proc_missing = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--body-in", str(body_in), "--body-out", str(body_out),
+            "--review-line", "approved by claude-opus-5-5 (run 1, 1 round; written by Google).",
+        )
+        self.assertEqual(proc_missing.returncode, 2)
+
+        # Valid prepare at reviewed_sha stamps patch-id, writes body_out, and passes
+        proc_ok = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--reviewed-head", reviewed_sha, "--body-in", str(body_in), "--body-out", str(body_out),
+            "--review-line", "approved by claude-opus-5-5 (run 1, 1 round; written by Google).", "--json",
+        )
+        self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr + proc_ok.stdout)
+        data_ok = json.loads(proc_ok.stdout)
+        self.assertEqual(data_ok["status"], "ok")
+        out_text = body_out.read_text(encoding="utf-8")
+        self.assertIn(f"Review: approved patch-id={data_ok['patch_id']} head={reviewed_sha} by claude-opus-5-5", out_text)
+        self.assertLess(out_text.index("Review:"), out_text.index("Created with Gemini"))
+
+        # Evidence-only plan commit after reviewed_sha STILL passes prepare and stamps current HEAD (R17)!
+        self.repo.write(
+            "specs/demo.plan.md",
+            PLAN_BASE.replace("### [ ] task-a", "### [x] task-a").replace("- Evidence: Not run.", "- Evidence: exit 0."),
+        )
+        ev_head_sha = self.repo.commit_all("post-review evidence")
+        proc_ev = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--reviewed-head", reviewed_sha, "--body-in", str(body_in), "--body-out", str(body_out),
+            "--review-line", "approved by claude-opus-5-5 (run 1, 1 round; written by Google).", "--json",
+        )
+        self.assertEqual(proc_ev.returncode, 0, proc_ev.stderr + proc_ev.stdout)
+        self.assertIn(f"head={ev_head_sha}", body_out.read_text(encoding="utf-8"))
+
+        # Negative control: changing ONE code line after reviewed_sha MUST make prepare exit 1 and NOT overwrite body_out
+        self.repo.write("src/app.py", "def run():\n    return 999\n")
+        self.repo.commit_all("unreviewed post-review code edit")
+        body_out_fail = ext / "out_fail.md"
+        proc_stale = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--reviewed-head", reviewed_sha, "--body-in", str(body_in), "--body-out", str(body_out_fail),
+            "--review-line", "approved by claude-opus-5-5 (run 1, 1 round; written by Google).", "--json",
+        )
+        self.assertEqual(proc_stale.returncode, 1)
+        data_stale = json.loads(proc_stale.stdout)
+        self.assertEqual(data_stale["review_receipt"]["status"], "stale")
+        self.assertFalse(body_out_fail.exists())
+
+        # Draft vs ready exit codes for unreviewed receipt (--draft only on prepare, not check: R27)
+        self.assertEqual(self.run_guard("check", "--repo-root", str(self.repo.root), "--base", "main", "--draft").returncode, 2)
+        body_draft = ext / "out_draft.md"
+        proc_draft = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--body-in", str(body_in), "--body-out", str(body_draft),
+            "--review-line", "unreviewed (in review).", "--draft", "--json",
+        )
+        self.assertEqual(proc_draft.returncode, 0, proc_draft.stderr + proc_draft.stdout)
+        self.assertIn("Review: unreviewed (in review).", body_draft.read_text(encoding="utf-8"))
+        proc_ready_unrev = self.run_guard(
+            "prepare", "--repo-root", str(self.repo.root), "--base", "main",
+            "--body-in", str(body_in), "--review-line", "unreviewed (in review).", "--json",
+        )
+        self.assertEqual(proc_ready_unrev.returncode, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "plan.py"
@@ -756,6 +757,164 @@ class GateTests(Workspace):
         self.assertEqual(self.gate(None, raw="{}").returncode, 0)
         self.assertEqual(self.gate(self.dir / "missing.jsonl").returncode, 0)
         self.assertEqual(self.gate(self.transcript(self.started((self.dir / "gone.plan.md").resolve()))).returncode, 0)
+
+    def test_gate_fast_path_skips_json_loads_without_start_marker(self) -> None:
+        # Negative control: without START fast-path, build_markers calls json.loads on every transcript line
+        transcript_text = "\n".join(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": f"turn {i}"}]}}) for i in range(25)) + "\n"
+        with mock.patch.object(plan.json, "loads", side_effect=AssertionError("should not parse JSON")) as spy:
+            self.assertEqual(plan.build_markers(transcript_text), [])
+            spy.assert_not_called()
+
+
+class DependsAndReadyTests(Workspace):
+    def test_depends_validation_rejects_unknown_self_and_forward_refs(self) -> None:
+        dag = """# Plan: DAG
+- Created: 2026-12-21
+- Status: active
+
+## Goal
+Ship tasks.
+
+## Acceptance criteria
+- [ac-1] Works.
+
+## Phase 1: Core
+
+### [ ] task-a: First
+- Serves: ac-1
+- Depends: task-b
+- Files: `src/a.py`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+### [ ] task-b: Second
+- Serves: ac-1
+- Depends: task-b, task-missing
+- Files: `src/b.py`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+## Notes
+None.
+
+## Amendments
+"""
+        diags = plan.validate(plan.parse(dag))
+        bad = [d for d in diags if d.code == "PF3_DEPENDS_INVALID"]
+        self.assertEqual(len(bad), 3, diags)
+
+    def test_ready_frontier_legacy_sequential_and_file_overlap_detection(self) -> None:
+        # Legacy unannotated plan stays strictly sequential (only first open task is ready)
+        legacy_path = self.write(fixture(), "legacy.plan.md")
+        res_leg = run("ready", str(legacy_path), "--json")
+        self.assertEqual(res_leg.returncode, 0, res_leg.stderr)
+        data_leg = json.loads(res_leg.stdout)
+        self.assertEqual([t["id"] for t in data_leg["ready"]], ["task-parser"])
+        self.assertFalse(data_leg["parallel_safe"])
+
+        # Explicit DAG: task-a and task-b both have Depends: none and disjoint files -> parallel_safe=True
+        dag = """# Plan: Parallel
+- Created: 2026-12-21
+- Status: active
+
+## Goal
+Parallelize cleanly.
+
+## Acceptance criteria
+- [ac-1] Works.
+
+## Phase 1: Build
+
+### [ ] task-a: A
+- Serves: ac-1
+- Depends: none
+- Files: `src/a.py`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+### [ ] task-b: B
+- Serves: ac-1
+- Depends: none
+- Files: `src/b.py`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+### [ ] task-c: C
+- Serves: ac-1
+- Depends: task-a, task-b
+- Files: `src/c.py`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+## Phase 2: Follow-up
+
+### [ ] task-d: D
+- Serves: ac-1
+- Depends: none
+- Files: `docs/d.md`
+- Check (agent): `true`
+- Expect: exit 0.
+- Evidence: Not run.
+
+## Notes
+None.
+
+## Amendments
+"""
+        dag_path = self.write(dag, "dag.plan.md")
+        self.assertEqual(run("validate", str(dag_path)).returncode, 0)
+        p1 = json.loads(run("ready", str(dag_path), "--json").stdout)
+        self.assertEqual([t["id"] for t in p1["ready"]], ["task-a", "task-b"])
+        self.assertTrue(p1["parallel_safe"])
+        self.assertEqual(p1["conflicts"], [])
+
+        # --all-phases includes Phase 2 independent task-d
+        all_p = json.loads(run("ready", str(dag_path), "--all-phases", "--json").stdout)
+        self.assertEqual([t["id"] for t in all_p["ready"]], ["task-a", "task-b", "task-d"])
+        self.assertTrue(all_p["parallel_safe"])
+
+        # Directory prefix overlap (skills/planf3/ vs skills/planf3/scripts/plan.py) flags conflict
+        prefix_dag = dag.replace("`src/a.py`", "`skills/planf3/`").replace("`src/b.py`", "`skills/planf3/scripts/plan.py`")
+        pref_path = self.write(prefix_dag, "prefix.plan.md")
+        pref_data = json.loads(run("ready", str(pref_path), "--json").stdout)
+        self.assertFalse(pref_data["parallel_safe"])
+        self.assertTrue(pref_data["conflicts"])
+
+        # Glob overlap (src/*.py vs src/b.py) AND partial-filename glob overlap (src/a*.py vs src/ab*, R14) flag conflicts
+        glob_dag = dag.replace("`src/a.py`", "`src/*.py`")
+        glob_path = self.write(glob_dag, "glob.plan.md")
+        glob_data = json.loads(run("ready", str(glob_path), "--json").stdout)
+        self.assertFalse(glob_data["parallel_safe"])
+        self.assertTrue(glob_data["conflicts"])
+
+        partial_glob_dag = dag.replace("`src/a.py`", "`src/a*.py`").replace("`src/b.py`", "`src/ab*`")
+        partial_path = self.write(partial_glob_dag, "partial_glob.plan.md")
+        partial_data = json.loads(run("ready", str(partial_path), "--json").stdout)
+        self.assertFalse(partial_data["parallel_safe"])
+        self.assertTrue(partial_data["conflicts"])
+
+        # R111: glob prefix vs directory prefix (src/a*/file.py vs src/abc/) flags conflict, while disjoint dir/glob stays safe
+        glob_dir_dag = dag.replace("`src/a.py`", "`src/a*/file.py`").replace("`src/b.py`", "`src/abc/`")
+        glob_dir_path = self.write(glob_dir_dag, "glob_dir.plan.md")
+        glob_dir_data = json.loads(run("ready", str(glob_dir_path), "--json").stdout)
+        self.assertFalse(glob_dir_data["parallel_safe"])
+        self.assertTrue(glob_dir_data["conflicts"])
+        disjoint_dir_dag = dag.replace("`src/a.py`", "`src/foo/`").replace("`src/b.py`", "`src/foo_bar/*.py`")
+        disjoint_dir_data = json.loads(run("ready", str(self.write(disjoint_dir_dag, "disjoint_dir.plan.md")), "--json").stdout)
+        self.assertTrue(disjoint_dir_data["parallel_safe"])
+
+        # R23: dotdirs/dotfiles (.github/workflows/ci.yml) retain leading dot and do NOT falsely conflict with github/...
+        dot_dag = dag.replace("`src/a.py`", "`.github/workflows/ci.yml`").replace("`src/b.py`", "`github/workflows/ci.yml`")
+        dot_path = self.write(dot_dag, "dot.plan.md")
+        dot_data = json.loads(run("ready", str(dot_path), "--json").stdout)
+        self.assertTrue(dot_data["parallel_safe"])
+        self.assertEqual(dot_data["ready"][0]["files"], [".github/workflows/ci.yml"])
+
 
 if __name__ == "__main__":
     unittest.main()

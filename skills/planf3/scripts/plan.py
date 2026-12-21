@@ -19,8 +19,10 @@ that its criteria pass. Standard library only.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import html
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -56,7 +58,7 @@ PHASE = re.compile(r"^Phase (\d+):\s*(\S.*)$")
 TASK = re.compile(r"^### \[([^\]]*)\] (task-[^\s:]+):\s*(\S.*?)\s*$")
 CRITERION = re.compile(r"^- \[(ac-[^\s\]]+)\]\s+(\S.*)$")
 CRITERION_ID = re.compile(r"(?<![\w-])ac-[\w-]+")
-FIELD = re.compile(r"^- (Serves|Files|Check|Expect|Evidence|Blocked)(?: \(([^)]*)\))?:\s*(.*)$")
+FIELD = re.compile(r"^- (Serves|Depends|Files|Check|Expect|Evidence|Blocked)(?: \(([^)]*)\))?:\s*(.*)$")
 HEADER = re.compile(r"^- ([A-Za-z][\w ]*?):\s*(.*)$")
 PLAN_FIELD = re.compile(r"^(Non-goals|Constraints|Open decisions):\s*(.*)$")
 STATUS_VALUE = re.compile(r"^(active|retired:\s*\S.*|superseded by\s+\S.*)$", re.I)
@@ -83,6 +85,7 @@ class Check:
     expect: str | None = None
     evidence: str | None = None
     evidence_line: int = 0
+    evidence_cont_lines: list = field(default_factory=list)
 
     @property
     def proven(self) -> bool:
@@ -97,6 +100,7 @@ class Task:
     line: int
     phase: int
     serves: list = field(default_factory=list)
+    depends: list | None = None
     files: str = ""
     actions: list = field(default_factory=list)
     checks: list = field(default_factory=list)
@@ -253,12 +257,18 @@ def field_line(task: Task | None, checks: list, line: str, number: int, problem)
         setattr(check, attribute, value)
         if key == "Evidence":
             check.evidence_line = number
+            cb = lambda more: setattr(check, attribute, f"{getattr(check, attribute)} {more}".strip())
+            cb._ev_check = check
+            return cb
         return lambda more: setattr(check, attribute, f"{getattr(check, attribute)} {more}".strip())
     if task is None:
         return None
     if key == "Serves":
         task.serves = [item for item in re.split(r"[,\s]+", value) if item]
         return lambda more: task.serves.extend(item for item in re.split(r"[,\s]+", more) if item)
+    if key == "Depends":
+        task.depends = [] if value.strip().lower() in {"none", "n/a", "—", "-"} else [item for item in re.split(r"[,\s]+", value) if item]
+        return lambda more: task.depends.extend(item for item in re.split(r"[,\s]+", more) if item)
     if key == "Files":
         task.files = value
         return lambda more: setattr(task, "files", f"{task.files} {more}")
@@ -267,7 +277,7 @@ def field_line(task: Task | None, checks: list, line: str, number: int, problem)
 
 
 def parse(text: str) -> Plan:
-    plan = Plan(text.splitlines())
+    plan = Plan([ln.removesuffix("\r") for ln in (text.removesuffix("\n").split("\n") if text else [])])
     section, phase, task, cont, fence = None, None, None, None, ""
     headings, ids = [], {}
 
@@ -323,6 +333,8 @@ def parse(text: str) -> Plan:
             continue
         if cont and stripped and raw[:1] in (" ", "\t"):
             cont(stripped)
+            if (evc := getattr(cont, "_ev_check", None)) is not None:
+                evc.evidence_cont_lines.append(number)
             continue
         cont = None
         if section == "header":
@@ -431,7 +443,7 @@ def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = 
             add(1, "PF3_CRITERIA_MISSING", "add at least one '- [ac-key] outcome' under Acceptance criteria")
         if not plan.tasks:
             add(1, "PF3_TASKS_MISSING", "add at least one '### [ ] task-key: title' under a '## Phase N: name' section")
-        served = set()
+        served, seen_tasks = set(), set()
         for task in plan.tasks:
             if not task.serves:
                 add(task.line, "PF3_TASK_UNCOVERED", f"{task.id} needs '- Serves: ac-...'")
@@ -439,6 +451,10 @@ def validate(plan: Plan, previous: Plan | None = None, repo_root: Path | None = 
                 served.add(key)
                 if key not in plan.criteria:
                     add(task.line, "PF3_SERVES_UNKNOWN", f"{task.id} serves unknown criterion {key!r}")
+            for dep in (task.depends or ()):
+                if dep not in seen_tasks:
+                    add(task.line, "PF3_DEPENDS_INVALID", f"{task.id} depends on {dep!r}, which must name an earlier task")
+            seen_tasks.add(task.id)
             if not task.checks:
                 add(task.line, "PF3_TASK_CHECK", f"{task.id} needs at least one '- Check (tag): ...'")
             if task.marker == "x" and any(c.tag == "agent" and not c.proven for c in task.checks):
@@ -945,6 +961,77 @@ def cmd_next(args) -> int:
     return 0
 
 
+def _norm_file_tok(tok: str) -> str:
+    """Normalize a Files: token without stripping leading dots on dotfiles/dotdirs like .github/."""
+    t = tok.strip()
+    is_dir = t.endswith("/")
+    n = posixpath.normpath(t).lstrip("/").rstrip("/")
+    if n == ".":
+        return ""
+    return f"{n}/" if is_dir and n else n
+
+
+def _paths_overlap(a: str, b: str) -> bool:
+    ab, bb = a.rstrip("/"), b.rstrip("/")
+    if not ab or not bb or ab == bb or ab.startswith(bb + "/") or bb.startswith(ab + "/"):
+        return True
+    ag, bg = any(c in ab for c in "*?["), any(c in bb for c in "*?[")
+    if not (ag or bg):
+        return False
+    if fnmatch.fnmatchcase(bb, ab) or fnmatch.fnmatchcase(ab, bb):
+        return True
+    if (ag and bg) or a.endswith("/") or b.endswith("/"):
+        ap_raw, bp_raw = re.split(r"[*?\[]", a, 1)[0], re.split(r"[*?\[]", b, 1)[0]
+        return not ap_raw or not bp_raw or ap_raw.startswith(bp_raw) or bp_raw.startswith(ap_raw)
+    return False
+
+
+def ready_tasks(plan: Plan, all_phases: bool = False) -> dict:
+    """Return unblocked open tasks and Files: overlap conflicts for safe parallel worktree fan-out."""
+    tasks = plan.tasks
+    done = {t.id for t in tasks if t.marker == "x"}
+    first_open = next((t for t in tasks if t.marker == " "), None)
+    active_phase = first_open.phase if first_open is not None else None
+    ready, file_sets = [], {}
+    for idx, task in enumerate(tasks):
+        if task.marker != " ":
+            continue
+        if not all_phases and active_phase is not None and task.phase != active_phase:
+            continue
+        deps = ([tasks[idx - 1].id] if idx > 0 else []) if task.depends is None else task.depends
+        if all(dep in done for dep in deps):
+            toks = [_norm_file_tok(tok) for tok, _ in PATH_TOKEN.findall(task.files) if tok.strip()]
+            file_sets[task.id] = toks
+            ready.append({"id": task.id, "phase": task.phase, "title": task.title, "depends": list(deps), "files": toks})
+    conflicts = []
+    for i in range(len(ready)):
+        for j in range(i + 1, len(ready)):
+            t1, t2 = ready[i]["id"], ready[j]["id"]
+            f1, f2 = file_sets[t1], file_sets[t2]
+            if not f1 or not f2:
+                conflicts.append({"tasks": [t1, t2], "paths": ["<undeclared>"]})
+            else:
+                hits = [(a, b) for a in f1 for b in f2 if _paths_overlap(a, b)]
+                if hits:
+                    conflicts.append({"tasks": [t1, t2], "paths": [f"{a} <-> {b}" for a, b in hits]})
+    return {"phase": active_phase, "all_phases": all_phases, "ready": ready, "conflicts": conflicts, "parallel_safe": len(ready) > 1 and not conflicts}
+
+
+def cmd_ready(args) -> int:
+    plan = parse(read(args.plan))
+    info = dict(plan=str(args.plan), **ready_tasks(plan, all_phases=args.all_phases))
+    if args.json:
+        print(json.dumps(info, indent=2))
+    else:
+        if not info["ready"]:
+            print("No ready open tasks.")
+        else:
+            for item in info["ready"]:
+                print(f"- {item['id']} (Phase {item['phase']}): {item['title']} [{', '.join(item['files']) or 'no files'}]")
+            print(f"Parallel safe: {'yes' if info['parallel_safe'] else 'no'}" + (f" ({len(info['conflicts'])} conflict(s))" if info["conflicts"] else ""))
+    return 0
+
+
 def cmd_status(args) -> int:
     plan = parse(read(args.plan))
     state = evaluate_plan(plan)
@@ -1176,6 +1263,8 @@ def cmd_finish(args) -> int:
 def build_markers(transcript: str) -> list:
     """(kind, path) per marker line printed by a `plan.py start` or `finish` tool call in a Claude Code
     transcript (JSONL). Markers quoted in chat or in other tools' output do not count."""
+    if START not in transcript:
+        return []
     records = []
     for line in transcript.splitlines():
         try:
@@ -1240,6 +1329,9 @@ def main(argv: list | None = None) -> int:
     sub.add_argument("--repo-root", type=Path, help="check listed existing files until the first task is done")
     sub.add_argument("--json", action="store_true")
     command("next", cmd_next)
+    sub = command("ready", cmd_ready)
+    sub.add_argument("--all-phases", action="store_true", help="include unblocked tasks from later phases")
+    sub.add_argument("--json", action="store_true")
     sub = command("status", cmd_status)
     sub.add_argument("--built", action="store_true", help="exit 1 until every task is [x] and agent validation has evidence")
     sub.add_argument("--complete", action="store_true", help="--built plus every ci check has evidence")

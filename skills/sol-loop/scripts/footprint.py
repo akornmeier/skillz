@@ -26,6 +26,10 @@ except ModuleNotFoundError:  # Python 3.9-3.10
 RENDER_PATH = Path(__file__).resolve().with_name("footprint_render.py")
 COURSE_PARSER_PATH = Path(__file__).resolve().parents[2] / "planf3" / "scripts" / "course_parser.py"
 MAX_LOCKFILE_PKGS, HIGH_RISK_BEHAVIOR_LINES = 25, 800
+# Fixed inline diff cap (~120 KB ≈ 30k tokens) for --review-bundle; overflow paths are listed explicitly.
+MAX_BUNDLE_DIFF_BYTES = 120_000
+PLAIN_DOC_EXTS = {".md", ".rst", ".txt", ".adoc"}
+SECRET_NAME_RE = re.compile(r"^(?:\.env.*|id_(?:rsa|ed25519|ecdsa).*|.*\.(?:pem|key|p12|pfx))$", re.I)
 LOCKFILES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "pipfile.lock", "go.sum", "gemfile.lock", "package.resolved", "composer.lock"}
 INSTALL_POLICY_NAMES = {"pnpm-workspace.yaml", ".npmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", "uv.toml", "pip.conf", "rust-toolchain", "rust-toolchain.toml"}
 AGENT_INSTRUCTION_NAMES = {"skill.md", "agents.md", "claude.md"}
@@ -245,30 +249,79 @@ def classify_path(rel_path: str) -> str:
     return "doc" if suffix in DOC_EXTS else "behavior"
 
 
-def scan_shortcuts_in_diff(root: Path, base: str, rel_path: str, is_untracked: bool) -> list[dict]:
-    def hit(ln_no: int, text: str) -> dict | None:
-        m = SHORTCUT_RE.match(text)
-        return {"file": rel_path, "line": ln_no, "marker": m.group(1).lower(), "text": m.group(2).strip(), "has_trigger": has_upgrade_trigger(m.group(2).strip())} if m else None
+def is_plain_doc_path(rel_path: str) -> bool:
+    """Fail-closed plain-doc eligibility matching spec_guard.is_non_behavior_path."""
+    lower = posixpath.normpath(rel_path).lower()
+    name, parts, suffix = Path(lower).name, lower.split("/")[:-1], Path(lower).suffix
+    return (
+        suffix in PLAIN_DOC_EXTS
+        and name not in AGENT_INSTRUCTION_NAMES
+        and not (name.startswith("requirements") and name.endswith(".txt"))
+        and not any(p in {"references", "workflows", "templates"} for p in parts)
+    )
 
-    if is_untracked:
-        raw = (root / rel_path).read_bytes() if (root / rel_path).is_file() else b"\x00"
+
+def _unquote_git_path(raw: str) -> str:
+    """Decode Git C-style quoted paths and strip leading a/ or b/ diff prefix."""
+    s = raw.rstrip("\r\n")
+    if s.endswith("\t"):
+        s = s[:-1]
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        buf, i, inner = bytearray(), 0, s[1:-1]
+        esc = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
+        while i < len(inner):
+            ch = inner[i]
+            if ch == "\\" and i + 1 < len(inner):
+                nxt = inner[i + 1]
+                if nxt in esc:
+                    buf.append(esc[nxt])
+                    i += 2
+                    continue
+                if i + 3 < len(inner) and all(c in "01234567" for c in inner[i + 1:i + 4]):
+                    buf.append(int(inner[i + 1:i + 4], 8))
+                    i += 4
+                    continue
+            buf.extend(ch.encode("utf-8"))
+            i += 1
+        s = buf.decode("utf-8", errors="surrogateescape")
+    return s[2:] if s.startswith(("a/", "b/")) else s
+
+
+def _shortcut_hit(rel_path: str, ln_no: int, text: str) -> dict | None:
+    m = SHORTCUT_RE.match(text)
+    return {"file": rel_path, "line": ln_no, "marker": m.group(1).lower(), "text": m.group(2).strip(), "has_trigger": has_upgrade_trigger(m.group(2).strip())} if m else None
+
+
+def scan_shortcuts_batched(root: Path, base: str, tracked_targets: set[str], untracked_targets: list[str]) -> list[dict]:
+    """Scan added lines for shortcut markers using at most one git diff -U0 call plus direct reads for untracked files."""
+    found: list[dict] = []
+    if tracked_targets:
+        diff_txt = run_git(root, "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "diff", "-U0", "--no-renames", base).stdout.decode("utf-8", errors="replace")
+        cur_file: str | None = None
+        cur, in_hunk = 0, False
+        for raw_line in (diff_txt.removesuffix("\n").split("\n") if diff_txt else []):
+            if raw_line.startswith("diff --git "):
+                cur_file, in_hunk = None, False
+            elif raw_line.startswith("+++ ") and not in_hunk and raw_line != "+++ /dev/null":
+                cand = _unquote_git_path(raw_line[4:])
+                cur_file = cand if cand in tracked_targets else None
+            elif cur_file and (hm := HUNK_RE.match(raw_line)):
+                cur, in_hunk = int(hm.group(1)), True
+            elif in_hunk and cur_file and raw_line.startswith("+"):
+                if (h := _shortcut_hit(cur_file, cur, raw_line[1:])):
+                    found.append(h)
+                cur += 1
+    for rel in untracked_targets:
+        raw = (root / rel).read_bytes() if (root / rel).is_file() else b"\x00"
         if b"\x00" in raw[:8192]:
-            return []
+            continue
         try:
-            return [h for idx, ln in enumerate(raw.decode("utf-8").splitlines(), 1) if (h := hit(idx, ln))]
+            for idx, ln in enumerate(raw.decode("utf-8").removesuffix("\n").split("\n"), 1):
+                if (h := _shortcut_hit(rel, idx, ln)):
+                    found.append(h)
         except UnicodeDecodeError:
-            return []
-    found, cur, in_hunk = [], 0, False
-    for raw_line in run_git(root, "diff", "-U0", "--no-renames", base, "--", rel_path).stdout.decode("utf-8", errors="replace").splitlines():
-        if raw_line.startswith("diff --git "):
-            in_hunk = False
-        elif (hm := HUNK_RE.match(raw_line)):
-            cur, in_hunk = int(hm.group(1)), True
-        elif in_hunk and raw_line.startswith("+"):
-            if (h := hit(cur, raw_line[1:])):
-                found.append(h)
-            cur += 1
-    return found
+            continue
+    return sorted(found, key=lambda h: (h["file"], h["line"]))
 
 
 def load_sibling_module(mod_name: str, module_path: Path):
@@ -313,7 +366,12 @@ def compute_course_context(root: Path, file_stats: dict[str, tuple[int, int]], p
     boundaries = cp.protected_paths(course)
     protected = sorted(rel for rel in file_stats if any(cp.match_protected_path(rel, b) for b in boundaries))
     areas = bucket(mapped)
-    return {"north_star": course.accepted.get("north_star"), "areas": areas, "unmapped_files": sorted(unmapped), "protected_hits": protected}, (areas if area_defs else fallback())
+    touched_areas = {a["area"] for a in areas}
+    area_invariants = [(row["area"], row["invariants"]) for row in course.area_map if row["area"] in touched_areas and row.get("invariants")]
+    return {
+        "north_star": course.accepted.get("north_star"), "non_goals": course.accepted.get("non_goals", []),
+        "area_invariants": area_invariants, "areas": areas, "unmapped_files": sorted(unmapped), "protected_hits": protected,
+    }, (areas if area_defs else fallback())
 
 
 def extract_plan_files(raw: str) -> tuple[set[str], set[str]]:
@@ -340,13 +398,13 @@ def compute_plan_drift(root: Path, plan_path: Path, touched: list[str], phase: i
     if not resolved.is_file():
         raise InputError(f"plan file not found: {plan_path}")
     try:
-        text = resolved.read_text(encoding="utf-8")
+        text = resolved.read_bytes().decode("utf-8")
     except (OSError, UnicodeError) as exc:
         raise InputError(f"cannot read plan {plan_path}: {exc}") from exc
 
     declared, declared_dirs, pre_auth, phases_seen = set(), set(), set(), set()
     section, cur_phase, in_files, fence = "header", None, False, ""
-    for line in text.splitlines():
+    for line in (ln.removesuffix("\r") for ln in (text.removesuffix("\n").split("\n") if text else [])):
         if (fm := FENCE_RE.match(line)):
             m = fm.group(1)
             fence, in_files = (m if not fence else ("" if m[0] == fence[0] and len(m) >= len(fence) else fence)), False
@@ -382,7 +440,7 @@ def compute_plan_drift(root: Path, plan_path: Path, touched: list[str], phase: i
     except ValueError:
         plan_rel = str(plan_path)
     unplanned = sorted(r for r in touched if r != plan_rel and r not in declared and not any(r == d or r.startswith(f"{d}/") for d in declared_dirs))
-    return {"plan": plan_rel, "phase": phase, "declared_count": len(declared) + len(declared_dirs), "declared_files": sorted(declared), "pre_authorized": sorted(pre_auth), "unplanned_files": unplanned}
+    return {"plan": plan_rel, "phase": phase, "declared_count": len(declared) + len(declared_dirs), "declared_files": sorted(declared), "declared_dirs": sorted(declared_dirs), "pre_authorized": sorted(pre_auth), "unplanned_files": unplanned}
 
 
 def _pre_auth_dep(pkg: str, pre_auth: set[str], is_py: bool = False) -> bool:
@@ -448,17 +506,26 @@ def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max
     touched, new_files, net = sorted(file_stats), sorted(new_files_set), added - deleted
     plan_drift = compute_plan_drift(root, plan_path, touched, phase=phase) if plan_path is not None else None
     unplanned_set, exact_declared, pre_auth = (set(plan_drift["unplanned_files"]), set(plan_drift["declared_files"]), set(plan_drift["pre_authorized"])) if plan_drift else (set(), set(), set())
-    oversized, new_deps, new_dev_deps, lockfile_deltas, install_policy, unplanned_code, shortcuts, waivers = [], [], [], [], [], [], [], []
+    oversized, new_deps, new_dev_deps, lockfile_deltas, install_policy, unplanned_code, waivers = [], [], [], [], [], [], []
+    blob_cache: dict[str, bytes | None] = {}
+    tracked_shortcut_targets: set[str] = set()
+    untracked_shortcut_targets: list[str] = []
+
+    def get_base_blob(rel_path: str) -> bytes | None:
+        if rel_path not in blob_cache:
+            blob_cache[rel_path] = base_blob(root, base_sha, rel_path)
+        return blob_cache[rel_path]
+
     for rel in touched:
         full, cls, low = root / rel, classify_path(rel), rel.lower()
         is_plan = low.startswith("specs/") and low.endswith(".plan.md")
         if max_lines > 0 and full.is_file() and cls not in ("ignore", "test", "config") and not is_plan and (after := count_text_lines(full.read_bytes())) is not None and after > max_lines:
-            old_raw = base_blob(root, base_sha, rel)
+            old_raw = get_base_blob(rel)
             before = (count_text_lines(old_raw) if old_raw is not None else 0) or 0
             if before <= max_lines or after > before:
                 oversized.append({"file": rel, "before": before, "after": after, "kind": "crossed" if before <= max_lines else "grew"})
         if is_manifest(rel) and full.is_file():
-            old_raw = base_blob(root, base_sha, rel)
+            old_raw = get_base_blob(rel)
             h_rt, h_dev = parse_manifest_all(rel, full.read_text(encoding="utf-8", errors="replace"))
             b_rt, b_dev = parse_manifest_all(rel, old_raw.decode("utf-8", errors="replace") if old_raw is not None else "")
             is_py = Path(low).name == "pyproject.toml" or Path(low).name.startswith("requirements")
@@ -468,7 +535,7 @@ def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max
         if Path(low).name in LOCKFILES and full.is_file() and rel not in exact_declared:
             raw_lock = full.read_bytes()
             if b"\x00" not in raw_lock[:8192] and (h_cnt := count_lockfile_packages(rel, raw_lock.decode("utf-8", errors="replace"))) is not None:
-                old_raw = base_blob(root, base_sha, rel)
+                old_raw = get_base_blob(rel)
                 b_cnt = 0 if old_raw is None else (None if b"\x00" in old_raw[:8192] else count_lockfile_packages(rel, old_raw.decode("utf-8", errors="replace")))
                 if b_cnt is not None and h_cnt - b_cnt > MAX_LOCKFILE_PKGS:
                     (waivers.append({"kind": "lockfile-delta", "target": rel}) if _pre_auth_path(rel, pre_auth) else lockfile_deltas.append({"file": rel, "base_count": b_cnt, "head_count": h_cnt, "delta": h_cnt - b_cnt}))
@@ -477,8 +544,9 @@ def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max
         if plan_drift is not None and rel in unplanned_set and rel in new_files_set and cls == "behavior" and not is_manifest(rel) and not is_install_policy(rel):
             unplanned_code.append(rel)
         if full.is_file() and cls != "ignore" and not is_plan:
-            shortcuts.extend(scan_shortcuts_in_diff(root, base_sha, rel, rel in untracked_set))
+            (untracked_shortcut_targets.append(rel) if rel in untracked_set else tracked_shortcut_targets.add(rel))
 
+    shortcuts = scan_shortcuts_batched(root, base_sha, tracked_shortcut_targets, untracked_shortcut_targets)
     counts = {"behavior": 0, "test": 0, "doc": 0}
     for rel, (a, d) in file_stats.items():
         if (cls := classify_path(rel)) in counts:
@@ -488,44 +556,190 @@ def compute_footprint(root: Path, base: str, paths: list[str] | None = None, max
     course_info, areas = compute_course_context(root, file_stats)
     return {
         "base": base_sha, "added": added, "deleted": deleted, "net": net, "files_changed": len(touched), "new_files": new_files,
+        "untracked_files": sorted(untracked_set), "touched_files": touched,
         "new_deps": new_deps, "new_dev_deps": new_dev_deps, "lockfile_deltas": lockfile_deltas, "install_policy_hits": install_policy,
         "unplanned_code": unplanned_code, "waivers": waivers, "behavior_lines": behavior_lines, "test_lines": test_lines, "doc_lines": doc_lines,
         "high_risk_size": behavior_lines > HIGH_RISK_BEHAVIOR_LINES, "test_or_docs_only": behavior_lines == 0 and (test_lines > 0 or doc_lines > 0),
+        "plain_doc_only": bool(touched) and all(is_plain_doc_path(r) for r in touched),
         "oversized_files": oversized, "shortcuts": shortcuts, "tripwires": tripwires, "areas": areas, "course": course_info,
         "plan_drift": plan_drift, "line": _RENDER.format_footprint_line(added, deleted, net, len(touched), len(new_files), new_deps, tripwires),
     }
 
 
+def _split_diff_by_file(diff_text: str) -> list[tuple[str, str]]:
+    chunks, cur_lines, cur_path, in_hunk = [], [], None, False
+
+    def header_path(hdr: str) -> str | None:
+        rest = hdr[len("diff --git "):].rstrip("\r\n")
+        mid = len(rest) // 2
+        if len(rest) % 2 == 1 and rest[mid] == " ":
+            left, right = rest[:mid], rest[mid + 1:]
+            if left.startswith('"a/') and right.startswith('"b/') and left[3:] == right[3:]:
+                return _unquote_git_path(right)
+            if left.startswith("a/") and right.startswith("b/") and left[2:] == right[2:]:
+                return _unquote_git_path(right)
+        if rest.startswith('"') and '" "' in rest:
+            return _unquote_git_path('"' + rest.split('" "', 1)[1])
+        m = re.match(r"^a/(.+) b/(.+)$", rest)
+        return _unquote_git_path("b/" + m.group(2)) if m else None
+
+    for line in (diff_text.removesuffix("\n").split("\n") if diff_text else []):
+        if line.startswith("diff --git "):
+            if cur_lines and cur_path:
+                chunks.append((cur_path, "\n".join(cur_lines) + "\n"))
+            cur_lines, cur_path, in_hunk = [line], header_path(line), False
+        else:
+            cur_lines.append(line)
+            if HUNK_RE.match(line):
+                in_hunk = True
+            elif not in_hunk:
+                if line.startswith("+++ ") and line != "+++ /dev/null":
+                    cur_path = _unquote_git_path(line[4:])
+                elif line.startswith("--- ") and line != "--- /dev/null" and cur_path is None:
+                    cur_path = _unquote_git_path(line[4:])
+    if cur_lines and cur_path:
+        chunks.append((cur_path, "\n".join(cur_lines) + "\n"))
+    return sorted(chunks, key=lambda pair: pair[0])
+
+
+def _count_hunk_changed_lines(chunks: list[tuple[str, str]]) -> int:
+    total = 0
+    for _, chunk in chunks:
+        in_hunk = False
+        for ln in (chunk.removesuffix("\n").split("\n") if chunk else []):
+            if ln.startswith("diff --git "):
+                in_hunk = False
+            elif HUNK_RE.match(ln):
+                in_hunk = True
+            elif in_hunk and ln[:1] in ("+", "-"):
+                total += 1
+    return total
+
+
+def build_review_bundle(
+    root: Path, base: str, result: dict, paths: list[str] | None = None,
+    delta_from: str | None = None, context_text: str | None = None,
+) -> tuple[str, dict]:
+    """Assemble a single-shot review bundle with declared-only untracked inlining and explicit truncation."""
+    root = root.expanduser().resolve()
+    diff_ref = run_git(root, "rev-parse", "--verify", f"{delta_from}^{{commit}}").stdout.decode("utf-8").strip() if delta_from else result["base"]
+    pathspec = ["--", *paths] if paths else []
+    expected_tracked = sorted({
+        t.decode("utf-8", errors="surrogateescape")
+        for t in run_git(root, "diff", "--name-only", "--no-renames", "-z", diff_ref, *pathspec).stdout.split(b"\x00") if t
+    })
+    raw_diff = run_git(root, "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "diff", "--no-ext-diff", "--no-color", "--no-renames", diff_ref).stdout.decode("utf-8", errors="replace")
+    all_chunks = _split_diff_by_file(raw_diff)
+    if paths:
+        allowed = set(expected_tracked)
+        all_chunks = [(p, c) for p, c in all_chunks if p in allowed]
+    parsed_set = {p for p, _ in all_chunks}
+    unreconciled = [p for p in expected_tracked if p not in parsed_set]
+    delta_lines = _count_hunk_changed_lines(all_chunks) if delta_from else None
+    if delta_from:
+        added_raw = [t.decode("utf-8", errors="surrogateescape") for t in run_git(root, "diff", "--name-status", "--diff-filter=A", "--no-renames", "-z", diff_ref, *pathspec).stdout.split(b"\x00") if t]
+        added_tracked = {added_raw[i + 1] for i in range(0, len(added_raw) - 1, 2) if added_raw[i].startswith("A")}
+        delta_new = len(added_tracked) + len(result.get("untracked_files") or [])
+    else:
+        delta_new = None
+
+    plan_drift = result.get("plan_drift")
+    decl_files = set(plan_drift.get("declared_files") or ()) if plan_drift else set()
+    decl_dirs = tuple(plan_drift.get("declared_dirs") or ()) if plan_drift else ()
+    untracked_candidates, untracked_names = [], []
+    for rel in result.get("untracked_files") or []:
+        full = root / rel
+        is_declared = rel in decl_files or any(rel == d or rel.startswith(f"{d}/") for d in decl_dirs)
+        if plan_drift is not None and is_declared and not SECRET_NAME_RE.match(Path(rel).name) and not full.is_symlink() and full.is_file():
+            try:
+                resolved = full.resolve()
+                resolved.relative_to(root)
+                raw = resolved.read_bytes()
+                if b"\x00" not in raw[:8192]:
+                    untracked_candidates.append((rel, raw.decode("utf-8")))
+                    continue
+            except (OSError, ValueError, UnicodeDecodeError):
+                pass
+        untracked_names.append(rel)
+
+    budget, used, kept_diffs, kept_untracked, omitted = MAX_BUNDLE_DIFF_BYTES, 0, [], [], []
+    for items, dest in ((all_chunks, kept_diffs), (untracked_candidates, kept_untracked)):
+        for rel, body in items:
+            size = len(body.encode("utf-8"))
+            if omitted or used + size > budget:
+                omitted.append(rel)
+            else:
+                dest.append((rel, body))
+                used += size
+    for rel in unreconciled:
+        if rel not in omitted:
+            omitted.append(rel)
+    omitted.sort()
+    d_ref = diff_ref if delta_from else None
+    text = _RENDER.render_review_bundle(result, kept_diffs, kept_untracked, untracked_names, omitted, budget, context_text, d_ref, delta_lines, delta_new)
+    return text, {
+        "truncated": bool(omitted), "omitted_paths": omitted, "bytes": used, "limit_bytes": budget,
+        "inlined_untracked": [p for p, _ in kept_untracked], "named_only_untracked": untracked_names,
+        "delta_from": d_ref, "delta_changed_lines": delta_lines, "delta_new_files": delta_new,
+    }
+
+
+def _write_out(raw: str | Path, text: str) -> str:
+    out_path = Path(raw).expanduser()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(text, encoding="utf-8")
+    return str(out_path)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag, kw in (
-        ("--base", {"required": True, "help": "git base commit or ref"}), ("--repo-root", {"type": Path, "default": Path("."), "help": "repository root"}),
-        ("--paths", {"nargs": "*", "help": "optional repo-relative paths"}), ("--max-lines", {"type": int, "default": 1000, "help": "file line threshold (0 disables)"}),
-        ("--plan", {"type": Path, "help": "optional planf3 .plan.md file"}), ("--phase", {"type": int, "help": "optional 1-based phase number within --plan"}),
+        ("--base", {"required": True, "help": "git base commit or ref"}),
+        ("--repo-root", {"type": Path, "default": Path("."), "help": "repository root"}),
+        ("--paths", {"nargs": "*", "help": "optional repo-relative paths"}),
+        ("--max-lines", {"type": int, "default": 1000, "help": "file line threshold (0 disables)"}),
+        ("--plan", {"type": Path, "help": "optional planf3 .plan.md file"}),
+        ("--phase", {"type": int, "help": "optional 1-based phase number within --plan"}),
         ("--reviewer", {"action": "append", "default": [], "help": 'repeatable "model|verdict|note"'}),
-        ("--fixes", {"help": "summary of review findings fixed or deferred"}), ("--markdown", {"action": "store_true", "help": "print <details> on warnings/waivers/protected hits"}),
-        ("--render-t3", {"type": Path, "help": "write on-demand T3 HTML Drift Card to path"}), ("--json", {"action": "store_true", "dest": "json_output", "help": "print structured JSON"}),
+        ("--fixes", {"help": "summary of review findings fixed or deferred"}),
+        ("--markdown", {"action": "store_true", "help": "print <details> on warnings/waivers/protected hits"}),
+        ("--render-t3", {"type": Path, "help": "write on-demand T3 HTML Drift Card to path"}),
+        ("--review-bundle", {"help": "write self-contained review bundle to path or '-' for stdout"}),
+        ("--delta-from", {"help": "optional reviewed commit for Round 2 delta bundle"}),
+        ("--context", {"type": Path, "help": "optional context/notes file for --review-bundle"}),
+        ("--json", {"action": "store_true", "dest": "json_output", "help": "print structured JSON"}),
     ):
         p.add_argument(flag, **kw)
     args = p.parse_args(argv)
     try:
+        ctx_text = None
+        if args.context is not None:
+            ctx_path = args.context.expanduser()
+            if not ctx_path.is_file():
+                raise InputError(f"context file not found: {args.context}")
+            ctx_text = ctx_path.read_text(encoding="utf-8")
         result = compute_footprint(args.repo_root, args.base, args.paths, args.max_lines, plan_path=args.plan, phase=args.phase)
-        revs = parse_reviewers(args.reviewer)
+        revs, bundle_text = parse_reviewers(args.reviewer), None
+        if args.delta_from is not None and args.review_bundle is None:
+            run_git(args.repo_root.expanduser().resolve(), "rev-parse", "--verify", f"{args.delta_from}^{{commit}}")
+        if args.review_bundle is not None:
+            bundle_text, result["bundle"] = build_review_bundle(args.repo_root, args.base, result, args.paths, args.delta_from, ctx_text)
+            if args.review_bundle != "-":
+                result["bundle"]["path"] = _write_out(args.review_bundle, bundle_text)
         if args.render_t3 is not None:
-            out_path = args.render_t3.expanduser()
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_text(render_t3_html(result, revs, args.fixes), encoding="utf-8")
-            result["rendered_html"] = str(out_path)
-    except InputError as exc:
+            result["rendered_html"] = _write_out(args.render_t3, render_t3_html(result, revs, args.fixes))
+    except (InputError, OSError, UnicodeError) as exc:
         print(f"footprint: {exc}", file=sys.stderr)
         return 2
-    if args.json_output:
+    if args.review_bundle == "-" and not args.json_output:
+        sys.stdout.write(bundle_text or "")
+    elif args.json_output:
         print(json.dumps(result, indent=2))
     elif args.markdown:
         if (md := render_markdown(result, revs, args.fixes)):
             print(md)
     else:
-        print(str(args.render_t3.expanduser()) if args.render_t3 is not None else result["line"])
+        print(result["bundle"]["path"] if args.review_bundle is not None else result.get("rendered_html", result["line"]))
     return 0
 
 
