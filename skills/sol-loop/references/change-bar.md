@@ -21,7 +21,7 @@ Keep exactly one `Review:` line above the model/harness footer, stamped and chec
 - `Review: waived by user patch-id=<id> head=<sha> (run <k>; <reason>).`
 - `Review: unreviewed (<reason>).` (draft PR only — e.g. `unreviewed (in review)`, `council pending`, `spike`; use `prepare --draft` or `check` without `--pr-body` pre-push)
 
-**Early draft-PR CI+review overlap (`D-008`):** open a draft PR marked `Review: unreviewed (in review)` only after local `footprint.py`, `spec_guard.py check` (no `--pr-body`), and secret checks pass on a committed branch. Keep one writer per branch (`babysit-pr` CI fixes fold into R2 `--delta-from`, never racing active reviewers) and **never mark ready** or merge until both covering review (receipt `head` matching live `HEAD`) and required CI pass on that exact `head`.
+**Early draft-PR CI+review overlap (`D-008`):** open a draft PR marked `Review: unreviewed (in review)` only after local `footprint.py`, `spec_guard.py check` (no `--pr-body`), and secret checks pass on a committed branch. Keep one writer per branch (`babysit-pr` CI fixes fold into R2 `--delta-from`, never racing active reviewers) and **never mark ready** or merge until both covering review (`approved`/`waived`: receipt `head` matching live `HEAD`) and required CI pass on that exact `head`.
 
 Clean non-overlapping rebases and `specs/(completed/)?*.plan.md` `- Evidence:`/`[x]` updates preserve `patch-id`; on clean rebases, restamp live `head` via `prepare --reviewed-head <reviewed-sha>` and update PR body before readiness/merge (unreachable `<reviewed-sha>` requires fresh `sol-loop` + restamp — never mark ready/merge with a stale receipt `head`). Other post-review content, mode, or indentation edits change `patch-id` and require renewed review.
 
